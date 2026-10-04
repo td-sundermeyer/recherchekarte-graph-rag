@@ -40,6 +40,10 @@ Neue Ideen nur unter „Später“ in `HANDOFF.md`.
 - Preise vor Nutzung in aktueller OpenAI-Doku prüfen und in `app/pricing.py` mit Datum eintragen.
 - Der OpenAI-Key läuft um den 03.11.2026 ab.
 
+## Prozesse
+- Testserver nur über ihren Port beenden: `Get-NetTCPConnection -LocalPort <port> -State Listen | % { Stop-Process -Id $_.OwningProcess }`.
+  Nie `taskkill /IM python.exe` oder alle Python-Prozesse beenden, das trifft andere Programme auf Dorians Rechner (Vorfall 04.10.).
+
 ## Rückfrage-Pflicht
 Deploy, Push auf `main` sobald Coolify daran hängt, Löschen, DNS, Firewall, Coolify-Einstellungen,
 Geheimnisse, API-Kosten über 2 €. Geheimnisse nie im Chat, nie im Repo. `.env` steht in `.gitignore`.

@@ -250,8 +250,26 @@ def load_investigation(inv_id: int, db_path: str | None = None) -> dict:
             d = dict(r)
             d["context_ids"] = json.loads(d["context_ids"] or "[]")
             questions.append(d)
+        from .conflicts import find_conflicts
+        conflicts = [{"a": a, "b": b, "grund": g} for a, b, g in find_conflicts(relations)]
         return {"investigation": inv_d, "sources": sources, "entities": entities,
-                "relations": relations, "questions": questions}
+                "relations": relations, "questions": questions, "conflicts": conflicts}
+    finally:
+        con.close()
+
+
+DECISIONS = ("bestaetigt", "verworfen")
+
+
+def set_decision(relation_id: int, decision: str | None, db_path: str | None = None) -> bool:
+    """Setzt user_decision (bestaetigt, verworfen oder None). False, wenn die Relation fehlt."""
+    if decision is not None and decision not in DECISIONS:
+        raise ValueError(f"Unbekannte Entscheidung: {decision}")
+    con = _open(db_path)
+    try:
+        cur = con.execute("UPDATE relations SET user_decision=? WHERE id=?", (decision, relation_id))
+        con.commit()
+        return cur.rowcount > 0
     finally:
         con.close()
 

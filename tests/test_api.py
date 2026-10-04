@@ -66,3 +66,18 @@ def test_basic_auth(client, monkeypatch):
     assert client.get("/api/investigations", auth=("u", "falsch")).status_code == 401
     assert client.get("/api/investigations", auth=("u", "p")).status_code == 200
     assert client.get("/healthz").status_code == 200
+
+
+def test_decision_endpoint(client):
+    rid = client.get(f"/api/investigations/{client.inv}").json()["relations"][0]["id"]
+    def cur():
+        return next(r for r in client.get(f"/api/investigations/{client.inv}").json()["relations"] if r["id"] == rid)
+    assert cur()["user_decision"] is None
+    assert client.post(f"/api/relations/{rid}/decision", json={"decision": "verworfen"}).status_code == 200
+    assert cur()["user_decision"] == "verworfen"
+    assert client.post(f"/api/relations/{rid}/decision", json={"decision": "bestaetigt"}).json()["user_decision"] == "bestaetigt"
+    assert client.post(f"/api/relations/{rid}/decision", json={"decision": "quatsch"}).status_code == 400
+    assert client.post(f"/api/relations/{rid}/decision", json={"decision": None}).status_code == 200
+    assert cur()["user_decision"] is None
+    assert client.post("/api/relations/99999/decision", json={"decision": None}).status_code == 404
+    assert "conflicts" in client.get(f"/api/investigations/{client.inv}").json()

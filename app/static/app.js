@@ -21,7 +21,9 @@
   };
 
   // ---- Zustand ----
-  const S = { id: null, data: null, cy: null, mode: "rag", poll: null, busyAsk: false };
+  const S = { id: null, data: null, cy: null, mode: "rag", poll: null, busyAsk: false,
+    hidden: { type: new Set(), pred: new Set(), status: new Set() }, hideRej: false };
+  const DECISION_LABEL = { bestaetigt: "bestätigt", verworfen: "verworfen" };
 
   // ---- Hilfsfunktionen ----
   const $ = (id) => document.getElementById(id);
@@ -152,8 +154,9 @@
     try {
       const data = await api("/api/investigations/" + id);
       S.id = id; S.data = data;
+      S.hidden = { type: new Set(), pred: new Set(), status: new Set() }; S.hideRej = false;
       if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
-      renderHead(); renderMap(); renderHistory();
+      renderHead(); renderFilters(); renderMap(); renderHistory();
       clear($("answers")); $("ask-status").textContent = "";
       $("beleg").className = "muted";
       $("beleg").textContent = "Klicke auf eine Kante oder einen Knoten, um Belege zu sehen.";
@@ -168,6 +171,81 @@
     return c;
   }
   function metric(label, value) { return el("span", {}, label + " ", el("b", { text: String(value) })); }
+  function conflictMetric() {
+    const n = (S.data.conflicts || []).length;
+    const s = metric("Widersprüche", n);
+    if (n) s.classList.add("conflict-count");
+    return s;
+  }
+  function conflictsOf(relId) {
+    const out = [];
+    for (const c of S.data.conflicts || []) {
+      if (c.a === relId) out.push({ other: c.b, grund: c.grund });
+      else if (c.b === relId) out.push({ other: c.a, grund: c.grund });
+    }
+    return out;
+  }
+  function edgeClasses(r) {
+    return [r.user_decision === "verworfen" ? "rejected" : "", r.user_decision === "bestaetigt" ? "confirmed" : "",
+      conflictsOf(r.id).length ? "conflict" : ""].filter(Boolean).join(" ");
+  }
+  function edgeLabel(r) {
+    return (conflictsOf(r.id).length ? "⚠ " : "") + predLabel(r.predicate) + (r.zeitbezug === "historisch" ? " (hist.)" : "")
+      + (r.user_decision === "verworfen" ? " (verworfen)" : "");
+  }
+  function refreshEdgeState() {
+    if (!S.cy) return;
+    S.cy.batch(() => {
+      for (const r of S.data.relations) {
+        const e = S.cy.getElementById("k" + r.id);
+        if (e.empty()) continue;
+        e.removeClass("rejected confirmed conflict").addClass(edgeClasses(r));
+        e.data("label", edgeLabel(r));
+      }
+    });
+    applyFilters();
+  }
+
+  // ---- Filter ----
+  function checkbox(group, key, label) {
+    const cb = el("input", { type: "checkbox" });
+    cb.checked = !S.hidden[group].has(key);
+    cb.addEventListener("change", () => {
+      if (cb.checked) S.hidden[group].delete(key); else S.hidden[group].add(key);
+      applyFilters();
+    });
+    return el("label", {}, cb, label);
+  }
+  function renderFilters() {
+    const f = $("filters"); clear(f);
+    const { entities, relations } = S.data;
+    const types = [...new Set(entities.map((e) => e.type))];
+    const preds = [...new Set(relations.map((r) => r.predicate))];
+    f.append(el("span", { class: "grp" }, el("b", { text: "Knoten:" }),
+      types.map((t) => checkbox("type", t, (TYPE_STYLE[t] || { label: t }).label))));
+    f.append(el("span", { class: "grp" }, el("b", { text: "Beziehung:" }),
+      preds.map((p) => checkbox("pred", p, predLabel(p)))));
+    f.append(el("span", { class: "grp" }, el("b", { text: "Status:" }),
+      ["belegt", "belegt_unscharf", "unbelegt"].map((k) => checkbox("status", k, STATUS[k].label))));
+    const rej = el("input", { type: "checkbox" });
+    rej.addEventListener("change", () => { S.hideRej = rej.checked; applyFilters(); });
+    f.append(el("label", {}, rej, "verworfene ausblenden"));
+  }
+  function applyFilters() {
+    if (!S.cy) return;
+    S.cy.batch(() => {
+      S.cy.nodes().forEach((n) => n.toggleClass("fhide", S.hidden.type.has(n.data("type"))));
+      for (const r of S.data.relations) {
+        const e = S.cy.getElementById("k" + r.id);
+        if (e.empty()) continue;
+        const hide = S.hidden.pred.has(r.predicate) || S.hidden.status.has(r.status)
+          || (S.hideRej && r.user_decision === "verworfen")
+          || e.source().hasClass("fhide") || e.target().hasClass("fhide");
+        e.toggleClass("fhide", hide);
+      }
+    });
+  }
+
   function renderHead() {
     const { investigation: inv, relations, sources } = S.data;
     const st = inv.stats || {};
@@ -177,7 +255,7 @@
     const m = $("metrics"); clear(m);
     const okSrc = st.n_sources_ok !== undefined ? st.n_sources_ok : sources.filter((s) => s.ok).length;
     m.append(
-      metric("Quellen ok", okSrc + "/" + sources.length), metric("Kanten", relations.length),
+      metric("Quellen ok", okSrc + "/" + sources.length), metric("Kanten", relations.length), conflictMetric(),
       metric("belegt", c.belegt), metric("unscharf", c.belegt_unscharf), metric("unbelegt", c.unbelegt),
       metric("Gate-Quote", st.gate_quote === null || st.gate_quote === undefined ? "-" : Math.round(st.gate_quote * 100) + " %"),
       metric("Kosten", cents(inv.cost_usd)),
@@ -201,9 +279,8 @@
     const els = [];
     for (const e of entities) els.push({ data: { id: "e" + e.id, name: e.name, type: e.type } });
     for (const r of relations) {
-      const hist = r.zeitbezug === "historisch";
       els.push({ data: { id: "k" + r.id, source: "e" + r.subject_id, target: "e" + r.object_id, status: r.status,
-        label: predLabel(r.predicate) + (hist ? " (hist.)" : "") } });
+        label: edgeLabel(r) }, classes: edgeClasses(r) });
     }
     const nodeStyles = Object.entries(TYPE_STYLE).map(([t, s]) => ({
       selector: 'node[type = "' + t + '"]', style: { "background-color": s.color, shape: s.shape } }));
@@ -219,10 +296,16 @@
           "text-background-opacity": 0.85, "text-background-padding": 1, "line-color": STATUS.belegt.edge, "target-arrow-color": STATUS.belegt.edge } },
         { selector: 'edge[status = "belegt_unscharf"]', style: { "line-color": STATUS.belegt_unscharf.edge, "target-arrow-color": STATUS.belegt_unscharf.edge } },
         { selector: 'edge[status = "unbelegt"]', style: { "line-style": "dashed", "line-color": STATUS.unbelegt.edge, "target-arrow-color": STATUS.unbelegt.edge } },
+        { selector: "edge.confirmed", style: { width: 4 } },
+        { selector: "edge.conflict", style: { "underlay-color": "#d92d20", "underlay-opacity": 0.35, "underlay-padding": 5, color: "#b42318" } },
+        { selector: "edge.rejected", style: { opacity: 0.25 } },
         { selector: ".faded", style: { opacity: 0.15 } },
+        { selector: ".fhide", style: { display: "none" } },
         { selector: "node:selected, edge:selected", style: { "overlay-color": "#0b5cad", "overlay-opacity": 0.15, "overlay-padding": 6 } },
         { selector: ".hl", style: { opacity: 1 } },
+        { selector: "edge.rejected.hl", style: { opacity: 0.5 } },
         { selector: "edge.hl", style: { width: 3.5 } },
+        { selector: "edge.confirmed.hl", style: { width: 5 } },
       ],
       layout: { name: "cose", animate: false, nodeRepulsion: () => 9000, idealEdgeLength: () => 110, edgeElasticity: () => 80,
         nodeOverlap: 20, gravity: 0.4, numIter: 1500, padding: 30, randomize: true },
@@ -230,6 +313,7 @@
     S.cy.on("tap", "node", (ev) => { highlightNode(ev.target); showNode(ev.target.data("id").slice(1)); });
     S.cy.on("tap", "edge", (ev) => { selectEdge(parseInt(ev.target.id().slice(1), 10), false); });
     S.cy.on("tap", (ev) => { if (ev.target === S.cy) resetHighlight(); });
+    applyFilters();
     setTimeout(() => { if (S.cy) { S.cy.resize(); S.cy.fit(undefined, 30); } }, 50);
   }
   function resetHighlight() {
@@ -274,8 +358,21 @@
         el("dt", { text: "Prädikat" }), el("dd", { text: predLabel(r.predicate) }),
         el("dt", { text: "Objekt" }), el("dd", { text: r.object_name }),
         el("dt", { text: "Status" }), el("dd", {}, badge(r.status)),
-        el("dt", { text: "Zeitbezug" }), el("dd", { text: r.zeitbezug || "-" })),
-      el("h3", { text: "Belege (" + r.evidences.length + ")" }));
+        el("dt", { text: "Zeitbezug" }), el("dd", { text: r.zeitbezug || "-" }),
+        el("dt", { text: "Prüfung" }), el("dd", {}, r.user_decision === "verworfen"
+          ? el("span", { class: "tag-rej", text: "verworfen" }) : (DECISION_LABEL[r.user_decision] || "offen"))),
+      el("div", { class: "dec-row" },
+        el("button", { type: "button", class: r.user_decision === "bestaetigt" ? "dec-on" : "", text: "Bestätigen",
+          onclick: () => decide(r.id, "bestaetigt") }),
+        el("button", { type: "button", class: r.user_decision === "verworfen" ? "dec-on" : "", text: "Verwerfen",
+          onclick: () => decide(r.id, "verworfen") }),
+        el("button", { type: "button", text: "Zurücksetzen", disabled: !r.user_decision, onclick: () => decide(r.id, null) })));
+    for (const c of conflictsOf(r.id)) {
+      box.append(el("div", { class: "warn-box" }, "Möglicher Widerspruch mit ",
+        el("button", { type: "button", class: "ref", title: "Kante öffnen", text: "K" + c.other,
+          onclick: () => selectEdge(c.other, true) }), ": " + c.grund));
+    }
+    box.append(el("h3", { text: "Belege (" + r.evidences.length + ")" }));
     if (!r.evidences.length) box.append(el("p", { class: "muted", text: "Keine Evidenz gespeichert." }));
     for (const ev of r.evidences) {
       box.append(el("div", { class: "ev" },
@@ -286,6 +383,15 @@
           ? el("a", { href: ev.source_url, target: "_blank", rel: "noopener noreferrer", text: ev.source_url }) : null,
         el("div", { class: "muted small-text", text: "Abgerufen: " + fmtDate(ev.source_fetched_at) + " · Abschnitt A" + ev.chunk_id })));
     }
+  }
+
+  async function decide(relId, decision) {
+    try {
+      await post("/api/relations/" + relId + "/decision", { decision });
+      const data = await api("/api/investigations/" + S.id);
+      S.data.relations = data.relations; S.data.conflicts = data.conflicts;
+      renderHead(); refreshEdgeState(); selectEdge(relId, false);
+    } catch (e) { toast("Entscheidung fehlgeschlagen: " + e.message); }
   }
 
   function showNode(entId) {
@@ -301,11 +407,20 @@
         el("dt", { text: "Typ" }), el("dd", { text: ts ? ts.label : e.type }),
         el("dt", { text: "Aliase" }), el("dd", { text: (e.aliases || []).join(", ") || "-" })),
       el("h3", { text: "Kanten (" + rels.length + ")" }));
+    box.insertBefore(el("button", { type: "button", class: "small", text: "Weiterrecherchieren",
+      title: "Füllt das Formular Neue Untersuchung vor, startet nichts", onclick: () => followUp(e) }), box.children[1]);
     if (!rels.length) box.append(el("p", { class: "muted", text: "Keine Kanten." }));
     for (const r of rels) {
       box.append(el("button", { type: "button", class: "edge-link", onclick: () => selectEdge(r.id, true) },
         r.subject_name + " → " + predLabel(r.predicate) + " → " + r.object_name + "  (" + (STATUS[r.status] || { label: r.status }).label + ")"));
     }
+  }
+
+  function followUp(e) {
+    const q = $("nq");
+    q.value = "Welche Beziehungen hat " + e.name + " zu Unternehmen, Marken, Produkten oder Technologien?";
+    q.scrollIntoView({ behavior: "smooth", block: "center" });
+    q.focus();
   }
 
   async function showChunk(chunkId) {

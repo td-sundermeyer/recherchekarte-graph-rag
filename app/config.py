@@ -45,6 +45,9 @@ class Settings:
                 _env("MAX_COST_PER_INVESTIGATION_USD", str(d.max_cost_per_investigation_usd))
             ),
             max_total_cost_usd=float(_env("MAX_TOTAL_COST_USD", str(d.max_total_cost_usd))),
+            max_cost_per_question_usd=float(
+                _env("MAX_COST_PER_QUESTION_USD", str(d.max_cost_per_question_usd))
+            ),
             extract_reasoning_effort=_env("EXTRACT_REASONING_EFFORT", d.extract_reasoning_effort),
             answer_reasoning_effort=_env("ANSWER_REASONING_EFFORT", d.answer_reasoning_effort),
             fetch_timeout=float(_env("FETCH_TIMEOUT", str(d.fetch_timeout))),

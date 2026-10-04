@@ -157,6 +157,21 @@ def ask(inv_id: int, body: AskBody):
         raise HTTPException(502, f"{type(e).__name__}: {e}"[:400])
 
 
+class DecisionBody(BaseModel):
+    decision: str | None = None
+
+
+@app.post("/api/relations/{rel_id}/decision")
+def set_decision(rel_id: int, body: DecisionBody):
+    try:
+        found = db.set_decision(rel_id, body.decision)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if not found:
+        raise HTTPException(404, f"Kante {rel_id} nicht gefunden")
+    return {"id": rel_id, "user_decision": body.decision}
+
+
 @app.get("/api/investigations/{inv_id}/export")
 def export(inv_id: int):
     try:

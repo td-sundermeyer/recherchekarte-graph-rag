@@ -30,3 +30,8 @@ Format: Datum, Symptom, Ursache, Lösung.
 - **Symptom:** Das Modell schrieb "TSMC major customers Apple Nvidia AMD", obwohl die Frage keine Kunden nannte.
 - **Folge:** Die Quellenauswahl bestätigt, was das Modell schon "weiß" (Selection und Confirmation Bias), statt offen zu suchen.
 - **Lösung:** Im Suchanfrage-Prompt verboten, Namen zu ergänzen, die nicht in der Frage stehen. Gutes Beispiel für die Präsentation.
+
+## 2026-10-04: Unteragent beendete alle Python-Prozesse
+- **Symptom:** Beim Stoppen des Testservers nutzte der Unteragent `taskkill` für alle `python.exe`.
+- **Folge:** Andere Python-Programme auf dem Rechner wären mit beendet worden.
+- **Lösung:** Regel in AGENTS.md: Server nur über den Port beenden.
