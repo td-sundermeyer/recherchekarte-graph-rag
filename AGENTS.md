@@ -27,7 +27,7 @@ Neue Ideen nur unter „Später“ in `HANDOFF.md`.
 - Frage stellen: `.venv\Scripts\python -m app.cli ask <id> "Frage" --mode rag|graph|both`
 - Übersicht: `.venv\Scripts\python -m app.cli list` und `... costs` (Kosten nach Zweck und Modell)
 - Sichern und laden: `.venv\Scripts\python -m app.cli export <id> datei.json` und `... import datei.json`
-- E2E-Klicktest (Edge, nur dev, `requirements-dev.txt`, startet Server auf Port 8014, ein Frage-Aufruf unter 1 ct, legt eine Import-Untersuchung an): `$env:E2E=1; .venv\Scripts\python -m pytest tests/e2e -q`
+- E2E-Klicktest (Edge, nur dev, `requirements-dev.txt`, startet Server auf Port 8014, ein Frage-Aufruf unter 1 ct, arbeitet auf einer Kopie der Datenbank): `$env:E2E=1; .venv\Scripts\python -m pytest tests/e2e -q`
 - Globale Kostenbremse `MAX_TOTAL_COST_USD` (Default 5.0), je Frage 0,05 USD.
 - Server: `.venv\Scripts\python -m uvicorn app.main:app --reload --port 8000`, Oberfläche unter http://127.0.0.1:8000
   (Basic Auth nur aktiv, wenn `BASIC_AUTH_USER` und `BASIC_AUTH_PASS` gesetzt sind; `/healthz` immer offen).
