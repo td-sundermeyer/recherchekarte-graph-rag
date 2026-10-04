@@ -23,7 +23,11 @@ Neue Ideen nur unter „Später“ in `HANDOFF.md`.
 ## Befehle (lokal, PowerShell im Projektordner)
 - Umgebung: `python -m venv .venv` und `.venv\Scripts\python -m pip install -r requirements.txt`
 - Tests: `.venv\Scripts\python -m pytest -q`
-- Machbarkeitstest: `.venv\Scripts\python -m app.cli "Frage" --sources 10`
+- Untersuchung starten (speichert in SQLite, JSON-Kopie nach `runs/`): `.venv\Scripts\python -m app.cli run "Frage" --sources 10 [--urls ...] [--urls-file datei]`
+- Frage stellen: `.venv\Scripts\python -m app.cli ask <id> "Frage" --mode rag|graph|both`
+- Übersicht: `.venv\Scripts\python -m app.cli list` und `... costs` (Kosten nach Zweck und Modell)
+- Sichern und laden: `.venv\Scripts\python -m app.cli export <id> datei.json` und `... import datei.json`
+- Globale Kostenbremse `MAX_TOTAL_COST_USD` (Default 5.0), je Frage 0,05 USD.
 - Server: `.venv\Scripts\python -m uvicorn app.main:app --reload`
 - Der Key liegt als Benutzer-Umgebungsvariable `OPENAI_API_KEY`. Nach dem Setzen ist VS Code evtl. noch nicht neu gestartet,
   dann liest `app/config.py` ihn aus der Windows-Benutzerumgebung nach.

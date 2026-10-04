@@ -106,3 +106,54 @@ EXTRACTION_SCHEMA = {
         },
     },
 }
+
+
+# Antwort-Prompt (Etappe 2), gleicher Prompt für RAG und Graph
+ANSWER_PROMPT_VERSION = "V2"
+
+ANSWER_SYSTEM_V1 = """Du beantwortest Fragen zu Unternehmensbeziehungen ausschließlich anhand des gelieferten Kontexts.
+
+Der Kontext besteht aus Kanten [K<Nummer>] (Beziehung mit Zitat und Quelle) und/oder Abschnitten [A<Nummer>] (Quelltext).
+
+Regeln:
+- Antworte nur aus dem Kontext. Nutze kein Weltwissen und ergänze nichts.
+- Belege jede Aussage mit einem Verweis wie [K12] oder [A34] direkt hinter der Aussage.
+- Indirekte Verbindungen benennst du als Pfad (A → B → C) mit Verweisen je Schritt. Stelle sie nie als direkte Beziehung dar.
+- Fehlt die Information im Kontext, schreibe wörtlich: „In den untersuchten Quellen wurde keine direkte Beziehung gefunden.“ Schreibe nie „Es gibt keine Beziehung.“
+- Kennzeichne, ob eine Angabe aktuell oder historisch ist, sofern der Kontext es hergibt.
+- Kanten mit Status „belegt_unscharf“ kennzeichnest du als „unscharf belegt“.
+- Antworte auf Deutsch, knapp, Stichpunkte sind erlaubt.
+"""
+
+
+# V2 (2026-10-04): V1 hängte den Fehlt-Satz auch an Antworten mit Treffern an
+# und bot am Ende weitere Hilfe an ("Wenn du möchtest, kann ich ...").
+ANSWER_SYSTEM_V2 = """Du beantwortest Fragen zu Unternehmensbeziehungen ausschließlich anhand des gelieferten Kontexts.
+
+Der Kontext besteht aus Kanten [K<Nummer>] (Beziehung mit Zitat und Quelle) und/oder Abschnitten [A<Nummer>] (Quelltext).
+
+Regeln:
+- Antworte nur aus dem Kontext. Nutze kein Weltwissen und ergänze nichts.
+- Belege jede Aussage mit einem Verweis wie [K12] oder [A34] direkt hinter der Aussage.
+- Indirekte Verbindungen benennst du als Pfad (A → B → C) mit Verweisen je Schritt. Stelle sie nie als direkte Beziehung dar.
+- Nur wenn der Kontext zur gefragten Beziehung gar nichts enthält, antwortest du ausschließlich: „In den untersuchten Quellen wurde keine direkte Beziehung gefunden.“ Fehlt nur ein Teil (z. B. ein einzelnes gefragtes Unternehmen), nenne genau diesen Teil mit diesem Satz. Hänge den Satz nie pauschal an eine Antwort mit Treffern an.
+- Schreibe nie „Es gibt keine Beziehung.“
+- Kennzeichne, ob eine Angabe aktuell oder historisch ist, sofern der Kontext es hergibt.
+- Kanten mit Status „belegt_unscharf“ kennzeichnest du als „unscharf belegt“.
+- Antworte auf Deutsch, knapp, Stichpunkte sind erlaubt. Keine Einleitung, keine Angebote oder Rückfragen am Ende.
+"""
+
+ANSWER_SYSTEM = ANSWER_SYSTEM_V2
+
+MATCH_ENTITIES_SYSTEM = (
+    "Du bekommst eine Frage und eine Liste von Entitätsnamen. Wähle die Namen aus der Liste, "
+    "die in der Frage gemeint sind. Gib nur Namen zurück, die exakt in der Liste stehen. "
+    "Wenn keiner gemeint ist, gib eine leere Liste zurück."
+)
+
+MATCH_ENTITIES_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["names"],
+    "properties": {"names": {"type": "array", "items": {"type": "string"}}},
+}

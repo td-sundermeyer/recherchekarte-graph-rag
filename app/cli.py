@@ -1,4 +1,4 @@
-"""Machbarkeitstest: python -m app.cli "Frage" --sources 10"""
+"""CLI: python -m app.cli run|ask|list|export|import|costs"""
 from __future__ import annotations
 
 import argparse
@@ -7,11 +7,105 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from .pipeline import run_investigation
+from . import db
 
 
 def _p(msg: str) -> None:
     print(msg, file=sys.stderr, flush=True)
+
+
+def _cut(s: str, n: int) -> str:
+    s = (s or "").replace("\n", " ")
+    return s if len(s) <= n else s[: n - 3] + "..."
+
+
+def cmd_run(a) -> int:
+    from .answer import TotalBudgetExceeded
+    from .pipeline import run_and_store
+
+    urls = list(a.urls)
+    if a.urls_file:
+        for line in Path(a.urls_file).read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                urls.append(line)
+    try:
+        inv_id = run_and_store(a.question, n_sources=a.sources, urls=urls or None, progress=_p)
+    except TotalBudgetExceeded as e:
+        print(f"Abbruch: {e}", file=sys.stderr)
+        return 2
+    data = db.load_investigation(inv_id)
+    print(f"\n{'Status':<16}{'Subjekt':<24}{'Prädikat':<20}{'Objekt':<24}Zitat")
+    for r in data["relations"]:
+        q = _cut(r["evidences"][0]["quote"], 90) if r["evidences"] else ""
+        print(f"{r['status']:<16}{r['subject_name'][:22]:<24}{r['predicate']:<20}{r['object_name'][:22]:<24}{q}")
+    inv = data["investigation"]
+    print("\nKennzahlen")
+    for k, v in (inv["stats"] or {}).items():
+        if k != "notes":
+            print(f"  {k}: {v}")
+    for n in (inv["stats"] or {}).get("notes", []):
+        print(f"  Hinweis: {n}")
+    print(f"\nUntersuchung-ID: {inv_id}")
+
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / f"{datetime.now():%Y%m%d_%H%M%S}.json"
+    path.write_text(json.dumps(db.export_investigation(inv_id), ensure_ascii=False, indent=2), encoding="utf-8")
+    _p(f"Ergebnis: {path}")
+    return 0
+
+
+def cmd_ask(a) -> int:
+    from .answer import TotalBudgetExceeded, answer_question
+
+    modes = ["rag", "graph"] if a.mode == "both" else [a.mode]
+    for m in modes:
+        try:
+            r = answer_question(a.id, a.question, m)
+        except TotalBudgetExceeded as e:
+            print(f"Abbruch: {e}", file=sys.stderr)
+            return 2
+        print(f"\n=== Modus: {m} ===")
+        print(r["answer"])
+        note = "" if m == "rag" or r["graph_used"] else " (keine Entität in der Frage erkannt, nur Vektorteil)"
+        print(f"\ncontext_ids ({len(r['context_ids'])}): {', '.join(r['context_ids'])}{note}")
+        print(f"Kosten: {r['cost_usd']:.5f} USD, Latenz: {r['latency_s']:.1f} s, "
+              f"Tokens: {r['tokens_in']} ein / {r['tokens_out']} aus")
+    return 0
+
+
+def cmd_list(a) -> int:
+    rows = db.list_investigations()
+    print(f"{'ID':<5}{'Datum':<17}{'Status':<9}{'Kanten':<8}{'Kosten':<10}Frage")
+    for r in rows:
+        cost = f"{r['cost_usd']:.4f}" if r["cost_usd"] is not None else "-"
+        print(f"{r['id']:<5}{(r['created_at'] or '')[:16].replace('T', ' '):<17}{r['status']:<9}"
+              f"{r['n_relations']:<8}{cost:<10}{_cut(r['question'], 60)}")
+    return 0
+
+
+def cmd_export(a) -> int:
+    data = db.export_investigation(a.id)
+    Path(a.file).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    print(f"Exportiert nach {a.file}")
+    return 0
+
+
+def cmd_import(a) -> int:
+    data = json.loads(Path(a.file).read_text(encoding="utf-8"))
+    print(f"Importiert als Untersuchung {db.import_investigation(data)}")
+    return 0
+
+
+def cmd_costs(a) -> int:
+    rows = db.costs_breakdown()
+    print(f"{'Zweck':<20}{'Modell':<26}{'Aufrufe':<9}{'Tokens ein':<12}{'Tokens aus':<12}USD")
+    for r in rows:
+        print(f"{r['purpose']:<20}{r['model']:<26}{r['n']:<9}{r['tokens_in'] or 0:<12}"
+              f"{r['tokens_out'] or 0:<12}{r['cost_usd'] or 0:.5f}")
+    print(f"\nGesamt: {db.total_cost_usd():.5f} USD")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -21,43 +115,37 @@ def main(argv: list[str] | None = None) -> int:
         except Exception:
             pass
     ap = argparse.ArgumentParser(prog="app.cli")
-    ap.add_argument("question")
-    ap.add_argument("--sources", type=int, default=10)
-    ap.add_argument("--urls", nargs="*", default=[])
-    ap.add_argument("--urls-file")
-    ap.add_argument("--out", default="runs/")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    r = sub.add_parser("run", help="Untersuchung starten und speichern")
+    r.add_argument("question")
+    r.add_argument("--sources", type=int, default=10)
+    r.add_argument("--urls", nargs="*", default=[])
+    r.add_argument("--urls-file")
+    r.add_argument("--out", default="runs/")
+    r.set_defaults(fn=cmd_run)
+
+    q = sub.add_parser("ask", help="Frage zu einer Untersuchung")
+    q.add_argument("id", type=int)
+    q.add_argument("question")
+    q.add_argument("--mode", choices=["rag", "graph", "both"], default="both")
+    q.set_defaults(fn=cmd_ask)
+
+    sub.add_parser("list", help="Untersuchungen auflisten").set_defaults(fn=cmd_list)
+
+    e = sub.add_parser("export")
+    e.add_argument("id", type=int)
+    e.add_argument("file")
+    e.set_defaults(fn=cmd_export)
+
+    i = sub.add_parser("import")
+    i.add_argument("file")
+    i.set_defaults(fn=cmd_import)
+
+    sub.add_parser("costs", help="Gesamtkosten nach Zweck und Modell").set_defaults(fn=cmd_costs)
+
     a = ap.parse_args(argv)
-
-    urls = list(a.urls)
-    if a.urls_file:
-        for line in Path(a.urls_file).read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if line and not line.startswith("#"):
-                urls.append(line)
-
-    res = run_investigation(a.question, n_sources=a.sources, urls=urls or None, progress=_p)
-
-    names = {e.key: e.name for e in res.entities}
-    print(f"\n{'Status':<16}{'Subjekt':<24}{'Prädikat':<20}{'Objekt':<24}Zitat")
-    for r in res.relations:
-        q = r.evidences[0].quote.replace("\n", " ")
-        q = q if len(q) <= 90 else q[:87] + "..."
-        print(
-            f"{r.status:<16}{names[r.subject_key][:22]:<24}{r.predicate:<20}"
-            f"{names[r.object_key][:22]:<24}{q}"
-        )
-    print("\nKennzahlen")
-    for k, v in res.stats.items():
-        print(f"  {k}: {v}")
-    for n in res.notes:
-        print(f"  Hinweis: {n}")
-
-    out = Path(a.out)
-    out.mkdir(parents=True, exist_ok=True)
-    path = out / f"{datetime.now():%Y%m%d_%H%M%S}.json"
-    path.write_text(json.dumps(res.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
-    _p(f"Ergebnis: {path}")
-    return 0
+    return a.fn(a)
 
 
 if __name__ == "__main__":

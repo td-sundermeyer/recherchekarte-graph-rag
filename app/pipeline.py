@@ -92,11 +92,24 @@ def run_investigation(
     urls: list[str] | None = None,
     settings: Settings | None = None,
     progress: ProgressFn | None = None,
+    investigation_id: int | None = None,
+    tracker: "llm.CostTracker | None" = None,
 ) -> InvestigationResult:
     settings = settings or get_settings()
-    progress = progress or _noop
+    user_progress = progress or _noop
+    if investigation_id is not None:
+        from . import db
+
+        def progress(msg: str) -> None:
+            user_progress(msg)
+            try:
+                db.update_progress(investigation_id, msg)
+            except Exception:  # Fortschritt darf den Lauf nie abbrechen
+                pass
+    else:
+        progress = user_progress
     t0 = time.time()
-    tracker = llm.CostTracker(settings.max_cost_per_investigation_usd)
+    tracker = tracker or llm.CostTracker(settings.max_cost_per_investigation_usd)
     res = InvestigationResult(question=question)
 
     # 1. URLs: Liste zuerst, Suche füllt auf
@@ -170,7 +183,7 @@ def run_investigation(
                     res.notes.append(f"Chunk {gi} Fehler: {type(e).__name__}: {e}"[:200])
                 done += 1
                 if done % 5 == 0 or done == len(futs):
-                    progress(f"Extraktion {done}/{len(futs)}, {tracker.total_usd:.4f} USD")
+                    progress(f"Extraktion {done}/{len(futs)}")
     if skipped_budget:
         budget_hit = True
         res.notes.append(f"Budgetgrenze erreicht, {skipped_budget} Chunks übersprungen")
@@ -230,3 +243,28 @@ def run_investigation(
         "budget_exceeded": budget_hit,
     }
     return res
+
+
+def run_and_store(question: str, n_sources: int = 10, urls: list[str] | None = None,
+                  settings: Settings | None = None, progress: ProgressFn | None = None) -> int:
+    """Legt die Untersuchung an, führt sie aus und speichert. Gibt die ID zurück."""
+    from . import db
+    from .answer import check_total_budget
+
+    settings = settings or get_settings()
+    check_total_budget(settings)
+    inv_id = db.create_investigation(question, n_sources)
+    tracker = llm.CostTracker(settings.max_cost_per_investigation_usd)
+    try:
+        res = run_investigation(question, n_sources, urls, settings, progress,
+                                investigation_id=inv_id, tracker=tracker)
+        db.save_result(inv_id, res)
+    except Exception as e:
+        db.mark_failed(inv_id, f"{type(e).__name__}: {e}")
+        # Kosten abgebrochener Läufe trotzdem protokollieren, sonst stimmt der Gesamtzähler nicht
+        try:
+            db.log_calls(tracker.calls, investigation_id=inv_id)
+        except Exception:
+            pass
+        raise
+    return inv_id
