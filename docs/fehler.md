@@ -35,3 +35,10 @@ Format: Datum, Symptom, Ursache, Lösung.
 - **Symptom:** Beim Stoppen des Testservers nutzte der Unteragent `taskkill` für alle `python.exe`.
 - **Folge:** Andere Python-Programme auf dem Rechner wären mit beendet worden.
 - **Lösung:** Regel in AGENTS.md: Server nur über den Port beenden.
+
+## 2026-10-04: Demo-Läufe mit 20 Quellen fanden kaum passende Seiten
+- **Symptom:** Kamerasensoren nur 6 Kanten, Batterie überwiegend unscharf. Quellen: Google Scholar, Baumärkte, Apple-Startseiten, Preisvergleiche.
+- **Ursache:** Lange Suchanfragen, Bing (allgemeine Kategorie) trifft dann Einzelwörter. SearXNG-Kategorie News liefert für dieselben Begriffe Fachartikel.
+- **Lösung:** News zuerst, allgemeine Suche füllt auf; Junk-Domains und Startseiten gefiltert; kurze Anfragen (Suchprompt V2).
+- **Lehre aus dem ersten Fix:** Ein Namensfilter über Großschreibung trifft im Deutschen auch Substantive. Und Beispielnamen im Prompt werden vom kleinen Modell übernommen, deshalb nur Platzhalter.
+

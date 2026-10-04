@@ -192,10 +192,22 @@ MATCH_ENTITIES_SCHEMA = {
 
 # Suchanfragen aus der Untersuchungsfrage (eingeführt 2026-10-04, weil die wörtliche Frage
 # bei SearXNG Duden-Seiten zu "welche" lieferte)
-QUERY_SYSTEM = """You turn a research question into web search queries.
+QUERY_SYSTEM_V1 = """You turn a research question into web search queries.
 Return 3 short keyword queries (2 to 6 words each) that find news or company pages stating the relationships asked for.
 Keep all company, brand, product and technology names from the question. Never add names that are not in the question (that would bias which sources are found). No question words, no filler.
 Query 1 in the language of the question, query 2 and 3 in English."""
+
+# V2 (2026-10-04): V1 lieferte 8 bis 10 Wörter lange Anfragen, Bing traf damit Shops und Startseiten.
+# Kurze Anfragen mit je einem Namen und einem Beziehungswort treffen Nachrichtenartikel.
+QUERY_SYSTEM_V2 = """You turn a research question into web search queries for a news search engine.
+Return 4 queries, each 2 to 4 words: one or two names from the question plus one relationship keyword
+(pattern: "<name> <relationship keyword>" or "<name A> <name B> <keyword>", e.g. "<carmaker> battery cell supplier").
+The examples are patterns only: never copy names from them.
+If the question names several companies, spread them over the queries instead of putting all names into one query.
+Use only names that appear in the question. Never add other companies, products or people.
+No question words, no filler. Queries 1 and 2 in the language of the question, queries 3 and 4 in English."""
+
+QUERY_SYSTEM = QUERY_SYSTEM_V2
 
 QUERY_SCHEMA = {
     "type": "object",

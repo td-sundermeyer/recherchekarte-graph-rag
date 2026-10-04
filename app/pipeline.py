@@ -16,7 +16,7 @@ from .fetch import Source, fetch_all
 from .normalize import normalize_entity
 from .prompts import PROMPT_VERSION
 from .prompts import QUERY_SCHEMA, QUERY_SYSTEM
-from .search import fallback_query, search_many
+from .search import fallback_query, search_many, strip_added_names
 
 ProgressFn = Callable[[str], None]
 
@@ -124,7 +124,11 @@ def run_investigation(
         try:
             data, _ = llm.structured(tracker, settings.extract_model, QUERY_SYSTEM, question,
                                      QUERY_SCHEMA, "queries", settings.extract_reasoning_effort, "query")
-            queries = [q for q in (data or {}).get("queries", []) if q.strip()][:3]
+            raw = [q for q in (data or {}).get("queries", []) if q.strip()][:4]
+            queries = [q for q in (strip_added_names(x, question) for x in raw) if len(q.split()) >= 1]
+            dropped = [x for x in raw if strip_added_names(x, question) != x]
+            if dropped:
+                res.notes.append("Ergänzte Namen entfernt aus: " + " | ".join(dropped))
         except llm.BudgetExceeded:
             raise
         except Exception:
