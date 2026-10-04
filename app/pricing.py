@@ -25,3 +25,8 @@ def cost_usd(model: str, input_tokens: int, cached_tokens: int, output_tokens: i
     cached = min(max(cached_tokens, 0), input_tokens)
     uncached = input_tokens - cached
     return (uncached * p["input"] + cached * p["cached_input"] + output_tokens * p["output"]) / 1_000_000
+
+
+def max_cost_usd(input_tokens: int, cached_tokens: int, output_tokens: int) -> float:
+    """Teuerster bekannter Preis, für unbekannte Modelle (lieber zu viel als gratis verbuchen)."""
+    return max(cost_usd(m, input_tokens, cached_tokens, output_tokens) for m in PRICES)

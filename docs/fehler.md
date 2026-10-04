@@ -42,3 +42,18 @@ Format: Datum, Symptom, Ursache, Lösung.
 - **Lösung:** News zuerst, allgemeine Suche füllt auf; Junk-Domains und Startseiten gefiltert; kurze Anfragen (Suchprompt V2).
 - **Lehre aus dem ersten Fix:** Ein Namensfilter über Großschreibung trifft im Deutschen auch Substantive. Und Beispielnamen im Prompt werden vom kleinen Modell übernommen, deshalb nur Platzhalter.
 
+
+## 2026-10-05: Code-Review (Sicherheit und Robustheit)
+- **SSRF:** Abruf prüft Schema, Port und aufgelöste Adressen (privat, loopback, link-local, reserviert, IPv4-mapped), Weiterleitungen manuell bis 5 Hops, jedes Ziel neu geprüft.
+- **Größe und Zeit:** Streaming mit 3 MB Limit, Content-Type vor dem Lesen, 20 s je Quelle, 60 s gesamt.
+- **Hängende Untersuchungen:** Beim Start wird `laeuft` zu `fehler` (Server-Neustart), Browser gibt nach 10 Minuten Polling auf.
+- **Import:** Spalten-Whitelist, 30 MB Limit (413), gleiche Embedding-Dimension, sonst 400.
+- **Budget:** Nur eine Recherche gleichzeitig (409), jeder LLM-Aufruf sofort protokolliert (`on_call`), keine Doppelzählung in `save_result`.
+- **Auth:** `REQUIRE_AUTH=1` im Dockerfile, ohne Zugangsdaten 503 außer `/healthz`, Warnung beim Start.
+- **Stille Leerergebnisse:** 0 Quellen oder nur fehlgeschlagene Extraktionen beenden die Untersuchung mit Fehler, unbekanntes Modell wird mit dem höchsten Preis verbucht.
+- **Fragen:** Bezahlte Aufrufe werden auch bei Ausnahmen protokolliert.
+- **Key-Fragmente:** `safe_error` maskiert `sk-...` und kürzt auf 200 Zeichen, überall genutzt, wo Fehler in DB oder Browser gehen.
+- **Entitätstyp:** Ein echter Typ ersetzt den Platzhalter `organisation` aus einer Relation.
+- **Gate:** Kurze Namen ("AI") treffen nur mit Wortgrenzen, nicht in "said".
+- **Frontend:** Antwort auf eine Frage erscheint nur, wenn dieselbe Untersuchung noch offen ist.
+- **E2E-Test:** Arbeitet auf einer Kopie der Datenbank im temporären Verzeichnis, nicht mehr auf `data/recherche.db`.

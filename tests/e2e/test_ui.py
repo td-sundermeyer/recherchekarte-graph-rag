@@ -1,13 +1,15 @@
 """E2E-Klicktest der Oberfläche (Edge über Playwright). Nur mit E2E=1.
 
 Start: $env:E2E=1; .venv\\Scripts\\python -m pytest tests/e2e -q
-Nutzt die echte data/recherche.db, Untersuchungen 5 (TSMC) und 1 (Batterie).
-Die Frage-Funktion kostet unter 1 Cent. Der Import legt eine neue Untersuchung an.
+Nutzt eine Kopie von data/recherche.db (temporäres Verzeichnis), Untersuchungen 5 (TSMC) und 1 (Batterie).
+Die Frage-Funktion kostet unter 1 Cent. Die echte Datenbank bleibt unberührt.
 """
 import json
 import os
+import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -28,10 +30,26 @@ TYPE_KEY = {"Unternehmen": "unternehmen", "Marke": "marke", "Produkt": "produkt"
 
 
 @pytest.fixture(scope="module")
-def server():
+def tmp_db():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        dst = Path(d) / "recherche.db"
+        src_con = sqlite3.connect(str(ROOT / "data" / "recherche.db"))
+        dst_con = sqlite3.connect(str(dst))
+        try:
+            src_con.backup(dst_con)  # konsistente Kopie, auch mit WAL
+        finally:
+            dst_con.close()
+            src_con.close()
+        yield str(dst)
+
+
+@pytest.fixture(scope="module")
+def server(tmp_db):
     env = dict(os.environ)
     env["BASIC_AUTH_USER"] = ""
     env["BASIC_AUTH_PASS"] = ""
+    env["REQUIRE_AUTH"] = "0"
+    env["DB_PATH"] = tmp_db
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(PORT)],
         cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

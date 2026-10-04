@@ -1,6 +1,8 @@
 """Evidenz-Gate: reine Funktionen."""
 from __future__ import annotations
 
+import re
+
 from rapidfuzz import fuzz
 
 from .normalize import normalize_entity, normalize_text
@@ -10,7 +12,7 @@ FUZZY_THRESHOLD = 90
 
 def _name_in_chunk(name: str, c_text: str, c_entity: str) -> bool:
     n = normalize_text(name)
-    if n and n in c_text:
+    if n and re.search(rf"(?<!\w){re.escape(n)}(?!\w)", c_text):
         return True
     key = normalize_entity(name)
     if not key:

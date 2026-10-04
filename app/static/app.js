@@ -132,7 +132,14 @@
   }
   function pollStatus(id) {
     clearInterval(S.poll);
+    const deadline = Date.now() + 10 * 60 * 1000;  // nach 10 Minuten aufgeben
     const tick = async () => {
+      if (Date.now() > deadline) {
+        clearInterval(S.poll);
+        showProgress("fehler", "Zeitüberschreitung im Browser (10 Minuten). Prüfe die Liste, ob die Untersuchung noch läuft.");
+        $("start-btn").disabled = false; loadList();
+        return;
+      }
       try {
         const s = await api("/api/investigations/" + id + "/status");
         if (s.status === "fertig") {
@@ -230,8 +237,13 @@
     const rej = el("input", { type: "checkbox" });
     rej.addEventListener("change", () => { S.hideRej = rej.checked; applyFilters(); });
     f.append(el("label", {}, rej, "verworfene ausblenden"));
+    // Knoten ohne sichtbare Kante standardmäßig aus, sonst stehen viele Einzelknoten aus Randquellen herum
+    const iso = el("input", { type: "checkbox" });
+    iso.checked = S.hideIso !== false;
+    iso.addEventListener("change", () => { S.hideIso = iso.checked; applyFilters(true); });
+    f.append(el("label", {}, iso, "Knoten ohne Kante ausblenden"));
   }
-  function applyFilters() {
+  function applyFilters(fit) {
     if (!S.cy) return;
     S.cy.batch(() => {
       S.cy.nodes().forEach((n) => n.toggleClass("fhide", S.hidden.type.has(n.data("type"))));
@@ -243,7 +255,13 @@
           || e.source().hasClass("fhide") || e.target().hasClass("fhide");
         e.toggleClass("fhide", hide);
       }
+      if (S.hideIso !== false) {
+        S.cy.nodes().forEach((n) => {
+          if (!n.hasClass("fhide") && n.connectedEdges().filter((e) => !e.hasClass("fhide")).empty()) n.addClass("fhide");
+        });
+      }
     });
+    if (fit) S.cy.fit(S.cy.elements().not(".fhide"), 30);
   }
 
   function renderHead() {
@@ -318,7 +336,7 @@
     S.cy.on("tap", "edge", (ev) => { selectEdge(parseInt(ev.target.id().slice(1), 10), false); });
     S.cy.on("tap", (ev) => { if (ev.target === S.cy) resetHighlight(); });
     applyFilters();
-    setTimeout(() => { if (S.cy) { S.cy.resize(); S.cy.fit(undefined, 30); } }, 50);
+    setTimeout(() => { if (S.cy) { S.cy.resize(); S.cy.fit(S.cy.elements().not(".fhide"), 30); } }, 50);
   }
   function resetHighlight() {
     if (!S.cy) return;
@@ -489,33 +507,38 @@
     if (!qs.length) { h.append(el("p", { class: "muted small-text", text: "Noch keine Fragen." })); return; }
     for (const q of qs.slice().reverse()) h.append(answerCard(q, true));
   }
-  async function ask(mode) {
-    return post("/api/investigations/" + S.id + "/ask", { question: $("aq").value.trim(), mode });
+  async function ask(mode, invId) {
+    return post("/api/investigations/" + invId + "/ask", { question: $("aq").value.trim(), mode });
   }
   async function doAsk(modes) {
     if (S.id === null) { toast("Erst eine Untersuchung öffnen."); return; }
     const question = $("aq").value.trim();
     if (!question) { toast("Bitte eine Frage eingeben."); return; }
     if (S.busyAsk) return;
+    const invId = S.id;  // Antwort nur anzeigen, wenn noch dieselbe Untersuchung offen ist
+    const data = S.data;
     S.busyAsk = true; $("ask-btn").disabled = true; $("both-btn").disabled = true;
     const out = $("answers"); clear(out);
     const grid = el("div", { class: modes.length > 1 ? "compare" : "" });
     out.append(grid);
     try {
       for (const m of modes) {
+        if (S.id !== invId) break;
         $("ask-status").textContent = "Frage läuft (" + (m === "graph" ? "Graph" : "RAG") + ")…";
         try {
-          const r = await ask(m);
+          const r = await ask(m, invId);
+          if (S.id !== invId) break;
           const rec = { question, mode: m, answer: r.answer, context_ids: r.context_ids, tokens_in: r.tokens_in,
             tokens_out: r.tokens_out, cost_usd: r.cost_usd, latency_s: r.latency_s };
-          S.data.questions.push(rec);
+          data.questions.push(rec);
           grid.append(el("div", {}, modes.length > 1 ? el("h4", { text: m === "graph" ? "Graph" : "RAG" }) : null, answerCard(rec, false)));
         } catch (e) {
+          if (S.id !== invId) break;
           grid.append(el("div", { class: "answer err", text: (m === "graph" ? "Graph" : "RAG") + ": " + e.message }));
         }
       }
-      $("ask-status").textContent = "";
-      renderHistory(); loadList();
+      if (S.id === invId) { $("ask-status").textContent = ""; renderHistory(); }
+      loadList();
     } finally {
       S.busyAsk = false; $("ask-btn").disabled = false; $("both-btn").disabled = false;
     }

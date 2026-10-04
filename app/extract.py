@@ -40,7 +40,7 @@ def _build(data: dict, chunk: str) -> ChunkExtraction:
         for nm in (r["subject"], r["object"]):
             k = normalize_entity(nm)
             if k not in known:
-                entities.append({"name": nm, "type": "organisation"})
+                entities.append({"name": nm, "type": "organisation", "fallback": True})
                 known.add(k)
         status = gate(r["quote"], chunk, [r["subject"]], [r["object"]])
         relations.append(

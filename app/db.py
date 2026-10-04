@@ -123,6 +123,19 @@ def mark_failed(inv_id: int, error: str, db_path: str | None = None) -> None:
         con.close()
 
 
+def fail_stale_running(db_path: str | None = None) -> int:
+    """Beim Start: Untersuchungen, die noch als laufend stehen, gelten als abgebrochen."""
+    con = _open(db_path)
+    try:
+        cur = con.execute(
+            "UPDATE investigations SET status='fehler', error='Abgebrochen (Server-Neustart)', finished_at=? "
+            "WHERE status='laeuft'", (_now(),))
+        con.commit()
+        return cur.rowcount
+    finally:
+        con.close()
+
+
 def log_calls(calls, investigation_id: int | None = None, question_id: int | None = None,
               db_path: str | None = None, con: sqlite3.Connection | None = None) -> None:
     own = con is None
@@ -144,8 +157,10 @@ def log_calls(calls, investigation_id: int | None = None, question_id: int | Non
             con.close()
 
 
-def save_result(inv_id: int, result, db_path: str | None = None) -> None:
-    """Schreibt ein InvestigationResult. Quellen-/Chunk-Indizes werden auf DB-IDs abgebildet."""
+def save_result(inv_id: int, result, db_path: str | None = None, write_calls: bool = True) -> None:
+    """Schreibt ein InvestigationResult. Quellen-/Chunk-Indizes werden auf DB-IDs abgebildet.
+
+    write_calls=False, wenn die Aufrufe schon einzeln protokolliert wurden (CostTracker.on_call)."""
     con = _open(db_path)
     try:
         with con:
@@ -184,7 +199,8 @@ def save_result(inv_id: int, result, db_path: str | None = None) -> None:
                         "INSERT INTO evidence(relation_id,chunk_id,quote,gate_status) VALUES(?,?,?,?)",
                         (rid, chunk_ids[ev.chunk_index], ev.quote, ev.gate_status),
                     )
-            log_calls(result.calls, investigation_id=inv_id, con=con)
+            if write_calls:
+                log_calls(result.calls, investigation_id=inv_id, con=con)
             st = result.stats or {}
             tok = st.get("tokens", {})
             con.execute(
@@ -367,15 +383,31 @@ def _remap_context(raw: str | None, rmap: dict[int, int], cmap: dict[int, int]) 
     return json.dumps(out)
 
 
+INVESTIGATION_COLS = ("question", "n_sources", "status", "step", "created_at", "finished_at", "cost_usd",
+                      "tokens_in", "tokens_out", "runtime_s", "prompt_version", "error", "stats_json")
+
+
+def _check_embeddings(chunks: list[dict]) -> None:
+    dims = set()
+    for c in chunks:
+        if c.get("embedding"):
+            raw = base64.b64decode(c["embedding"])
+            if len(raw) % 4:
+                raise ValueError("Embedding hat ungültige Länge")
+            dims.add(len(raw))
+    if len(dims) > 1:
+        raise ValueError("Embeddings haben unterschiedliche Dimensionen")
+
+
 def import_investigation(data: dict, db_path: str | None = None) -> int:
     if data.get("version") != EXPORT_VERSION:
         raise ValueError(f"Unbekannte Export-Version: {data.get('version')}")
+    _check_embeddings(data["chunks"])
     con = _open(db_path)
     try:
         with con:
             inv = dict(data["investigation"])
-            inv.pop("id", None)
-            cols = list(inv)
+            cols = [c for c in INVESTIGATION_COLS if c in inv]  # nur bekannte Spalten, nie Schlüssel aus der Datei
             cur = con.execute(
                 f"INSERT INTO investigations({','.join(cols)}) VALUES({','.join('?' * len(cols))})",
                 [inv[c] for c in cols])

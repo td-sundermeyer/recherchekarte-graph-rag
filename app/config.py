@@ -30,6 +30,7 @@ class Settings:
     prefilter_top_n: int = 3
     basic_auth_user: str = ""
     basic_auth_pass: str = ""
+    require_auth: bool = False
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -57,6 +58,7 @@ class Settings:
             prefilter_top_n=int(_env("PREFILTER_TOP_N", str(d.prefilter_top_n))),
             basic_auth_user=_env("BASIC_AUTH_USER", ""),
             basic_auth_pass=_env("BASIC_AUTH_PASS", ""),
+            require_auth=_env("REQUIRE_AUTH", "0").lower() in ("1", "true", "yes", "on"),
         )
 
 

@@ -71,3 +71,10 @@ def test_entity_only_in_chunk_not_in_quote_is_unscharf():
 def test_both_entities_in_quote_stays_belegt():
     chunk = "Svolt beliefert aktuell Stellantis. Die Batterien sind im e-C3 zu finden."
     assert gate("Svolt beliefert aktuell Stellantis.", chunk, ["Svolt"], ["Stellantis"]) == "belegt"
+
+
+def test_short_name_needs_word_boundary():
+    chunk = "He said that Tesla buys cells from CATL."
+    assert gate("He said that Tesla buys cells from CATL.", chunk, ["AI"], ["Tesla"]) == "unbelegt"
+    chunk2 = "AI chips are bought by Tesla."
+    assert gate("AI chips are bought by Tesla.", chunk2, ["AI"], ["Tesla"]) == "belegt"

@@ -2,18 +2,38 @@
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 from dataclasses import dataclass, field
+from typing import Callable
 
 import numpy as np
 
 from .config import get_openai_key
-from .pricing import cost_usd
+from .pricing import cost_usd, max_cost_usd
 
 
 class BudgetExceeded(Exception):
     pass
+
+
+_KEY_PATTERN = re.compile(r"sk-[A-Za-z0-9_\-*.]+")
+
+
+def safe_error(e: BaseException, limit: int = 200) -> str:
+    """Klassenname und gekürzte Meldung, Key-Fragmente (sk-...) werden maskiert."""
+    msg = _KEY_PATTERN.sub("sk-***", f"{type(e).__name__}: {e}")
+    return msg[:limit]
+
+
+def _price(model: str, inp: int, cached: int, out: int, call: "LLMCall") -> float:
+    """Unbekanntes Modell: nicht gratis verbuchen, sondern mit dem teuersten bekannten Preis."""
+    try:
+        return cost_usd(model, inp, cached, out)
+    except ValueError:
+        call.error = f"Unbekanntes Modell {model[:60]}, höchster Preis angesetzt"
+        return max_cost_usd(inp, cached, out)
 
 
 @dataclass
@@ -33,6 +53,7 @@ class LLMCall:
 class CostTracker:
     limit_usd: float
     calls: list[LLMCall] = field(default_factory=list)
+    on_call: "Callable[[LLMCall], None] | None" = field(default=None, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     @property
@@ -48,6 +69,11 @@ class CostTracker:
     def add(self, call: LLMCall) -> None:
         with self._lock:
             self.calls.append(call)
+            if self.on_call is not None:
+                try:
+                    self.on_call(call)  # Kosten sofort protokollieren
+                except Exception:
+                    pass
 
     def tokens(self) -> dict[str, int]:
         return {
@@ -100,10 +126,10 @@ def _responses_call(tracker: CostTracker, model, system, user, reasoning_effort,
         response = get_client().responses.create(**kwargs)
         out_text = response.output_text
         call.input_tokens, call.cached_tokens, call.output_tokens = _usage(response)
-        call.cost_usd = cost_usd(model, call.input_tokens, call.cached_tokens, call.output_tokens)
+        call.cost_usd = _price(model, call.input_tokens, call.cached_tokens, call.output_tokens, call)
     except Exception as e:  # protokollieren, Aufrufer entscheidet
         call.ok = False
-        call.error = f"{type(e).__name__}: {e}"[:300]
+        call.error = safe_error(e)
     call.latency_s = time.time() - t0
     return out_text, call
 
@@ -117,7 +143,7 @@ def structured(tracker, model, system, user, schema, schema_name, reasoning_effo
             data = json.loads(out)
         except (json.JSONDecodeError, TypeError) as e:
             call.ok = False
-            call.error = f"JSON: {e}"[:300]
+            call.error = safe_error(e)
     tracker.add(call)
     return data, call
 
@@ -139,10 +165,10 @@ def embed(tracker, model, texts, purpose) -> np.ndarray:
             resp = get_client().embeddings.create(model=model, input=batch)
             vecs.extend(d.embedding for d in resp.data)
             call.input_tokens = getattr(getattr(resp, "usage", None), "prompt_tokens", 0) or 0
-            call.cost_usd = cost_usd(model, call.input_tokens, 0, 0)
+            call.cost_usd = _price(model, call.input_tokens, 0, 0, call)
         except Exception as e:
             call.ok = False
-            call.error = f"{type(e).__name__}: {e}"[:300]
+            call.error = safe_error(e)
             call.latency_s = time.time() - t0
             tracker.add(call)
             raise

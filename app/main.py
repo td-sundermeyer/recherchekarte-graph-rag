@@ -4,14 +4,17 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import logging
 import secrets
+import sqlite3
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import Body, FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from . import db, llm
@@ -19,11 +22,22 @@ from .answer import TotalBudgetExceeded, answer_question, check_total_budget
 from .config import get_settings
 
 STATIC_DIR = Path(__file__).parent / "static"
+MAX_IMPORT_BYTES = 30 * 1024 * 1024
+log = logging.getLogger("recherchekarte")
+# Höchstens eine Recherche gleichzeitig (Kostenschutz)
+_run_lock = threading.Semaphore(1)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     db.init_db()
+    n = db.fail_stale_running()
+    if n:
+        log.warning("%d hängende Untersuchung(en) als Fehler markiert", n)
+    s = get_settings()
+    if s.require_auth and not (s.basic_auth_user and s.basic_auth_pass):
+        log.warning("REQUIRE_AUTH ist gesetzt, aber BASIC_AUTH_USER/BASIC_AUTH_PASS fehlen: "
+                    "alle Pfade außer /healthz liefern 503")
     yield
 
 
@@ -38,7 +52,11 @@ def _unauthorized() -> Response:
 @app.middleware("http")
 async def basic_auth(request: Request, call_next):
     s = get_settings()
-    if not (s.basic_auth_user and s.basic_auth_pass) or request.url.path == "/healthz":
+    if request.url.path == "/healthz":
+        return await call_next(request)
+    if not (s.basic_auth_user and s.basic_auth_pass):
+        if s.require_auth:
+            return Response("Zugangsschutz nicht konfiguriert", status_code=503)
         return await call_next(request)
     header = request.headers.get("authorization", "")
     if not header.lower().startswith("basic "):
@@ -88,6 +106,8 @@ def _run_background(inv_id: int, question: str, n_sources: int, urls: list[str])
         run_and_store(question, n_sources=n_sources, urls=urls or None, investigation_id=inv_id)
     except Exception:  # Fehler stehen bereits über mark_failed in der Datenbank
         pass
+    finally:
+        _run_lock.release()
 
 
 @app.post("/api/investigations")
@@ -107,9 +127,15 @@ def start_investigation(body: NewInvestigation):
         check_total_budget(get_settings())
     except TotalBudgetExceeded as e:
         raise HTTPException(402, str(e))
-    inv_id = db.create_investigation(question, body.n_sources)
-    threading.Thread(target=_run_background, args=(inv_id, question, body.n_sources, urls),
-                     daemon=True).start()
+    if not _run_lock.acquire(blocking=False):
+        raise HTTPException(409, "Es läuft bereits eine Recherche")
+    try:
+        inv_id = db.create_investigation(question, body.n_sources)
+        threading.Thread(target=_run_background, args=(inv_id, question, body.n_sources, urls),
+                         daemon=True).start()
+    except Exception:
+        _run_lock.release()
+        raise
     return {"id": inv_id}
 
 
@@ -154,7 +180,7 @@ def ask(inv_id: int, body: AskBody):
     except ValueError as e:
         raise HTTPException(400, str(e))
     except Exception as e:
-        raise HTTPException(502, f"{type(e).__name__}: {e}"[:400])
+        raise HTTPException(502, llm.safe_error(e))
 
 
 class DecisionBody(BaseModel):
@@ -183,11 +209,26 @@ def export(inv_id: int):
 
 
 @app.post("/api/import")
-def import_(data: dict = Body(...)):
+async def import_(request: Request):
     try:
-        return {"id": db.import_investigation(data)}
-    except (ValueError, KeyError, TypeError) as e:
-        raise HTTPException(400, f"Import fehlgeschlagen: {type(e).__name__}: {e}"[:300])
+        if int(request.headers.get("content-length") or 0) > MAX_IMPORT_BYTES:
+            raise HTTPException(413, "Import zu groß (max. 30 MB)")
+    except ValueError:
+        raise HTTPException(400, "Ungültiger Content-Length")
+    body = bytearray()
+    async for part in request.stream():
+        body += part
+        if len(body) > MAX_IMPORT_BYTES:
+            raise HTTPException(413, "Import zu groß (max. 30 MB)")
+    try:
+        data = json.loads(bytes(body))
+        if not isinstance(data, dict):
+            raise ValueError("JSON-Objekt erwartet")
+        return {"id": await run_in_threadpool(db.import_investigation, data)}
+    except HTTPException:
+        raise
+    except (ValueError, KeyError, TypeError, sqlite3.Error) as e:
+        raise HTTPException(400, "Import fehlgeschlagen: " + llm.safe_error(e))
 
 
 @app.get("/api/chunks/{chunk_id}")

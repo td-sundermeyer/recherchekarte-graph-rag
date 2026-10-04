@@ -146,6 +146,8 @@ def run_investigation(
     res.sources = fetch_all(all_urls, settings)
     ok_n = sum(1 for s in res.sources if s.ok)
     progress(f"{ok_n} von {len(res.sources)} Quellen geladen")
+    if ok_n == 0:
+        raise RuntimeError("Keine Quelle ladbar (Suche oder Abruf fehlgeschlagen)")
 
     # 3. Chunken
     for si, s in enumerate(res.sources):
@@ -198,10 +200,13 @@ def run_investigation(
                 except llm.BudgetExceeded:
                     skipped_budget += 1
                 except Exception as e:  # einzelner Chunk darf den Lauf nicht beenden
-                    res.notes.append(f"Chunk {gi} Fehler: {type(e).__name__}: {e}"[:200])
+                    res.notes.append(f"Chunk {gi} Fehler: {llm.safe_error(e)}")
                 done += 1
                 if done % 5 == 0 or done == len(futs):
                     progress(f"Extraktion {done}/{len(futs)}")
+    ex_calls = [c for c in tracker.calls if c.purpose == "extract"]
+    if ex_calls and not any(c.ok for c in ex_calls):
+        raise RuntimeError(f"Alle Extraktionsaufrufe fehlgeschlagen: {ex_calls[0].error}")
     if skipped_budget:
         budget_hit = True
         res.notes.append(f"Budgetgrenze erreicht, {skipped_budget} Chunks übersprungen")
@@ -209,13 +214,21 @@ def run_investigation(
     # 6. Zusammenführen
     ents: dict[str, Entity] = {}
 
-    def add_entity(name: str, typ: str) -> str:
+    fallback_keys: set[str] = set()  # Typ stammt nur aus einer Relation (Platzhalter "organisation")
+
+    def add_entity(name: str, typ: str, fallback: bool = False) -> str:
         k = normalize_entity(name)
         e = ents.get(k)
         if e is None:
             ents[k] = Entity(key=k, name=name, type=typ, aliases=[name])
-        elif name not in e.aliases:
-            e.aliases.append(name)
+            if fallback:
+                fallback_keys.add(k)
+        else:
+            if name not in e.aliases:
+                e.aliases.append(name)
+            if k in fallback_keys and not fallback:
+                e.type = typ
+                fallback_keys.discard(k)
         return k
 
     rels: dict[tuple[str, str, str], Relation] = {}
@@ -225,10 +238,10 @@ def run_investigation(
         if ce.escalated:
             escalations += 1
         for e in ce.entities:
-            add_entity(e["name"], e["type"])
+            add_entity(e["name"], e["type"], e.get("fallback", False))
         for r in ce.relations:
-            sk = add_entity(r.subject, "organisation")
-            ok_ = add_entity(r.object, "organisation")
+            sk = add_entity(r.subject, "organisation", True)
+            ok_ = add_entity(r.object, "organisation", True)
             key = (sk, r.predicate, ok_)
             rel = rels.get(key)
             if rel is None:
@@ -275,17 +288,14 @@ def run_and_store(question: str, n_sources: int = 10, urls: list[str] | None = N
     if inv_id is None:
         check_total_budget(settings)
         inv_id = db.create_investigation(question, n_sources)
-    tracker = llm.CostTracker(settings.max_cost_per_investigation_usd)
+    # Jeder Aufruf wird sofort protokolliert, so gehen Kosten auch bei Abbruch nicht verloren.
+    tracker = llm.CostTracker(settings.max_cost_per_investigation_usd,
+                              on_call=lambda c: db.log_calls([c], investigation_id=inv_id))
     try:
         res = run_investigation(question, n_sources, urls, settings, progress,
                                 investigation_id=inv_id, tracker=tracker)
-        db.save_result(inv_id, res)
+        db.save_result(inv_id, res, write_calls=False)
     except Exception as e:
-        db.mark_failed(inv_id, f"{type(e).__name__}: {e}")
-        # Kosten abgebrochener Läufe trotzdem protokollieren, sonst stimmt der Gesamtzähler nicht
-        try:
-            db.log_calls(tracker.calls, investigation_id=inv_id)
-        except Exception:
-            pass
+        db.mark_failed(inv_id, llm.safe_error(e))
         raise
     return inv_id

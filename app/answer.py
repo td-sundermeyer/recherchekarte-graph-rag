@@ -25,7 +25,9 @@ def answer_question(investigation_id: int, question: str, mode: str, settings: S
         raise ValueError("mode muss 'rag' oder 'graph' sein")
     settings = settings or get_settings()
     check_total_budget(settings)
-    tracker = llm.CostTracker(settings.max_cost_per_question_usd)
+    # Jeder bezahlte Aufruf wird sofort protokolliert, auch wenn danach eine Ausnahme fliegt.
+    tracker = llm.CostTracker(settings.max_cost_per_question_usd,
+                              on_call=lambda c: db.log_calls([c], investigation_id=investigation_id))
 
     chunk_ids, chunk_texts, matrix = db.load_chunks(investigation_id)
     if not chunk_ids:
@@ -45,7 +47,6 @@ def answer_question(investigation_id: int, question: str, mode: str, settings: S
     out, call = llm.text(tracker, settings.answer_model, ANSWER_SYSTEM, user,
                          settings.answer_reasoning_effort, f"answer_{mode}")
     if not call.ok:
-        db.log_calls(tracker.calls, investigation_id=investigation_id)
         raise RuntimeError(f"Antwort fehlgeschlagen: {call.error}")
     answer_calls = [c for c in tracker.calls if c.purpose == f"answer_{mode}"]
     tin = sum(c.input_tokens for c in answer_calls)
@@ -54,7 +55,6 @@ def answer_question(investigation_id: int, question: str, mode: str, settings: S
     cost = tracker.total_usd
     qid = db.save_question(investigation_id, question, mode, out, ctx["context_ids"], settings.answer_model,
                            tin, tout, cost, latency)
-    db.log_calls(tracker.calls, investigation_id=investigation_id, question_id=qid)
     return {
         "answer": out, "context_ids": ctx["context_ids"], "graph_used": ctx["graph_used"],
         "model": settings.answer_model, "tokens_in": tin, "tokens_out": tout, "cost_usd": cost,
