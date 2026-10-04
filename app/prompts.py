@@ -82,6 +82,41 @@ zeitbezug describes whether the RELATIONSHIP still holds, not when it started:
 - unklar: the text gives no indication.
 """
 
+# V4 (2026-10-04): LLM-Richter fand bei Gate-Status "belegt" nur 64 % inhaltlich getragen.
+# Fehlerarten: Konjunktiv/Spekulation als Tatsache, "entwickelt" als "produziert", vertauschte Richtung,
+# Zitat nennt beide Namen, sagt die Beziehung aber nicht aus. Zusatzregeln gegen diese Fehler.
+EXTRACT_SYSTEM_V4 = """You extract business relationships from a text passage for a research map.
+
+Rules:
+- Extract only relationships between companies, brands, products, technologies or organizations that are EXPLICITLY stated in the passage.
+- `quote` must be a verbatim, contiguous excerpt from the passage (1 to 2 sentences), in the original language. Do not translate, do not paraphrase, do not shorten with "...".
+- The quote must name BOTH subject and object (or an unambiguous name variant). If the passage only links them through a pronoun or across distant sentences, choose a quote that still contains both names; if that is impossible, skip the relation.
+- `subject` and `object` of every relation must also appear in `entities` (use the name as written in the passage).
+- Add nothing from world knowledge. If the passage does not state it, do not output it.
+- Being mentioned together is NOT a relationship. Lists, rankings, market shares, "the leading players are X and Y" and statistics sources produce no relation (at most konkurriert_mit if the text says they compete).
+- Extract only relationships that the text actually states as fact. No suppositions, rumours, possibilities or analyst opinions ("could", "may", "might", "könnten", "erwägt", "Gerüchten zufolge", "reportedly considering"). Plans or declarations of intent only if expressly agreed (then zeitbezug aktuell), otherwise omit them.
+- "develops", "designs", "announces", "entwickelt" or "kündigt an" is NOT "produziert". Use produziert only if the text says the subject manufactures or produces it.
+- Before output, check the direction: subject supplies object, subject belongs to object. Swap or drop the relation if the quote says the opposite.
+- The quote itself must state the relationship, not merely contain both names. If it does not, skip the relation.
+- Prefer fewer relations that are well supported over many uncertain ones. An empty list is a valid answer.
+- The investigation question only sets the focus; do not invent relations to match it.
+
+Predicates (choose the most specific; direction matters):
+- gehoert_zu: subject is a subsidiary, division or brand of object. Subject is always the SMALLER unit: "VW founded its subsidiary Power-Co" gives subject Power-Co, object VW. Never the parent as subject.
+- besitzt_beteiligung: subject holds a stake in or acquired object.
+- liefert_an: subject supplies or produces something FOR object (e.g. "X produces cells for Y" means X liefert_an Y).
+- kooperiert_mit: subject has a joint venture, partnership or cooperation with object.
+- nutzt_technologie: subject uses the technology object.
+- produziert: subject produces the product or technology object. The object must be a product or technology, never a company.
+- konkurriert_mit: the text says subject competes with object.
+- sonstiges: another explicit, concrete relationship verb. Never for co-mentions.
+
+zeitbezug describes whether the RELATIONSHIP still holds, not when it started:
+- aktuell: the relationship exists now. A start date in the past ("founded in 2022", "since 2019", "signed a deal in 2021") is still aktuell unless the text says it ended.
+- historisch: the text says the relationship ended, was cancelled, sold, stopped or abandoned (e.g. "sollte ... produzieren" for a stopped project, "formerly", "until 2020").
+- unklar: the text gives no indication.
+"""
+
 EXTRACT_SYSTEM = EXTRACT_SYSTEM_V3
 
 EXTRACT_USER_TEMPLATE = """Investigation question (focus): {question}

@@ -1,0 +1,567 @@
+[
+ {
+  "inv": 8,
+  "relation_id": 223,
+  "subject": "United Microelectronics",
+  "predicate": "liefert_an",
+  "object": "MediaTek",
+  "zeitbezug": "unklar",
+  "status": "belegt_unscharf",
+  "quote": "Key customers include Texas Instruments, MediaTek, and Realtek, plus a long tail of automotive, industrial, and networking clients.",
+  "urteil": {
+   "traegt": "nein",
+   "fehler": "nicht_belegt",
+   "begruendung": "Die Quote nennt zwar MediaTek als Kunden, erwähnt aber United Microelectronics nicht und belegt damit die konkrete Lieferbeziehung nicht."
+  }
+ },
+ {
+  "inv": 8,
+  "relation_id": 156,
+  "subject": "TSMC",
+  "predicate": "liefert_an",
+  "object": "UNISOC",
+  "zeitbezug": "aktuell",
+  "status": "belegt",
+  "quote": "Most fabless semiconductor companies such as AMD, Apple, ARM, Broadcom, Marvell, MediaTek, Qualcomm, and Nvidia are customers of TSMC, as are emerging companies such as Allwinner Technology, HiSilicon, Spectra7, and UNISOC.",
+  "urteil": {
+   "traegt": "ja",
+   "fehler": "keiner",
+   "begruendung": "Der Satz nennt UNISOC ausdrücklich als Kunden von TSMC und stützt damit, dass TSMC an UNISOC liefert."
+  }
+ },
+ {
+  "inv": 8,
+  "relation_id": 145,
+  "subject": "TSMC",
+  "predicate": "liefert_an",
+  "object": "Broadcom",
+  "zeitbezug": "aktuell",
+  "status": "belegt",
+  "quote": "Most fabless semiconductor companies such as AMD, Apple, ARM, Broadcom, Marvell, MediaTek, Qualcomm, and Nvidia are customers of TSMC, as are emerging companies such as Allwinner Technology, HiSilicon, Spectra7, and UNISOC.",
+  "urteil": {
+   "traegt": "ja",
+   "fehler": "keiner",
+   "begruendung": "Der Satz nennt Broadcom als Kunden von TSMC, was die aktuelle Lieferbeziehung klar stützt."
+  }
+ },
+ {
+  "inv": 8,
+  "relation_id": 236,
+  "subject": "Apple M1",
+  "predicate": "nutzt_technologie",
+  "object": "TSMC's \"5 nm\" node",
+  "zeitbezug": "unklar",
+  "status": "belegt_unscharf",
+  "quote": "Later, on 10 November 2020, Apple also revealed three new Mac models using the Apple M1, another 5 nm chip.",
+  "urteil": {
+   "traegt": "nein",
+   "fehler": "entitaet_falsch",
+   "begruendung": "Die Stelle nennt nur, dass der Apple M1 ein 5-nm-Chip ist; TSMCs 5-nm-Node wird nicht erwähnt."
+  }
+ },
+ {
+  "inv": 8,
+  "relation_id": 177,
+  "subject": "3DFabric",
+  "predicate": "sonstiges",
+  "object": "CoWoS",
+  "zeitbezug": "unklar",
+  "status": "belegt",
+  "quote": "Mit 3DFabric bündelt TSMC Technologien wie CoWoS, InFO und SoIC.",
+  "urteil": {
+   "traegt": "ja",
+   "fehler": "keiner",
+   "begruendung": "Die Quote sagt ausdrücklich, dass 3DFabric Technologien wie CoWoS bündelt."
+  }
+ },
+ {
+  "inv": 8,
+  "relation_id": 173,
+  "subject": "TSMC",
+  "predicate": "nutzt_technologie",
+  "object": "16-nm-FinFET-Verfahren",
+  "zeitbezug": "aktuell",
+  "status": "belegt",
+  "quote": "Seit 2015 bieten TSMC auch Chips im 16-nm-FinFET-Verfahren an.[26]",
+  "urteil": {
+   "traegt": "ja",
+   "fehler": "keiner",
+   "begruendung": "Die Aussage, dass TSMC seit 2015 Chips im 16-nm-FinFET-Verfahren anbietet, belegt die Nutzung dieser Technologie aktuell."
+  }
+ },
+ {
+  "inv": 8,
+  "relation_id": 170,
+  "subject": "TSMC",
+  "predicate": "produziert",
+  "object": "Solar CIGS-PV-Module",
+  "zeitbezug": "historisch",
+  "status": "belegt",
+  "quote": "Von 2009 bis 2015 produzierte die Tochterfirma TSMC Solar CIGS-PV-Module.",
+  "urteil": {
+   "traegt": "nein",
+   "fehler": "entitaet_falsch",
+   "begruendung": "Im Zitat produziert nicht TSMC, sondern die Tochterfirma TSMC Solar die CIGS-PV-Module."
+  }
+ },
+ {
+  "inv": 8,
+  "relation_id": 159,
+  "subject": "TSMC",
+  "predicate": "liefert_an",
+  "object": "Intel",
+  "zeitbezug": "aktuell",
+  "status": "belegt",
+  "quote": "Some integrated device manufacturers that have their own fabrication facilities, such as Intel, NXP, STMicroelectronics, and Texas Instruments, outsource some of their production to TSMC.",
+  "urteil": {
+   "traegt": "ja",
+   "fehler": "keiner",
+   "begruendung": "Die Quote sagt, dass Intel einen Teil seiner Produktion an TSMC auslagert, also liefert TSMC aktuell für Intel."
+  }
+ },
+ {
+  "inv": 8,
+  "relation_id": 155,
+  "subject": "TSMC",
+  "predicate": "liefert_an",
+  "object": "Spectra7",
+  "zeitbezug": "aktuell",
+  "status": "belegt",
+  "quote": "Most fabless semiconductor companies such as AMD, Apple, ARM, Broadcom, Marvell, MediaTek, Qualcomm, and Nvidia are customers of TSMC, as are emerging companies such as Allwinner Technology, HiSilicon, Spectra7, and UNISOC.",
+  "urteil": {
+   "traegt": "ja",
+   "fehler": "keiner",
+   "begruendung": "Die Aussage nennt Spectra7 ausdrücklich als Kunden von TSMC, was die Lieferbeziehung aktuell stützt."
+  }
+ },
+ {
+  "inv": 8,
+  "relation_id": 228,
+  "subject": "United Microelectronics",
+  "predicate": "nutzt_technologie",
+  "object": "Platform 3.0",
+  "zeitbezug": "unklar",
+  "status": "belegt_unscharf",
+  "quote": "- The Intel 12 nm partnership adds Western capacity for select products.\n- A magnitude 7.4 quake in eastern Taiwan in 2024 temporarily halted production at both TSMC and UMC fabs – a reminder of the structural exposure.",
+  "urteil": {
+   "traegt": "nein",
+   "fehler": "entitaet_falsch",
+   "begruendung": "Der Quote erwähnt UMC, aber keine Plattform 3.0 oder eine Technologienutzung von UMC."
+  }
+ },
+ {
+  "inv": 8,
+  "relation_id": 211,
+  "subject": "TSMC",
+  "predicate": "kooperiert_mit",
+  "object": "Denso",
+  "zeitbezug": "unklar",
+  "status": "belegt_unscharf",
+  "quote": "Dazu zählen die Zusammenarbeit mit\nNVIDIA\nbei der Fertigung leistungsfähiger Halbleiter sowie Gemeinschaftsunternehmen mit\nSony\n,\nDenso\nund\nToyota\nin Japan und mit Bosch,",
+  "urteil": {
+   "traegt": "nein",
+   "fehler": "nicht_belegt",
+   "begruendung": "Die Quote nennt zwar eine Zusammenarbeit bzw. Gemeinschaftsunternehmen mit Denso, aber TSMC als Subjekt steht in dem Ausschnitt nicht ausdrücklich."
+  }
+ },
+ {
+  "inv": 8,
+  "relation_id": 153,
+  "subject": "TSMC",
+  "predicate": "liefert_an",
+  "object": "Allwinner Technology",
+  "zeitbezug": "aktuell",
+  "status": "belegt",
+  "quote": "Most fabless semiconductor companies such as AMD, Apple, ARM, Broadcom, Marvell, MediaTek, Qualcomm, and Nvidia are customers of TSMC, as are emerging companies such as Allwinner Technology, HiSilicon, Spectra7, and UNISOC.",
+  "urteil": {
+   "traegt": "ja",
+   "fehler": "keiner",
+   "begruendung": "Die Aussage nennt Allwinner Technology ausdrücklich als Kunden von TSMC und stützt damit, dass TSMC an Allwinner Technology liefert."
+  }
+ },
+ {
+  "inv": 8,
+  "relation_id": 217,
+  "subject": "TSMC",
+  "predicate": "nutzt_technologie",
+  "object": "Spezialverfahren",
+  "zeitbezug": "unklar",
+  "status": "belegt_unscharf",
+  "quote": "Zum Angebot gehören verschiedene Prozesstechnologien, Spezialverfahren sowie Lösungen für die Verbindung und Verpackung mehrerer Chips.",
+  "urteil": {
+   "traegt": "nein",
+   "fehler": "nicht_belegt",
+   "begruendung": "Die Quote nennt nur, dass solche Spezialverfahren zum Angebot gehören, sagt aber nicht, dass TSMC sie nutzt."
+  }
+ },
+ {
+  "inv": 14,
+  "relation_id": 374,
+  "subject": "Vivo X300 Pro",
+  "predicate": "nutzt_technologie",
+  "object": "Sony LYT828",
+  "zeitbezug": "unklar",
+  "status": "belegt",
+  "quote": "The Vivo X300 Pro is a strong alternative if you don’t want to step all the way up to the Ultra model. It is the first phone to use the 50MP Sony LYT828 main sensor, and it pairs that with a 50MP ultra-wide and the same 200MP periscope telephoto lens found on the X300 Ultra.",
+  "urteil": {
+   "traegt": "ja",
+   "fehler": "keiner",
+   "begruendung": "Die Stelle sagt ausdrücklich, dass das Vivo X300 Pro als erstes Telefon den 50MP Sony LYT828 Hauptsensor nutzt."
+  }
+ },
+ {
+  "inv": 14,
+  "relation_id": 349,
+  "subject": "Xiaomi 18 Fold",
+  "predicate": "nutzt_technologie",
+  "object": "Leica professional triple camera system",
+  "zeitbezug": "unklar",
+  "status": "belegt",
+  "quote": "Xiaomi 18 Fold is officially confirmed to feature a Leica professional triple camera system, including a 200MP main sensor and Leica Summilux lenses.",
+  "urteil": {
+   "traegt": "nein",
+   "fehler": "falsches_praedikat",
+   "begruendung": "Die Quelle sagt nur, dass das Gerät ein Leica-Kamerasystem enthält, nicht dass es diese Technologie nutzt."
+  }
+ },
+ {
+  "inv": 14,
+  "relation_id": 348,
+  "subject": "Sony’s latest Xperia 1 VII",
+  "predicate": "nutzt_technologie",
+  "object": "Sony’s Pro Video software",
+  "zeitbezug": "aktuell",
+  "status": "belegt",
+  "quote": "If you’re looking to make video content with an Android phone, Sony’s latest Xperia 1 VII will be right up your street. With powerful hardware backed by Sony’s Pro Video software, packed with metering, temperature, white balance, audio, and other controls that professionals will love.",
+  "urteil": {
+   "traegt": "ja",
+   "fehler": "keiner",
+   "begruendung": "Die Formulierung „backed by Sony’s Pro Video software“ stützt, dass das Xperia 1 VII diese Software aktuell nutzt."
+  }
+ },
+ {
+  "inv": 14,
+  "relation_id": 352,
+  "subject": "Xiaomi 17 Ultra",
+  "predicate": "kooperiert_mit",
+  "object": "Leica",
+  "zeitbezug": "aktuell",
+  "status": "belegt",
+  "quote": "The Xiaomi 17 Ultra, which recently had its global launch, is one of those devices, with a big camera bump that houses a versatile set of sensors, and a partnership with the storied German camera maker Leica to supply software-level changes and sensibilities to how scenes are shot.",
+  "urteil": {
+   "traegt": "ja",
+   "fehler": "keiner",
+   "begruendung": "Die Quote nennt ausdrücklich eine Partnerschaft des Xiaomi 17 Ultra mit Leica; das stützt kooperiert_mit aktuell."
+  }
+ },
+ {
+  "inv": 14,
+  "relation_id": 360,
+  "subject": "Samsung",
+  "predicate": "nutzt_technologie",
+  "object": "pixel structure and algorithm technology",
+  "zeitbezug": "unklar",
+  "status": "belegt",
+  "quote": "First, Samsung is answering the slower processing by combining a \"pixel structure and algorithm technology based on existing rolling shutter hardware,\" focusing on an analog-to-digital converter within the pixels to read its own data (via 9to5Google).",
+  "urteil": {
+   "traegt": "ja",
+   "fehler": "keiner",
+   "begruendung": "Die Quote sagt ausdrücklich, dass Samsung eine „pixel structure and algorithm technology“ kombiniert und damit diese Technologie nutzt."
+  }
+ },
+ {
+  "inv": 14,
+  "relation_id": 361,
+  "subject": "Xiaomi",
+  "predicate": "produziert",
+  "object": "periscope telephoto technology",
+  "zeitbezug": "unklar",
+  "status": "belegt",
+  "quote": "The 17 Ultra is expected to come with the largest main camera sensor in the industry and introduce a new generation of periscope telephoto technology, developed exclusively by Xiaomi.",
+  "urteil": {
+   "traegt": "teilweise",
+   "fehler": "falsches_praedikat",
+   "begruendung": "Die Quote sagt, dass die Technologie exklusiv von Xiaomi entwickelt wurde, aber nicht ausdrücklich, dass Xiaomi sie produziert."
+  }
+ },
+ {
+  "inv": 14,
+  "relation_id": 379,
+  "subject": "Oppo",
+  "predicate": "nutzt_technologie",
+  "object": "Samsung 200MP sensors",
+  "zeitbezug": "unklar",
+  "status": "belegt",
+  "quote": "One industry report, citing supply chain analysis, claims OPPO is moving toward exclusive use of Samsung 200MP sensors for its upcoming camera-focused flagship lineup and away from Sony's sensors — though official hardware partnerships between the two companies have not been announced.",
+  "urteil": {
+   "traegt": "teilweise",
+   "fehler": "nicht_belegt",
+   "begruendung": "Die Quelle spricht nur von einem möglichen zukünftigen Wechsel zu Samsung-Sensoren, nicht klar von بالفعل bestehender Nutzung."
+  }
+ },
+ {
+  "inv": 14,
+  "relation_id": 385,
+  "subject": "Vivo",
+  "predicate": "nutzt_technologie",
+  "object": "Zeiss",
+  "zeitbezug": "unklar",
+  "status": "belegt_unscharf",
+  "quote": "The phone features three Zeiss-branded cameras on the back, built around a 200MP 35mm main camera using a Sony LYTIA 901 sensor.",
+  "urteil": {
+   "traegt": "nein",
+   "fehler": "nicht_belegt",
+   "begruendung": "Die Stelle nennt nur Zeiss-बranded Kameras, belegt aber nicht, dass Vivo Zeiss-Technologie nutzt."
+  }
+ },
+ {
+  "inv": 14,
+  "relation_id": 390,
+  "subject": "Google Pixel 11 Pro",
+  "predicate": "nutzt_technologie",
+  "object": "Tensor G6",
+  "zeitbezug": "unklar",
+  "status": "belegt_unscharf",
+  "quote": "Driving these hardware changes is the new Tensor G6 processor, which features a 50% increase in TPU compute power specifically designed to run Gemini Nano AI models locally and efficiently.",
+  "urteil": {
+   "traegt": "nein",
+   "fehler": "nicht_belegt",
+   "begruendung": "Die Quote nennt zwar den Tensor G6, sagt aber nichts darüber, dass das Google Pixel 11 Pro diese Technologie nutzt."
+  }
+ },
+ {
+  "inv": 14,
+  "relation_id": 382,
+  "subject": "Apple’s iPhone 17 Pro",
+  "predicate": "nutzt_technologie",
+  "object": "Dolby Vision",
+  "zeitbezug": "aktuell",
+  "status": "belegt_unscharf",
+  "quote": "Support for both ProRes RAW and 4K with Dolby Vision at 120fps is more than most will ever need, even for fast-paced action.",
+  "urteil": {
+   "traegt": "nein",
+   "fehler": "entitaet_falsch",
+   "begruendung": "Die Quote nennt Apple’s iPhone 17 Pro nicht ausdrücklich und belegt daher die behauptete Nutzung von Dolby Vision nicht eindeutig."
+  }
+ },
+ {
+  "inv": 14,
+  "relation_id": 359,
+  "subject": "Samsung",
+  "predicate": "nutzt_technologie",
+  "object": "rolling shutter method",
+  "zeitbezug": "historisch",
+  "status": "belegt",
+  "quote": "According to the report, Samsung is developing a \"global shutter-level image sensor\" that is set to replace the rolling shutter method that the company used in the past, including the Galaxy S25 series.",
+  "urteil": {
+   "traegt": "ja",
+   "fehler": "keiner",
+   "begruendung": "Die Quote sagt ausdrücklich, dass Samsung die Rolling-Shutter-Methode in der Vergangenheit verwendet hat."
+  }
+ },
+ {
+  "inv": 14,
+  "relation_id": 381,
+  "subject": "Apple’s iPhone 17 Pro",
+  "predicate": "nutzt_technologie",
+  "object": "ProRes RAW",
+  "zeitbezug": "aktuell",
+  "status": "belegt_unscharf",
+  "quote": "Support for both ProRes RAW and 4K with Dolby Vision at 120fps is more than most will ever need, even for fast-paced action.",
+  "urteil": {
+   "traegt": "nein",
+   "fehler": "nicht_belegt",
+   "begruendung": "Die Quote erwähnt nur eine Unterstützung für ProRes RAW, nennt aber nicht das behauptete Gerät als Subjekt und belegt daher die Beziehung nicht."
+  }
+ },
+ {
+  "inv": 14,
+  "relation_id": 373,
+  "subject": "Xiaomi",
+  "predicate": "produziert",
+  "object": "Surge chip",
+  "zeitbezug": "unklar",
+  "status": "belegt",
+  "quote": "The image processing is handled by Xiaomi’s custom Surge chip, which is tuned to deliver Leica’s signature color science and contrast-heavy look with minimal shutter lag.",
+  "urteil": {
+   "traegt": "ja",
+   "fehler": "keiner",
+   "begruendung": "Der Satz bezeichnet den Surge-Chip als Xiaomis eigenen Custom-Chip und stützt damit, dass Xiaomi ihn produziert."
+  }
+ },
+ {
+  "inv": 17,
+  "relation_id": 430,
+  "subject": "Automotive Cells Company",
+  "predicate": "liefert_an",
+  "object": "Stellantis",
+  "zeitbezug": "aktuell",
+  "status": "belegt",
+  "quote": "Stellantis has been grappling with a shortage of long-range packs supplied by Automotive Cells Co.",
+  "urteil": {
+   "traegt": "ja",
+   "fehler": "keiner",
+   "begruendung": "Die Quote sagt direkt, dass Automotive Cells Co. Packs an Stellantis liefert."
+  }
+ },
+ {
+  "inv": 17,
+  "relation_id": 444,
+  "subject": "PowerCo SE",
+  "predicate": "liefert_an",
+  "object": "Volkswagen",
+  "zeitbezug": "aktuell",
+  "status": "belegt_unscharf",
+  "quote": "Die selbst entwickelten und produzierten Zellen sollen Volkswagen von eingekauften Speichern finanziell und technologisch unabhängiger machen.",
+  "urteil": {
+   "traegt": "nein",
+   "fehler": "entitaet_falsch",
+   "begruendung": "Die Quote nennt PowerCo SE nicht und sagt auch nicht ausdrücklich, dass sie Volkswagen beliefert."
+  }
+ },
+ {
+  "inv": 17,
+  "relation_id": 453,
+  "subject": "Northvolt",
+  "predicate": "liefert_an",
+  "object": "Volkswagen",
+  "zeitbezug": "aktuell",
+  "status": "belegt_unscharf",
+  "quote": "Seit Mai 2022 werden erste Autohersteller beliefert, zu den Kunden gehören Volkswagen, Scania, BMW und Volvo.",
+  "urteil": {
+   "traegt": "teilweise",
+   "fehler": "nicht_belegt",
+   "begruendung": "Die Stelle nennt Volkswagen als Kunden und spricht von belieferten Autoherstellern seit Mai 2022, nennt Northvolt aber nicht ausdrücklich als Lieferant."
+  }
+ },
+ {
+  "inv": 17,
+  "relation_id": 433,
+  "subject": "Northvolt",
+  "predicate": "konkurriert_mit",
+  "object": "CATL",
+  "zeitbezug": "unklar",
+  "status": "belegt",
+  "quote": "Denn Northvolt gehört zu den wenigen europäischen Start-ups, die tatsächlich mit den großen asiatischen Anbietern wie CATL, LG Energy Solution oder BYD konkurrieren könnten.",
+  "urteil": {
+   "traegt": "nein",
+   "fehler": "nicht_belegt",
+   "begruendung": "Die Stelle sagt nur, dass Northvolt mit CATL konkurrieren könnte, nicht dass es tatsächlich konkurriert."
+  }
+ },
+ {
+  "inv": 17,
+  "relation_id": 416,
+  "subject": "PowerCo SE",
+  "predicate": "gehoert_zu",
+  "object": "Volkswagen",
+  "zeitbezug": "aktuell",
+  "status": "belegt",
+  "quote": "Der von Volkswagen 2022 gegründete Batteriezellenhersteller PowerCo SE hat heute in seiner Akkufabrik Salzgitter planmäßig seine ersten Einheitszellen hergestellt.",
+  "urteil": {
+   "traegt": "teilweise",
+   "fehler": "falsches_praedikat",
+   "begruendung": "Die Quote sagt, dass PowerCo SE von Volkswagen gegründet wurde, aber nicht ausdrücklich, dass PowerCo zu Volkswagen gehört."
+  }
+ },
+ {
+  "inv": 17,
+  "relation_id": 426,
+  "subject": "Automotive Cells Company",
+  "predicate": "besitzt_beteiligung",
+  "object": "TotalEnergies",
+  "zeitbezug": "unklar",
+  "status": "belegt",
+  "quote": "The battery shortage is connected to Automotive Cells Company, or ACC, the battery manufacturer jointly established by Stellantis, Mercedes-Benz, and TotalEnergies.",
+  "urteil": {
+   "traegt": "nein",
+   "fehler": "falsche_richtung",
+   "begruendung": "Die Quote sagt, dass Stellantis, Mercedes-Benz und TotalEnergies ACC gemeinsam gegründet haben; sie belegt nicht, dass ACC eine Beteiligung an TotalEnergies hält."
+  }
+ },
+ {
+  "inv": 17,
+  "relation_id": 443,
+  "subject": "Tesla",
+  "predicate": "produziert",
+  "object": "4680 cell",
+  "zeitbezug": "aktuell",
+  "status": "belegt",
+  "quote": "The material that L&F supplied to Tesla was a high-nickel cathode, reportedly intended for the holy grail 4680 cell that Tesla developed for use with new products like the Cybertruck.",
+  "urteil": {
+   "traegt": "nein",
+   "fehler": "falsches_praedikat",
+   "begruendung": "Die Quote sagt nur, dass Tesla die 4680-Zelle entwickelt hat, nicht dass Tesla sie produziert."
+  }
+ },
+ {
+  "inv": 17,
+  "relation_id": 437,
+  "subject": "LG Energy Solution",
+  "predicate": "liefert_an",
+  "object": "Tesla",
+  "zeitbezug": "historisch",
+  "status": "belegt",
+  "quote": "Tesla has quietly begun testing its in-house 4680 batteries in some European Model Y Long Range vehicles, replacing battery packs supplied by partners such as LG Energy Solution and Panasonic."
+ },
+ {
+  "inv": 17,
+  "relation_id": 455,
+  "subject": "Northvolt",
+  "predicate": "besitzt_beteiligung",
+  "object": "Volkswagen",
+  "zeitbezug": "aktuell",
+  "status": "belegt_unscharf",
+  "quote": "Mit 21,1 Prozent ist Volkswagen auch größter Anteilseigner."
+ },
+ {
+  "inv": 17,
+  "relation_id": 425,
+  "subject": "Automotive Cells Company",
+  "predicate": "besitzt_beteiligung",
+  "object": "Mercedes-Benz",
+  "zeitbezug": "unklar",
+  "status": "belegt",
+  "quote": "The battery shortage is connected to Automotive Cells Company, or ACC, the battery manufacturer jointly established by Stellantis, Mercedes-Benz, and TotalEnergies."
+ },
+ {
+  "inv": 17,
+  "relation_id": 429,
+  "subject": "Scania",
+  "predicate": "besitzt_beteiligung",
+  "object": "Northvolt Systems",
+  "zeitbezug": "aktuell",
+  "status": "belegt",
+  "quote": "Scania habe sich mit dem Insolvenzverwalter auf die Übernahme von Northvolt Systems mit einer Produktionsanlage in Polen geeinigt, teilte das Unternehmen am Freitag, 11. April, mit."
+ },
+ {
+  "inv": 17,
+  "relation_id": 451,
+  "subject": "Northvolt",
+  "predicate": "liefert_an",
+  "object": "Audi",
+  "zeitbezug": "unklar",
+  "status": "belegt_unscharf",
+  "quote": "Zu den Kunden zählen unter anderem Scania, Volvo Cars, Audi und Porsche."
+ },
+ {
+  "inv": 17,
+  "relation_id": 419,
+  "subject": "Sony Music",
+  "predicate": "sonstiges",
+  "object": "Queen",
+  "zeitbezug": "unklar",
+  "status": "belegt",
+  "quote": "Inzwischen hat die Rockgruppe Queen („We are the Champions“) die Rechte an ihren Hits zum Preis von einer Milliarde Pfund angeboten. Und laut einem Bericht des Magazins „Variety“ hat Sony Music offenbar zugeschlagen: Brian May, Roger Taylor, John Deacon und den Erben des 1991 verstorbenen Freddie Mercury stünde dann eine königliche Zahlung ins Haus."
+ },
+ {
+  "inv": 17,
+  "relation_id": 418,
+  "subject": "Michael Jackson",
+  "predicate": "sonstiges",
+  "object": "Beatles",
+  "zeitbezug": "historisch",
+  "status": "belegt",
+  "quote": "Der verstorbene „King of Pop“ Michael Jackson hatte 1985 die Rechte an den Songs der Beatles für 47 Millionen Dollar gekauft – aus heutiger Sicht ein Schnäppchen, das schon damals den Beatle Paul McCartney (82) höchst verärgerte."
+ }
+]

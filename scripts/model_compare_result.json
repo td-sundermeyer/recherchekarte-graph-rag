@@ -1,0 +1,539 @@
+{
+ "summary": {
+  "gpt-5.4-nano": {
+   "chunks": 12,
+   "failed": 0,
+   "relations": 20,
+   "belegt": 11,
+   "belegt_unscharf": 8,
+   "unbelegt": 1,
+   "gate_quote": 0.95,
+   "cost": 0.00940465,
+   "latency_avg": 2.8219734827677407
+  },
+  "gpt-5.4-mini": {
+   "chunks": 12,
+   "failed": 0,
+   "relations": 19,
+   "belegt": 14,
+   "belegt_unscharf": 5,
+   "unbelegt": 0,
+   "gate_quote": 1.0,
+   "cost": 0.03730275,
+   "latency_avg": 3.4548802971839905
+  },
+  "overlap": {
+   "nano_only": 14,
+   "mini_only": 13,
+   "both": 6,
+   "union": 33
+  },
+  "overlap_gate_ok": {
+   "nano_only": 14,
+   "mini_only": 14,
+   "both": 5,
+   "union": 33
+  }
+ },
+ "raw": {
+  "gpt-5.4-nano": [
+   {
+    "chunk_id": 225,
+    "ok": true,
+    "cost": 0.0007422,
+    "latency": 2.834080934524536,
+    "relations": [
+     {
+      "subject": "Samsung Foundry",
+      "predicate": "konkurriert_mit",
+      "object": "TSMC",
+      "quote": "↑ \"Samsung Foundry Vows to Surpass TSMC within Five Years\". Archived from the original on 8 May 2023.",
+      "zeitbezug": "unklar",
+      "gate_status": "belegt"
+     }
+    ]
+   },
+   {
+    "chunk_id": 185,
+    "ok": true,
+    "cost": 0.00058315,
+    "latency": 1.7616205215454102,
+    "relations": []
+   },
+   {
+    "chunk_id": 177,
+    "ok": true,
+    "cost": 0.0008969500000000001,
+    "latency": 2.6867246627807617,
+    "relations": [
+     {
+      "subject": "SSMC",
+      "predicate": "kooperiert_mit",
+      "object": "NXP",
+      "quote": "| Divisions | SSMC (38.8% joint venture with NXP) |",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt"
+     },
+     {
+      "subject": "Taiwan Semiconductor Manufacturing Company Limited",
+      "predicate": "liefert_an",
+      "object": "Nvidia",
+      "quote": "As the leading dedicated contract chipmaker, it serves as the main supplier for Nvidia, Apple, Broadcom, and Qualcomm.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt_unscharf"
+     },
+     {
+      "subject": "Taiwan Semiconductor Manufacturing Company Limited",
+      "predicate": "liefert_an",
+      "object": "Apple",
+      "quote": "As the leading dedicated contract chipmaker, it serves as the main supplier for Nvidia, Apple, Broadcom, and Qualcomm.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt_unscharf"
+     },
+     {
+      "subject": "Taiwan Semiconductor Manufacturing Company Limited",
+      "predicate": "liefert_an",
+      "object": "Broadcom",
+      "quote": "As the leading dedicated contract chipmaker, it serves as the main supplier for Nvidia, Apple, Broadcom, and Qualcomm.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt_unscharf"
+     },
+     {
+      "subject": "Taiwan Semiconductor Manufacturing Company Limited",
+      "predicate": "liefert_an",
+      "object": "Qualcomm",
+      "quote": "As the leading dedicated contract chipmaker, it serves as the main supplier for Nvidia, Apple, Broadcom, and Qualcomm.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt_unscharf"
+     }
+    ]
+   },
+   {
+    "chunk_id": 229,
+    "ok": true,
+    "cost": 0.0014162,
+    "latency": 5.059816598892212,
+    "relations": [
+     {
+      "subject": "TSMC",
+      "predicate": "nutzt_technologie",
+      "object": "High-NA EUV lithography",
+      "quote": "However, TSMC cannot rely on Low-NA EUV systems forever, so this week the company announced plans to use High-NA EUV starting from 2030.",
+      "zeitbezug": "unklar",
+      "gate_status": "belegt_unscharf"
+     },
+     {
+      "subject": "TSMC",
+      "predicate": "kooperiert_mit",
+      "object": "ASML",
+      "quote": "To circumvent the 6×6-inch photomask limitations, TSMC is working with ASML to set the stage for 6×12-inch photomasks.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt"
+     },
+     {
+      "subject": "ASML",
+      "predicate": "kooperiert_mit",
+      "object": "Intel",
+      "quote": "ASML seems to be optimistic about the transition as it is supported not only by Intel and TSMC, but also by Samsung.",
+      "zeitbezug": "unklar",
+      "gate_status": "belegt"
+     },
+     {
+      "subject": "ASML",
+      "predicate": "kooperiert_mit",
+      "object": "Samsung",
+      "quote": "ASML seems to be optimistic about the transition as it is supported not only by Intel and TSMC, but also by Samsung.",
+      "zeitbezug": "unklar",
+      "gate_status": "belegt"
+     }
+    ]
+   },
+   {
+    "chunk_id": 374,
+    "ok": true,
+    "cost": 0.0006535499999999999,
+    "latency": 2.057602643966675,
+    "relations": [
+     {
+      "subject": "Xiaomi",
+      "predicate": "nutzt_technologie",
+      "object": "a 1-inch type 50-megapixel sensor",
+      "quote": "Xiaomi is using a 1-inch type 50-megapixel sensor with an f/1.67 aperture for the main camera, aiming to gather more light.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt"
+     }
+    ]
+   },
+   {
+    "chunk_id": 373,
+    "ok": true,
+    "cost": 0.00073985,
+    "latency": 2.3195033073425293,
+    "relations": [
+     {
+      "subject": "Xiaomi 17 Ultra",
+      "predicate": "kooperiert_mit",
+      "object": "Leica",
+      "quote": "The Xiaomi 17 Ultra, which recently had its global launch, is one of those devices, with a big camera bump that houses a versatile set of sensors, and a partnership with the storied German camera maker Leica to supply software-level changes and sensibilities to how scenes are shot.",
+      "zeitbezug": "unklar",
+      "gate_status": "belegt"
+     },
+     {
+      "subject": "Xiaomi 17 Ultra",
+      "predicate": "nutzt_technologie",
+      "object": "Qualcomm’s latest Snapdragon 8 Gen 5",
+      "quote": "The Xiaomi 17 Ultra uses Qualcomm’s latest Snapdragon 8 Gen 5 processors, which will be the choice of flagships this year.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt"
+     }
+    ]
+   },
+   {
+    "chunk_id": 368,
+    "ok": true,
+    "cost": 0.0004153,
+    "latency": 1.018186092376709,
+    "relations": []
+   },
+   {
+    "chunk_id": 392,
+    "ok": true,
+    "cost": 0.0013177,
+    "latency": 4.663872957229614,
+    "relations": [
+     {
+      "subject": "Sony LYT-901",
+      "predicate": "nutzt_technologie",
+      "object": "LOFIC",
+      "quote": "LOFIC sensors like the Sony LYT-901 use a larger 1/1.12-inch (14.287 mm diagonal) format with larger 0.7-micrometer pixels, which provides inherently better light-gathering per pixel regardless of dynamic range architecture.",
+      "zeitbezug": "unklar",
+      "gate_status": "belegt"
+     }
+    ]
+   },
+   {
+    "chunk_id": 414,
+    "ok": true,
+    "cost": 0.0011423,
+    "latency": 5.251392841339111,
+    "relations": [
+     {
+      "subject": "Traton",
+      "predicate": "gehoert_zu",
+      "object": "Volkswagen",
+      "quote": "Bei VWs Lkw-Tochter Traton herrscht Dauerzoff, teure Manager treffen sich regelmäßig in einer „Selbsthilfegruppe“ zur Krisenbewältigung",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt_unscharf"
+     },
+     {
+      "subject": "Ferdinand Piëch",
+      "predicate": "besitzt_beteiligung",
+      "object": "MAN",
+      "quote": "als er ab 2006 die beiden eigenständigen Lkw-Hersteller MAN und Scania übernahm",
+      "zeitbezug": "historisch",
+      "gate_status": "belegt_unscharf"
+     },
+     {
+      "subject": "Ferdinand Piëch",
+      "predicate": "besitzt_beteiligung",
+      "object": "Scania",
+      "quote": "als er ab 2006 die beiden eigenständigen Lkw-Hersteller MAN und Scania übernahm",
+      "zeitbezug": "historisch",
+      "gate_status": "belegt_unscharf"
+     },
+     {
+      "subject": "Christian Levin",
+      "predicate": "sonstiges",
+      "object": "Scania",
+      "quote": "Traton-CEO Christian Levin (57), in Personalunion auch Scania-Boss, gibt unter den zerstrittenen großen Egos das Super-Ego.",
+      "zeitbezug": "unklar",
+      "gate_status": "belegt"
+     }
+    ]
+   },
+   {
+    "chunk_id": 433,
+    "ok": true,
+    "cost": 0.00090695,
+    "latency": 4.446651220321655,
+    "relations": [
+     {
+      "subject": "L&F Co.",
+      "predicate": "liefert_an",
+      "object": "Tesla",
+      "quote": "The contractor was originally meant to supply components for Tesla's 4680 battery.\nThe material that L&F supplied to Tesla was a high-nickel cathode, reportedly intended for the holy grail 4680 cell that Tesla developed for use with new products like the Cybertruck.",
+      "zeitbezug": "historisch",
+      "gate_status": "unbelegt"
+     },
+     {
+      "subject": "Tesla",
+      "predicate": "produziert",
+      "object": "4680 cell",
+      "quote": "The material that L&F supplied to Tesla was a high-nickel cathode, reportedly intended for the holy grail 4680 cell that Tesla developed for use with new products like the Cybertruck.",
+      "zeitbezug": "unklar",
+      "gate_status": "belegt"
+     }
+    ]
+   },
+   {
+    "chunk_id": 429,
+    "ok": true,
+    "cost": 0.0002334,
+    "latency": 0.708503246307373,
+    "relations": []
+   },
+   {
+    "chunk_id": 413,
+    "ok": true,
+    "cost": 0.0003571,
+    "latency": 1.0557267665863037,
+    "relations": []
+   }
+  ],
+  "gpt-5.4-mini": [
+   {
+    "chunk_id": 225,
+    "ok": true,
+    "cost": 0.00453,
+    "latency": 4.555642127990723,
+    "relations": [
+     {
+      "subject": "Samsung Foundry",
+      "predicate": "konkurriert_mit",
+      "object": "TSMC",
+      "quote": "↑ \"Samsung Foundry Vows to Surpass TSMC within Five Years\". Archived from the original on 8 May 2023.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt"
+     },
+     {
+      "subject": "TSMC",
+      "predicate": "produziert",
+      "object": "N4C Process",
+      "quote": "↑ Shilov, Anton (25 April 2024). \"TSMC Preps Cheaper 4nm N4C Process for 2025, Aiming for 8.5% Cost Reduction\". AnandTech. Archived from the original on 25 April 2024.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt"
+     }
+    ]
+   },
+   {
+    "chunk_id": 185,
+    "ok": true,
+    "cost": 0.00313875,
+    "latency": 3.105708599090576,
+    "relations": []
+   },
+   {
+    "chunk_id": 177,
+    "ok": true,
+    "cost": 0.00308325,
+    "latency": 2.6174676418304443,
+    "relations": [
+     {
+      "subject": "TSMC",
+      "predicate": "liefert_an",
+      "object": "Nvidia",
+      "quote": "As the leading dedicated contract chipmaker, it serves as the main supplier for Nvidia, Apple, Broadcom, and Qualcomm.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt_unscharf"
+     },
+     {
+      "subject": "TSMC",
+      "predicate": "liefert_an",
+      "object": "Apple",
+      "quote": "As the leading dedicated contract chipmaker, it serves as the main supplier for Nvidia, Apple, Broadcom, and Qualcomm.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt_unscharf"
+     },
+     {
+      "subject": "TSMC",
+      "predicate": "liefert_an",
+      "object": "Broadcom",
+      "quote": "As the leading dedicated contract chipmaker, it serves as the main supplier for Nvidia, Apple, Broadcom, and Qualcomm.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt_unscharf"
+     },
+     {
+      "subject": "TSMC",
+      "predicate": "liefert_an",
+      "object": "Qualcomm",
+      "quote": "As the leading dedicated contract chipmaker, it serves as the main supplier for Nvidia, Apple, Broadcom, and Qualcomm.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt_unscharf"
+     }
+    ]
+   },
+   {
+    "chunk_id": 229,
+    "ok": true,
+    "cost": 0.00427425,
+    "latency": 4.830680847167969,
+    "relations": [
+     {
+      "subject": "TSMC",
+      "predicate": "nutzt_technologie",
+      "object": "High-NA EUV",
+      "quote": "TSMC did not formally reveal which fabrication technology will be the first to adopt High-NA EUV, though the year 2030 points to a few candidates. What TSMC did say is that it expects the number of layers processed using High-NA EUV to eventually increase as its fabrication technologies become more complex, driven by increasing complexity of transistor architectures, which is probably an implication for more sophisticated implementations of gate-all-around (GAA) transistors as well as complementary field-effect transistors (CFETs) later on.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt"
+     },
+     {
+      "subject": "TSMC",
+      "predicate": "nutzt_technologie",
+      "object": "Low-NA EUV",
+      "quote": "For years, TSMC has tried to avoid making public comments about its plans to use EUV lithography with a 0.55 numerical aperture optics, or High-NA EUV, because the company's developers had a good idea how to keep advancing process technologies without using $400 million scanners. However, TSMC cannot rely on Low-NA EUV systems forever, so this week the company announced plans to use High-NA EUV starting from 2030.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt"
+     },
+     {
+      "subject": "TSMC",
+      "predicate": "kooperiert_mit",
+      "object": "ASML",
+      "quote": "To circumvent the 6×6-inch photomask limitations, TSMC is working with ASML to set the stage for 6×12-inch photomasks.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt"
+     },
+     {
+      "subject": "ASML",
+      "predicate": "kooperiert_mit",
+      "object": "Intel",
+      "quote": "ASML seems to be optimistic about the transition as it is supported not only by Intel and TSMC, but also by Samsung.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt"
+     },
+     {
+      "subject": "ASML",
+      "predicate": "kooperiert_mit",
+      "object": "Samsung",
+      "quote": "ASML seems to be optimistic about the transition as it is supported not only by Intel and TSMC, but also by Samsung.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt"
+     },
+     {
+      "subject": "Intel",
+      "predicate": "kooperiert_mit",
+      "object": "TSMC",
+      "quote": "ASML seems to be optimistic about the transition as it is supported not only by Intel and TSMC, but also by Samsung.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt"
+     },
+     {
+      "subject": "Samsung",
+      "predicate": "kooperiert_mit",
+      "object": "TSMC",
+      "quote": "ASML seems to be optimistic about the transition as it is supported not only by Intel and TSMC, but also by Samsung.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt"
+     }
+    ]
+   },
+   {
+    "chunk_id": 374,
+    "ok": true,
+    "cost": 0.00288525,
+    "latency": 3.182549476623535,
+    "relations": []
+   },
+   {
+    "chunk_id": 373,
+    "ok": true,
+    "cost": 0.00307575,
+    "latency": 3.317706823348999,
+    "relations": [
+     {
+      "subject": "Xiaomi",
+      "predicate": "kooperiert_mit",
+      "object": "Leica",
+      "quote": "The Xiaomi 17 Ultra, which recently had its global launch, is one of those devices, with a big camera bump that houses a versatile set of sensors, and a partnership with the storied German camera maker Leica to supply software-level changes and sensibilities to how scenes are shot.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt"
+     },
+     {
+      "subject": "Xiaomi",
+      "predicate": "nutzt_technologie",
+      "object": "silicon/carbon-ion tech",
+      "quote": "The 6,000 mAh battery is possibly one of the best outcomes of the silicon/carbon-ion tech Xiaomi is using.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt"
+     }
+    ]
+   },
+   {
+    "chunk_id": 368,
+    "ok": true,
+    "cost": 0.001998,
+    "latency": 2.607895851135254,
+    "relations": []
+   },
+   {
+    "chunk_id": 392,
+    "ok": true,
+    "cost": 0.00378225,
+    "latency": 5.010555744171143,
+    "relations": []
+   },
+   {
+    "chunk_id": 414,
+    "ok": true,
+    "cost": 0.00346725,
+    "latency": 3.47383975982666,
+    "relations": [
+     {
+      "subject": "Traton",
+      "predicate": "gehoert_zu",
+      "object": "Volkswagen-Konzern",
+      "quote": "Für den Volkswagen-Konzern wird der Dauerstreit immer teurer, die gemeinsame Nutzung von Motoren, Achsen oder Kabinen sollte schließlich Milliarden einsparen. Levin fühlt sich stark wie ein V8-Motor, überrollt Partner MAN und ignoriert den Aufsichtsrat, doch die Zahl seiner Gegner wächst, schreibt mein Kollege Michael Freitag, der nicht nur mit Levin selbst, sondern auch mit zahlreichen wichtigen Herren und Damen aus seinem Umfeld gesprochen hat.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt_unscharf"
+     }
+    ]
+   },
+   {
+    "chunk_id": 433,
+    "ok": true,
+    "cost": 0.00249525,
+    "latency": 2.216088056564331,
+    "relations": [
+     {
+      "subject": "L&F Co.",
+      "predicate": "liefert_an",
+      "object": "Tesla",
+      "quote": "The material that L&F supplied to Tesla was a high-nickel cathode, reportedly intended for the holy grail 4680 cell that Tesla developed for use with new products like the Cybertruck.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt"
+     },
+     {
+      "subject": "Tesla",
+      "predicate": "produziert",
+      "object": "4680 cell",
+      "quote": "The material that L&F supplied to Tesla was a high-nickel cathode, reportedly intended for the holy grail 4680 cell that Tesla developed for use with new products like the Cybertruck.",
+      "zeitbezug": "unklar",
+      "gate_status": "belegt"
+     }
+    ]
+   },
+   {
+    "chunk_id": 429,
+    "ok": true,
+    "cost": 0.001455,
+    "latency": 2.9265999794006348,
+    "relations": []
+   },
+   {
+    "chunk_id": 413,
+    "ok": true,
+    "cost": 0.00311775,
+    "latency": 3.613828659057617,
+    "relations": [
+     {
+      "subject": "Innovationsfonds NIF",
+      "predicate": "gehoert_zu",
+      "object": "Nato",
+      "quote": "Der Raketenbauer Isar Aerospace aus Ottobrunn hat sich zusätzliche Millionen gesichert – unter anderem vom Innovationsfonds NIF der Nato.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt"
+     }
+    ]
+   }
+  ]
+ }
+}

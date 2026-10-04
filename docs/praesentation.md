@@ -334,3 +334,12 @@ Optional: openrouter oder Monica als weiteres Vergleichswerkzeug, falls Dorian s
 | 18 | Perplexity Antwort mit Quellen | Dorians Vergleich |
 | 19 | ChatGPT Antwort | Dorians Vergleich |
 | 20 | Claude Code beim Bauen (Unteragenten) | [Dorian ergänzen, geeigneter Verlauf] |
+
+## Nachtrag 05.10.: neue Messungen für Leitfrage und Reflexion
+- **Leitfrage, Daten:** `docs/eval_uebersicht.md` (3 Themen, 15 Fragen je Modus). Graph half bei Zeitbezug (früher gegen heute) und bei Bestandsfragen über mehrere Quellen; bei Einzelfakten und fehlender Beziehung gleiche Qualität bei rund dreifachem Kontext. Echte Mehrstationen-Pfade bildete keine Antwort. Selbstbewertung durch KI: RAG 6 korrekt, 7 teilweise, 2 falsch; Graph 6 / 9 / 0.
+- **Was das Gate garantiert und was nicht:** `docs/qualitaet.md`. Ein KI-Richter fand bei Kanten mit Status „belegt“ 64 % inhaltlich getragen, bei „belegt_unscharf“ 0 von 11. Das Gate schließt erfundene Zitate aus, Fehldeutungen (Konjunktiv als Tatsache, „entwickelt“ als „produziert“, Richtung) nicht. Folie „Automation Bias“: die grüne Kante heißt „Zitat existiert“, nicht „Aussage stimmt“.
+- **Modellvergleich nano gegen mini (Extraktion):** mini rund 4-mal so teuer, Gate-Quote 100 % statt 95 %, inhaltlicher Gewinn nicht gemessen. Entscheidung für nano begründbar.
+- **Prompt V4 (verworfen):** mehr Regeln gegen Spekulation verschlechterten nano messbar (30 % statt 64 % getragen). Lehre für die Prompting-Folie: bei kleinen Modellen ist mehr Regeltext nicht automatisch besser, jede Änderung messen.
+- **Belastungsproben:** `docs/smoke.md` (englische Frage, nur eigene URLs, 1 Quelle, Frage ohne Unternehmensbezug).
+- **Deployment-Anleitung:** `docs/deployment.md`.
+

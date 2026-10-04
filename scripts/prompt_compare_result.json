@@ -1,0 +1,673 @@
+{
+ "summary": {
+  "V3": {
+   "relationen": 20,
+   "belegt": 11,
+   "unscharf": 8,
+   "bewertet": 19,
+   "bewertet_belegt": 11,
+   "ja_unter_belegt": 7,
+   "ja": 10,
+   "teilweise": 4,
+   "nein": 5,
+   "extraktion_usd": 0.00940465
+  },
+  "V4": {
+   "relationen": 18,
+   "belegt": 13,
+   "unscharf": 3,
+   "bewertet": 12,
+   "bewertet_belegt": 10,
+   "ja_unter_belegt": 3,
+   "ja": 3,
+   "teilweise": 1,
+   "nein": 8,
+   "extraktion_usd": 0.012464
+  },
+  "richter_usd": 0.046786499999999995,
+  "urteile_neu": 31,
+  "urteile_wiederverwendet": 0,
+  "gesamt_usd_dieser_lauf": 0.0592505
+ },
+ "raw": {
+  "V3": [
+   {
+    "chunk_id": 225,
+    "ok": true,
+    "cost": 0.0007422,
+    "latency": 2.834080934524536,
+    "relations": [
+     {
+      "subject": "Samsung Foundry",
+      "predicate": "konkurriert_mit",
+      "object": "TSMC",
+      "quote": "↑ \"Samsung Foundry Vows to Surpass TSMC within Five Years\". Archived from the original on 8 May 2023.",
+      "zeitbezug": "unklar",
+      "gate_status": "belegt",
+      "urteil": {
+       "traegt": "teilweise",
+       "fehler": "falsches_praedikat",
+       "begruendung": "Die Überschrift deutet auf einen Wettbewerb mit TSMC hin, sagt aber nicht ausdrücklich, dass Samsung Foundry aktuell mit TSMC konkurriert."
+      }
+     }
+    ]
+   },
+   {
+    "chunk_id": 185,
+    "ok": true,
+    "cost": 0.00058315,
+    "latency": 1.7616205215454102,
+    "relations": []
+   },
+   {
+    "chunk_id": 177,
+    "ok": true,
+    "cost": 0.0008969500000000001,
+    "latency": 2.6867246627807617,
+    "relations": [
+     {
+      "subject": "SSMC",
+      "predicate": "kooperiert_mit",
+      "object": "NXP",
+      "quote": "| Divisions | SSMC (38.8% joint venture with NXP) |",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt",
+      "urteil": {
+       "traegt": "ja",
+       "fehler": "keiner",
+       "begruendung": "Die Quote nennt SSMC als Joint Venture mit NXP, was eine Kooperation belegt."
+      }
+     },
+     {
+      "subject": "Taiwan Semiconductor Manufacturing Company Limited",
+      "predicate": "liefert_an",
+      "object": "Nvidia",
+      "quote": "As the leading dedicated contract chipmaker, it serves as the main supplier for Nvidia, Apple, Broadcom, and Qualcomm.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt_unscharf",
+      "urteil": {
+       "traegt": "nein",
+       "fehler": "nicht_belegt",
+       "begruendung": "Die Quote nennt keinen Namen, sondern nur „it“; damit lässt sich der konkrete Bezug auf Taiwan Semiconductor Manufacturing Company Limited aus dem Zitat allein nicht belegen."
+      }
+     },
+     {
+      "subject": "Taiwan Semiconductor Manufacturing Company Limited",
+      "predicate": "liefert_an",
+      "object": "Apple",
+      "quote": "As the leading dedicated contract chipmaker, it serves as the main supplier for Nvidia, Apple, Broadcom, and Qualcomm.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt_unscharf",
+      "urteil": {
+       "traegt": "nein",
+       "fehler": "entitaet_falsch",
+       "begruendung": "Die Aussage nennt nur „it“ als Hauptlieferant für Apple, aber Taiwan Semiconductor Manufacturing Company Limited wird im Zitat nicht ausdrücklich genannt."
+      }
+     },
+     {
+      "subject": "Taiwan Semiconductor Manufacturing Company Limited",
+      "predicate": "liefert_an",
+      "object": "Broadcom",
+      "quote": "As the leading dedicated contract chipmaker, it serves as the main supplier for Nvidia, Apple, Broadcom, and Qualcomm.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt_unscharf",
+      "urteil": {
+       "traegt": "ja",
+       "fehler": "keiner",
+       "begruendung": "Die Passage nennt das Unternehmen als Hauptlieferanten für Broadcom; das stützt die aktuelle Lieferbeziehung direkt."
+      }
+     },
+     {
+      "subject": "Taiwan Semiconductor Manufacturing Company Limited",
+      "predicate": "liefert_an",
+      "object": "Qualcomm",
+      "quote": "As the leading dedicated contract chipmaker, it serves as the main supplier for Nvidia, Apple, Broadcom, and Qualcomm.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt_unscharf",
+      "urteil": {
+       "traegt": "ja",
+       "fehler": "keiner",
+       "begruendung": "Die Quote sagt ausdrücklich, dass das Unternehmen als Hauptzulieferer für Qualcomm dient."
+      }
+     }
+    ]
+   },
+   {
+    "chunk_id": 229,
+    "ok": true,
+    "cost": 0.0014162,
+    "latency": 5.059816598892212,
+    "relations": [
+     {
+      "subject": "TSMC",
+      "predicate": "nutzt_technologie",
+      "object": "High-NA EUV lithography",
+      "quote": "However, TSMC cannot rely on Low-NA EUV systems forever, so this week the company announced plans to use High-NA EUV starting from 2030.",
+      "zeitbezug": "unklar",
+      "gate_status": "belegt_unscharf",
+      "urteil": {
+       "traegt": "nein",
+       "fehler": "falscher_zeitbezug",
+       "begruendung": "Die Quote spricht nur von einem geplanten Einsatz ab 2030, nicht von einer bereits bestehenden Nutzung mit unklarem Zeitbezug."
+      }
+     },
+     {
+      "subject": "TSMC",
+      "predicate": "kooperiert_mit",
+      "object": "ASML",
+      "quote": "To circumvent the 6×6-inch photomask limitations, TSMC is working with ASML to set the stage for 6×12-inch photomasks.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt",
+      "urteil": {
+       "traegt": "ja",
+       "fehler": "keiner",
+       "begruendung": "Die Aussage „TSMC is working with ASML“ belegt eine aktuelle Zusammenarbeit zwischen TSMC und ASML."
+      }
+     },
+     {
+      "subject": "ASML",
+      "predicate": "kooperiert_mit",
+      "object": "Intel",
+      "quote": "ASML seems to be optimistic about the transition as it is supported not only by Intel and TSMC, but also by Samsung.",
+      "zeitbezug": "unklar",
+      "gate_status": "belegt",
+      "urteil": {
+       "traegt": "teilweise",
+       "fehler": "falsches_praedikat",
+       "begruendung": "Die Stelle spricht nur davon, dass ASML von Intel unterstützt wird; eine explizite Kooperation mit Intel wird nicht genannt."
+      }
+     },
+     {
+      "subject": "ASML",
+      "predicate": "kooperiert_mit",
+      "object": "Samsung",
+      "quote": "ASML seems to be optimistic about the transition as it is supported not only by Intel and TSMC, but also by Samsung.",
+      "zeitbezug": "unklar",
+      "gate_status": "belegt",
+      "urteil": {
+       "traegt": "nein",
+       "fehler": "falsches_praedikat",
+       "begruendung": "Die Passage sagt nur, dass der Übergang von Samsung unterstützt wird; eine Kooperation zwischen ASML und Samsung wird nicht ausdrücklich belegt."
+      }
+     }
+    ]
+   },
+   {
+    "chunk_id": 374,
+    "ok": true,
+    "cost": 0.0006535499999999999,
+    "latency": 2.057602643966675,
+    "relations": [
+     {
+      "subject": "Xiaomi",
+      "predicate": "nutzt_technologie",
+      "object": "a 1-inch type 50-megapixel sensor",
+      "quote": "Xiaomi is using a 1-inch type 50-megapixel sensor with an f/1.67 aperture for the main camera, aiming to gather more light.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt",
+      "urteil": {
+       "traegt": "ja",
+       "fehler": "keiner",
+       "begruendung": "Die Quote sagt ausdrücklich, dass Xiaomi einen 1-Zoll-50-Megapixel-Sensor verwendet."
+      }
+     }
+    ]
+   },
+   {
+    "chunk_id": 373,
+    "ok": true,
+    "cost": 0.00073985,
+    "latency": 2.3195033073425293,
+    "relations": [
+     {
+      "subject": "Xiaomi 17 Ultra",
+      "predicate": "kooperiert_mit",
+      "object": "Leica",
+      "quote": "The Xiaomi 17 Ultra, which recently had its global launch, is one of those devices, with a big camera bump that houses a versatile set of sensors, and a partnership with the storied German camera maker Leica to supply software-level changes and sensibilities to how scenes are shot.",
+      "zeitbezug": "unklar",
+      "gate_status": "belegt",
+      "urteil": {
+       "traegt": "ja",
+       "fehler": "keiner",
+       "begruendung": "Der Satz nennt ausdrücklich eine Partnerschaft des Xiaomi 17 Ultra mit Leica."
+      }
+     },
+     {
+      "subject": "Xiaomi 17 Ultra",
+      "predicate": "nutzt_technologie",
+      "object": "Qualcomm’s latest Snapdragon 8 Gen 5",
+      "quote": "The Xiaomi 17 Ultra uses Qualcomm’s latest Snapdragon 8 Gen 5 processors, which will be the choice of flagships this year.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt",
+      "urteil": {
+       "traegt": "ja",
+       "fehler": "keiner",
+       "begruendung": "Die Quote sagt ausdrücklich, dass das Xiaomi 17 Ultra Qualcomm’s Snapdragon 8 Gen 5 verwendet."
+      }
+     }
+    ]
+   },
+   {
+    "chunk_id": 368,
+    "ok": true,
+    "cost": 0.0004153,
+    "latency": 1.018186092376709,
+    "relations": []
+   },
+   {
+    "chunk_id": 392,
+    "ok": true,
+    "cost": 0.0013177,
+    "latency": 4.663872957229614,
+    "relations": [
+     {
+      "subject": "Sony LYT-901",
+      "predicate": "nutzt_technologie",
+      "object": "LOFIC",
+      "quote": "LOFIC sensors like the Sony LYT-901 use a larger 1/1.12-inch (14.287 mm diagonal) format with larger 0.7-micrometer pixels, which provides inherently better light-gathering per pixel regardless of dynamic range architecture.",
+      "zeitbezug": "unklar",
+      "gate_status": "belegt",
+      "urteil": {
+       "traegt": "ja",
+       "fehler": "keiner",
+       "begruendung": "Die Quote nennt die Sony LYT-901 ausdrücklich als Beispiel für LOFIC-Sensoren und stützt damit, dass sie LOFIC nutzt."
+      }
+     }
+    ]
+   },
+   {
+    "chunk_id": 414,
+    "ok": true,
+    "cost": 0.0011423,
+    "latency": 5.251392841339111,
+    "relations": [
+     {
+      "subject": "Traton",
+      "predicate": "gehoert_zu",
+      "object": "Volkswagen",
+      "quote": "Bei VWs Lkw-Tochter Traton herrscht Dauerzoff, teure Manager treffen sich regelmäßig in einer „Selbsthilfegruppe“ zur Krisenbewältigung",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt_unscharf",
+      "urteil": {
+       "traegt": "ja",
+       "fehler": "keiner",
+       "begruendung": "Die Formulierung „VWs Lkw-Tochter Traton“ bezeichnet Traton klar als Tochter von Volkswagen."
+      }
+     },
+     {
+      "subject": "Ferdinand Piëch",
+      "predicate": "besitzt_beteiligung",
+      "object": "MAN",
+      "quote": "als er ab 2006 die beiden eigenständigen Lkw-Hersteller MAN und Scania übernahm",
+      "zeitbezug": "historisch",
+      "gate_status": "belegt_unscharf",
+      "urteil": {
+       "traegt": "teilweise",
+       "fehler": "falscher_zeitbezug",
+       "begruendung": "Die Stelle sagt, dass er MAN ab 2006 übernahm, aber nicht, dass die Beteiligung historisch beendet war."
+      }
+     },
+     {
+      "subject": "Ferdinand Piëch",
+      "predicate": "besitzt_beteiligung",
+      "object": "Scania",
+      "quote": "als er ab 2006 die beiden eigenständigen Lkw-Hersteller MAN und Scania übernahm",
+      "zeitbezug": "historisch",
+      "gate_status": "belegt_unscharf",
+      "urteil": {
+       "traegt": "teilweise",
+       "fehler": "falscher_zeitbezug",
+       "begruendung": "Die Übernahme von Scania wird im Zitat gestützt, aber ein Ende oder eine Historisierung wird nicht genannt; zudem ist der Zeitbezug daher nicht klar historisch."
+      }
+     },
+     {
+      "subject": "Christian Levin",
+      "predicate": "sonstiges",
+      "object": "Scania",
+      "quote": "Traton-CEO Christian Levin (57), in Personalunion auch Scania-Boss, gibt unter den zerstrittenen großen Egos das Super-Ego.",
+      "zeitbezug": "unklar",
+      "gate_status": "belegt",
+      "urteil": {
+       "traegt": "ja",
+       "fehler": "keiner",
+       "begruendung": "Der Satz bezeichnet Christian Levin ausdrücklich als Scania-Boss, also besteht die Beziehung zu Scania."
+      }
+     }
+    ]
+   },
+   {
+    "chunk_id": 433,
+    "ok": true,
+    "cost": 0.00090695,
+    "latency": 4.446651220321655,
+    "relations": [
+     {
+      "subject": "L&F Co.",
+      "predicate": "liefert_an",
+      "object": "Tesla",
+      "quote": "The contractor was originally meant to supply components for Tesla's 4680 battery.\nThe material that L&F supplied to Tesla was a high-nickel cathode, reportedly intended for the holy grail 4680 cell that Tesla developed for use with new products like the Cybertruck.",
+      "zeitbezug": "historisch",
+      "gate_status": "unbelegt"
+     },
+     {
+      "subject": "Tesla",
+      "predicate": "produziert",
+      "object": "4680 cell",
+      "quote": "The material that L&F supplied to Tesla was a high-nickel cathode, reportedly intended for the holy grail 4680 cell that Tesla developed for use with new products like the Cybertruck.",
+      "zeitbezug": "unklar",
+      "gate_status": "belegt",
+      "urteil": {
+       "traegt": "nein",
+       "fehler": "falsches_praedikat",
+       "begruendung": "Die Quote sagt, dass Tesla die 4680-Zelle entwickelt hat, nicht dass Tesla sie produziert."
+      }
+     }
+    ]
+   },
+   {
+    "chunk_id": 429,
+    "ok": true,
+    "cost": 0.0002334,
+    "latency": 0.708503246307373,
+    "relations": []
+   },
+   {
+    "chunk_id": 413,
+    "ok": true,
+    "cost": 0.0003571,
+    "latency": 1.0557267665863037,
+    "relations": []
+   }
+  ],
+  "V4": [
+   {
+    "chunk_id": 225,
+    "ok": true,
+    "cost": 0.000486,
+    "relations": []
+   },
+   {
+    "chunk_id": 185,
+    "ok": true,
+    "cost": 0.0007694500000000001,
+    "relations": []
+   },
+   {
+    "chunk_id": 177,
+    "ok": true,
+    "cost": 0.0009695,
+    "relations": [
+     {
+      "subject": "SSMC",
+      "predicate": "kooperiert_mit",
+      "object": "NXP",
+      "quote": "| Divisions | SSMC (38.8% joint venture with NXP) |",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt",
+      "urteil": {
+       "traegt": "ja",
+       "fehler": "keiner",
+       "begruendung": "Die Quote nennt SSMC als Joint Venture mit NXP, was eine Kooperation belegt."
+      }
+     }
+    ]
+   },
+   {
+    "chunk_id": 229,
+    "ok": true,
+    "cost": 0.00221875,
+    "relations": [
+     {
+      "subject": "TSMC",
+      "predicate": "kooperiert_mit",
+      "object": "ASML",
+      "quote": "To circumvent the 6×6-inch photomask limitations, TSMC is working with ASML to set the stage for 6×12-inch photomasks.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt",
+      "urteil": {
+       "traegt": "ja",
+       "fehler": "keiner",
+       "begruendung": "Die Aussage „TSMC is working with ASML“ belegt eine aktuelle Zusammenarbeit zwischen TSMC und ASML."
+      }
+     },
+     {
+      "subject": "TSMC",
+      "predicate": "nutzt_technologie",
+      "object": "High-NA EUV lithography",
+      "quote": "TSMC plans to start using High-NA EUV lithography tools for high-volume manufacturing in 2030 using conventional 6×6-inch photomasks.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt",
+      "urteil": {
+       "traegt": "nein",
+       "fehler": "falscher_zeitbezug",
+       "begruendung": "Die Quote beschreibt nur einen geplanten Einsatz ab 2030, nicht eine aktuelle Nutzung."
+      }
+     },
+     {
+      "subject": "TSMC",
+      "predicate": "nutzt_technologie",
+      "object": "konventionelle 6×6-inch photomasks",
+      "quote": "TSMC plans to start using High-NA EUV lithography tools for high-volume manufacturing in 2030 using conventional 6×6-inch photomasks.",
+      "zeitbezug": "aktuell",
+      "gate_status": "unbelegt"
+     },
+     {
+      "subject": "ASML",
+      "predicate": "kooperiert_mit",
+      "object": "Intel",
+      "quote": "ASML seems to be optimistic about the transition as it is supported not only by Intel and TSMC, but also by Samsung.",
+      "zeitbezug": "unklar",
+      "gate_status": "belegt",
+      "urteil": {
+       "traegt": "teilweise",
+       "fehler": "falsches_praedikat",
+       "begruendung": "Die Stelle spricht nur davon, dass ASML von Intel unterstützt wird; eine explizite Kooperation mit Intel wird nicht genannt."
+      }
+     },
+     {
+      "subject": "ASML",
+      "predicate": "kooperiert_mit",
+      "object": "Samsung",
+      "quote": "ASML seems to be optimistic about the transition as it is supported not only by Intel and TSMC, but also by Samsung.",
+      "zeitbezug": "unklar",
+      "gate_status": "belegt",
+      "urteil": {
+       "traegt": "nein",
+       "fehler": "falsches_praedikat",
+       "begruendung": "Die Passage sagt nur, dass der Übergang von Samsung unterstützt wird; eine Kooperation zwischen ASML und Samsung wird nicht ausdrücklich belegt."
+      }
+     }
+    ]
+   },
+   {
+    "chunk_id": 374,
+    "ok": true,
+    "cost": 0.00075485,
+    "relations": [
+     {
+      "subject": "Xiaomi",
+      "predicate": "nutzt_technologie",
+      "object": "Leica",
+      "quote": "By default, the camera follows a Leica authentic color scheme, but with one tap, you can change it to Leica Vibrant.",
+      "zeitbezug": "unklar",
+      "gate_status": "belegt_unscharf",
+      "urteil": {
+       "traegt": "nein",
+       "fehler": "entitaet_falsch",
+       "begruendung": "Im Zitat wird nur von einer Kamera und einem Leica-Farbschema gesprochen; Xiaomi wird nicht genannt und eine Technologie-Nutzung ist nicht belegt."
+      }
+     }
+    ]
+   },
+   {
+    "chunk_id": 373,
+    "ok": true,
+    "cost": 0.0007811500000000001,
+    "relations": [
+     {
+      "subject": "Xiaomi",
+      "predicate": "kooperiert_mit",
+      "object": "Leica",
+      "quote": "The Xiaomi 17 Ultra, which recently had its global launch, is one of those devices, with a big camera bump that houses a versatile set of sensors, and a partnership with the storied German camera maker Leica to supply software-level changes and sensibilities to how scenes are shot.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt",
+      "urteil": {
+       "traegt": "nein",
+       "fehler": "entitaet_falsch",
+       "begruendung": "Die Stelle nennt eine Partnerschaft von Xiaomi 17 Ultra mit Leica, aber nicht ausdrücklich eine Kooperation zwischen Xiaomi als Unternehmen und Leica."
+      }
+     },
+     {
+      "subject": "Xiaomi",
+      "predicate": "nutzt_technologie",
+      "object": "Snapdragon 8 Gen 5",
+      "quote": "The Xiaomi 17 Ultra uses Qualcomm’s latest Snapdragon 8 Gen 5 processors, which will be the choice of flagships this year.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt",
+      "urteil": {
+       "traegt": "nein",
+       "fehler": "entitaet_falsch",
+       "begruendung": "Im Zitat wird das Xiaomi 17 Ultra genannt, nicht Xiaomi selbst; daher ist die behauptete Zuordnung nicht direkt belegt."
+      }
+     }
+    ]
+   },
+   {
+    "chunk_id": 368,
+    "ok": true,
+    "cost": 0.00043660000000000004,
+    "relations": []
+   },
+   {
+    "chunk_id": 392,
+    "ok": true,
+    "cost": 0.00195025,
+    "relations": [
+     {
+      "subject": "Sony LYT-901",
+      "predicate": "gehoert_zu",
+      "object": "Sony",
+      "quote": "LOFIC sensors like the Sony LYT-901 use a larger 1/1.12-inch (14.287 mm diagonal) format with larger 0.7-micrometer pixels, which provides inherently better light-gathering per pixel regardless of dynamic range architecture.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt",
+      "urteil": {
+       "traegt": "nein",
+       "fehler": "nicht_belegt",
+       "begruendung": "Die Quote nennt nur den Namen „Sony LYT-901“, sagt aber nicht ausdrücklich, dass er zu Sony gehört."
+      }
+     },
+     {
+      "subject": "Galaxy S27 Ultra",
+      "predicate": "nutzt_technologie",
+      "object": "ISOCELL HP6",
+      "quote": "the ISOCELL HP6, a 1/1.3-inch design incorporating LOFIC technology — when the Galaxy S27 series arrives in early 2027.",
+      "zeitbezug": "historisch",
+      "gate_status": "belegt_unscharf",
+      "urteil": {
+       "traegt": "nein",
+       "fehler": "entitaet_falsch",
+       "begruendung": "Im Zitat wird nur die Galaxy S27-Serie erwähnt, nicht die Galaxy S27 Ultra, und eine Nutzung des ISOCELL HP6 durch das Modell wird nicht gesagt."
+      }
+     }
+    ]
+   },
+   {
+    "chunk_id": 414,
+    "ok": true,
+    "cost": 0.00120485,
+    "relations": [
+     {
+      "subject": "Traton",
+      "predicate": "gehoert_zu",
+      "object": "VWs",
+      "quote": "Bei VWs Lkw-Tochter Traton herrscht Dauerzoff, teure Manager treffen sich regelmäßig in einer „Selbsthilfegruppe“ zur Krisenbewältigung",
+      "zeitbezug": "unklar",
+      "gate_status": "belegt",
+      "urteil": {
+       "traegt": "ja",
+       "fehler": "keiner",
+       "begruendung": "Die Formulierung „VWs Lkw-Tochter Traton“ belegt, dass Traton zu VW gehört."
+      }
+     },
+     {
+      "subject": "Ferdinand Piëch",
+      "predicate": "besitzt_beteiligung",
+      "object": "MAN",
+      "quote": "Diese Devise hatte der selige ehemalige VW-Aufsichtsratschef Ferdinand Piëch offenbar ein bissl unterschätzt, als er ab 2006 die beiden eigenständigen Lkw-Hersteller MAN und Scania übernahm",
+      "zeitbezug": "historisch",
+      "gate_status": "belegt",
+      "urteil": {
+       "traegt": "nein",
+       "fehler": "falscher_zeitbezug",
+       "begruendung": "Die Übernahme von MAN wird genannt, aber ein historisches Ende oder eine Beendigung der Beziehung wird nicht erwähnt."
+      }
+     },
+     {
+      "subject": "Ferdinand Piëch",
+      "predicate": "besitzt_beteiligung",
+      "object": "Scania",
+      "quote": "Diese Devise hatte der selige ehemalige VW-Aufsichtsratschef Ferdinand Piëch offenbar ein bissl unterschätzt, als er ab 2006 die beiden eigenständigen Lkw-Hersteller MAN und Scania übernahm",
+      "zeitbezug": "historisch",
+      "gate_status": "belegt",
+      "urteil": null
+     }
+    ]
+   },
+   {
+    "chunk_id": 433,
+    "ok": true,
+    "cost": 0.0010295,
+    "relations": [
+     {
+      "subject": "L&F Co.",
+      "predicate": "liefert_an",
+      "object": "Tesla",
+      "quote": "Battery material supplier L&F Co. is the latest casualty of the Cybertruck's short-lived fiasco. The material that L&F supplied to Tesla was a high-nickel cathode, reportedly intended for the holy grail 4680 cell that Tesla developed for use with new products like the Cybertruck.",
+      "zeitbezug": "unklar",
+      "gate_status": "unbelegt"
+     }
+    ]
+   },
+   {
+    "chunk_id": 429,
+    "ok": true,
+    "cost": 0.00027220000000000006,
+    "relations": []
+   },
+   {
+    "chunk_id": 413,
+    "ok": true,
+    "cost": 0.0015909000000000001,
+    "relations": [
+     {
+      "subject": "Isar Aerospace",
+      "predicate": "sonstiges",
+      "object": "Innovationsfonds NIF der Nato",
+      "quote": "Der Raketenbauer Isar Aerospace aus Ottobrunn hat sich zusätzliche Millionen gesichert – unter anderem vom Innovationsfonds NIF der Nato.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt",
+      "urteil": null
+     },
+     {
+      "subject": "Sylvana Quader Sinha",
+      "predicate": "sonstiges",
+      "object": "Praava Health",
+      "quote": "Nach einer verpfuschten Blinddarmoperation bei ihrer Mutter entschied die Anwältin Sylvana Quader Sinha: Es muss sich etwas ändern. Sie gründete Praava Health, einen Gesundheitsdienstleister in Bangladesch.",
+      "zeitbezug": "aktuell",
+      "gate_status": "belegt",
+      "urteil": null
+     },
+     {
+      "subject": "Michael Jackson",
+      "predicate": "besitzt_beteiligung",
+      "object": "Beatles",
+      "quote": "Der verstorbene „King of Pop“ Michael Jackson hatte 1985 die Rechte an den Songs der Beatles für 47 Millionen Dollar gekauft – aus heutiger Sicht ein Schnäppchen, das schon damals den Beatle Paul McCartney (82) höchst verärärgte.",
+      "zeitbezug": "historisch",
+      "gate_status": "belegt_unscharf",
+      "urteil": null
+     }
+    ]
+   }
+  ]
+ }
+}
