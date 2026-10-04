@@ -2,7 +2,8 @@ FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    DB_PATH=/data/recherche.db \n    REQUIRE_AUTH=1
+    DB_PATH=/data/recherche.db \
+    REQUIRE_AUTH=1
 
 WORKDIR /app
 COPY requirements.txt .
