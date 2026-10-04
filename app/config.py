@@ -1,0 +1,72 @@
+"""Settings aus Umgebungsvariablen. Der Key wird nie geloggt."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+
+
+def _env(name: str, default: str) -> str:
+    v = os.environ.get(name)
+    return v if v not in (None, "") else default
+
+
+@dataclass(frozen=True)
+class Settings:
+    extract_model: str = "gpt-5.4-nano"
+    escalate_model: str = "gpt-5.4-mini"
+    answer_model: str = "gpt-5.4-mini"
+    embed_model: str = "text-embedding-3-small"
+    searxng_url: str = "https://searxng.td-sundermeyer.de"
+    db_path: str = "data/recherche.db"
+    max_cost_per_investigation_usd: float = 0.25
+    extract_reasoning_effort: str = "low"
+    answer_reasoning_effort: str = "low"
+    fetch_timeout: float = 10.0
+    chunk_tokens: int = 800
+    chunk_overlap: int = 100
+    max_chunks_per_source: int = 8
+    prefilter_top_n: int = 3
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        d = cls()
+        return cls(
+            extract_model=_env("EXTRACT_MODEL", d.extract_model),
+            escalate_model=_env("ESCALATE_MODEL", d.escalate_model),
+            answer_model=_env("ANSWER_MODEL", d.answer_model),
+            embed_model=_env("EMBED_MODEL", d.embed_model),
+            searxng_url=_env("SEARXNG_URL", d.searxng_url).rstrip("/"),
+            db_path=_env("DB_PATH", d.db_path),
+            max_cost_per_investigation_usd=float(
+                _env("MAX_COST_PER_INVESTIGATION_USD", str(d.max_cost_per_investigation_usd))
+            ),
+            extract_reasoning_effort=_env("EXTRACT_REASONING_EFFORT", d.extract_reasoning_effort),
+            answer_reasoning_effort=_env("ANSWER_REASONING_EFFORT", d.answer_reasoning_effort),
+            fetch_timeout=float(_env("FETCH_TIMEOUT", str(d.fetch_timeout))),
+            chunk_tokens=int(_env("CHUNK_TOKENS", str(d.chunk_tokens))),
+            chunk_overlap=int(_env("CHUNK_OVERLAP", str(d.chunk_overlap))),
+            max_chunks_per_source=int(_env("MAX_CHUNKS_PER_SOURCE", str(d.max_chunks_per_source))),
+            prefilter_top_n=int(_env("PREFILTER_TOP_N", str(d.prefilter_top_n))),
+        )
+
+
+def get_settings() -> Settings:
+    return Settings.from_env()
+
+
+def get_openai_key() -> str | None:
+    """Key aus os.environ, sonst unter Windows aus HKCU\\Environment. Nie loggen."""
+    key = os.environ.get("OPENAI_API_KEY")
+    if key:
+        return key
+    if os.name == "nt":
+        try:
+            import winreg
+
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k:
+                value, _ = winreg.QueryValueEx(k, "OPENAI_API_KEY")
+                if value:
+                    return str(value)
+        except OSError:
+            pass
+    return None

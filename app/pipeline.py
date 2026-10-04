@@ -1,0 +1,232 @@
+"""Pipeline: Frage -> Suche -> Laden -> Chunks -> Vorfilter -> Extraktion -> Zusammenführung."""
+from __future__ import annotations
+
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict, dataclass, field
+from typing import Callable
+
+import numpy as np
+
+from . import llm
+from .chunking import chunk_text
+from .config import Settings, get_settings
+from .extract import GATE_RANK, ChunkExtraction, extract_chunk
+from .fetch import Source, fetch_all
+from .normalize import normalize_entity
+from .prompts import PROMPT_VERSION
+from .search import search
+
+ProgressFn = Callable[[str], None]
+
+
+@dataclass
+class Chunk:
+    source_idx: int
+    idx: int
+    text: str
+    embedding: np.ndarray | None = field(default=None, repr=False)
+    extracted: bool = False
+
+
+@dataclass
+class Evidence:
+    quote: str
+    chunk_index: int  # globaler Index in InvestigationResult.chunks
+    source_url: str
+    gate_status: str
+
+
+@dataclass
+class Entity:
+    key: str
+    name: str
+    type: str
+    aliases: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Relation:
+    subject_key: str
+    predicate: str
+    object_key: str
+    zeitbezug: str
+    status: str
+    evidences: list[Evidence] = field(default_factory=list)
+
+
+@dataclass
+class InvestigationResult:
+    question: str
+    sources: list[Source] = field(default_factory=list)
+    chunks: list[Chunk] = field(default_factory=list)
+    entities: list[Entity] = field(default_factory=list)
+    relations: list[Relation] = field(default_factory=list)
+    stats: dict = field(default_factory=dict)
+    calls: list[llm.LLMCall] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return {
+            "question": self.question,
+            "sources": [asdict(s) for s in self.sources],
+            "chunks": [
+                {"source_idx": c.source_idx, "idx": c.idx, "text": c.text, "extracted": c.extracted}
+                for c in self.chunks
+            ],
+            "entities": [asdict(e) for e in self.entities],
+            "relations": [asdict(r) for r in self.relations],
+            "stats": self.stats,
+            "calls": [asdict(c) for c in self.calls],
+            "notes": self.notes,
+        }
+
+
+def _noop(_: str) -> None:
+    pass
+
+
+def run_investigation(
+    question: str,
+    n_sources: int = 10,
+    urls: list[str] | None = None,
+    settings: Settings | None = None,
+    progress: ProgressFn | None = None,
+) -> InvestigationResult:
+    settings = settings or get_settings()
+    progress = progress or _noop
+    t0 = time.time()
+    tracker = llm.CostTracker(settings.max_cost_per_investigation_usd)
+    res = InvestigationResult(question=question)
+
+    # 1. URLs: Liste zuerst, Suche füllt auf
+    all_urls: list[str] = []
+    for u in urls or []:
+        if u not in all_urls:
+            all_urls.append(u)
+    if len(all_urls) < n_sources:
+        progress(f"Suche über SearXNG ({n_sources - len(all_urls)} Treffer gesucht)")
+        for h in search(question, n_sources, settings):
+            if h.url not in all_urls and len(all_urls) < n_sources:
+                all_urls.append(h.url)
+    progress(f"{len(all_urls)} URLs, lade Seiten")
+
+    # 2. Laden
+    res.sources = fetch_all(all_urls, settings)
+    ok_n = sum(1 for s in res.sources if s.ok)
+    progress(f"{ok_n} von {len(res.sources)} Quellen geladen")
+
+    # 3. Chunken
+    for si, s in enumerate(res.sources):
+        if not s.ok:
+            continue
+        pieces = chunk_text(s.text, settings.chunk_tokens, settings.chunk_overlap, settings.max_chunks_per_source)
+        for i, t in enumerate(pieces):
+            res.chunks.append(Chunk(source_idx=si, idx=i, text=t))
+    progress(f"{len(res.chunks)} Chunks")
+
+    # 4. Embedding und Vorfilter
+    selected: list[int] = []
+    budget_hit = False
+    if res.chunks:
+        try:
+            vecs = llm.embed(tracker, settings.embed_model, [question] + [c.text for c in res.chunks], "embed")
+            qv, cv = vecs[0], vecs[1:]
+            for c, v in zip(res.chunks, cv):
+                c.embedding = v
+            by_source: dict[int, list[int]] = {}
+            for gi, c in enumerate(res.chunks):
+                by_source.setdefault(c.source_idx, []).append(gi)
+            for gis in by_source.values():
+                sims = [(float(res.chunks[g].embedding @ qv), g) for g in gis]
+                sims.sort(reverse=True)
+                selected.extend(g for _, g in sims[: settings.prefilter_top_n])
+            selected.sort()
+        except llm.BudgetExceeded as e:
+            budget_hit = True
+            res.notes.append(f"Budget beim Embedding erreicht: {e}")
+    progress(f"{len(selected)} Chunks nach Vorfilter, starte Extraktion")
+
+    # 5. Extraktion parallel
+    results: dict[int, ChunkExtraction] = {}
+    skipped_budget = 0
+
+    def work(gi: int):
+        c = res.chunks[gi]
+        return gi, extract_chunk(tracker, settings, question, res.sources[c.source_idx], c.text)
+
+    if selected and not budget_hit:
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            futs = [ex.submit(work, gi) for gi in selected]
+            done = 0
+            for gi, f in zip(selected, futs):
+                try:
+                    _, ce = f.result()
+                    results[gi] = ce
+                    res.chunks[gi].extracted = True
+                except llm.BudgetExceeded:
+                    skipped_budget += 1
+                except Exception as e:  # einzelner Chunk darf den Lauf nicht beenden
+                    res.notes.append(f"Chunk {gi} Fehler: {type(e).__name__}: {e}"[:200])
+                done += 1
+                if done % 5 == 0 or done == len(futs):
+                    progress(f"Extraktion {done}/{len(futs)}, {tracker.total_usd:.4f} USD")
+    if skipped_budget:
+        budget_hit = True
+        res.notes.append(f"Budgetgrenze erreicht, {skipped_budget} Chunks übersprungen")
+
+    # 6. Zusammenführen
+    ents: dict[str, Entity] = {}
+
+    def add_entity(name: str, typ: str) -> str:
+        k = normalize_entity(name)
+        e = ents.get(k)
+        if e is None:
+            ents[k] = Entity(key=k, name=name, type=typ, aliases=[name])
+        elif name not in e.aliases:
+            e.aliases.append(name)
+        return k
+
+    rels: dict[tuple[str, str, str], Relation] = {}
+    escalations = 0
+    for gi in sorted(results):
+        ce = results[gi]
+        if ce.escalated:
+            escalations += 1
+        for e in ce.entities:
+            add_entity(e["name"], e["type"])
+        for r in ce.relations:
+            sk = add_entity(r.subject, "organisation")
+            ok_ = add_entity(r.object, "organisation")
+            key = (sk, r.predicate, ok_)
+            rel = rels.get(key)
+            if rel is None:
+                rel = rels[key] = Relation(sk, r.predicate, ok_, r.zeitbezug, r.gate_status)
+            rel.evidences.append(Evidence(r.quote, gi, res.sources[res.chunks[gi].source_idx].url, r.gate_status))
+            if GATE_RANK[r.gate_status] > GATE_RANK[rel.status]:
+                rel.status = r.gate_status
+    res.entities = list(ents.values())
+    res.relations = sorted(rels.values(), key=lambda r: -GATE_RANK[r.status])
+
+    evs = [e for r in res.relations for e in r.evidences]
+    n_b = sum(1 for e in evs if e.gate_status == "belegt")
+    n_u = sum(1 for e in evs if e.gate_status == "belegt_unscharf")
+    n_x = sum(1 for e in evs if e.gate_status == "unbelegt")
+    res.calls = list(tracker.calls)
+    res.stats = {
+        "n_sources_ok": ok_n,
+        "n_chunks": len(res.chunks),
+        "n_chunks_extracted": len(results),
+        "n_relations": len(res.relations),
+        "n_belegt": n_b,
+        "n_unscharf": n_u,
+        "n_unbelegt": n_x,
+        "gate_quote": round((n_b + n_u) / len(evs), 3) if evs else None,
+        "escalations": escalations,
+        "cost_usd": round(tracker.total_usd, 6),
+        "tokens": tracker.tokens(),
+        "runtime_s": round(time.time() - t0, 1),
+        "prompt_version": PROMPT_VERSION,
+        "budget_exceeded": budget_hit,
+    }
+    return res
