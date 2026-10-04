@@ -28,6 +28,8 @@ class Settings:
     chunk_overlap: int = 100
     max_chunks_per_source: int = 8
     prefilter_top_n: int = 3
+    basic_auth_user: str = ""
+    basic_auth_pass: str = ""
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -50,6 +52,8 @@ class Settings:
             chunk_overlap=int(_env("CHUNK_OVERLAP", str(d.chunk_overlap))),
             max_chunks_per_source=int(_env("MAX_CHUNKS_PER_SOURCE", str(d.max_chunks_per_source))),
             prefilter_top_n=int(_env("PREFILTER_TOP_N", str(d.prefilter_top_n))),
+            basic_auth_user=_env("BASIC_AUTH_USER", ""),
+            basic_auth_pass=_env("BASIC_AUTH_PASS", ""),
         )
 
 

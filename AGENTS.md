@@ -28,7 +28,8 @@ Neue Ideen nur unter „Später“ in `HANDOFF.md`.
 - Übersicht: `.venv\Scripts\python -m app.cli list` und `... costs` (Kosten nach Zweck und Modell)
 - Sichern und laden: `.venv\Scripts\python -m app.cli export <id> datei.json` und `... import datei.json`
 - Globale Kostenbremse `MAX_TOTAL_COST_USD` (Default 5.0), je Frage 0,05 USD.
-- Server: `.venv\Scripts\python -m uvicorn app.main:app --reload`
+- Server: `.venv\Scripts\python -m uvicorn app.main:app --reload --port 8000`, Oberfläche unter http://127.0.0.1:8000
+  (Basic Auth nur aktiv, wenn `BASIC_AUTH_USER` und `BASIC_AUTH_PASS` gesetzt sind; `/healthz` immer offen).
 - Der Key liegt als Benutzer-Umgebungsvariable `OPENAI_API_KEY`. Nach dem Setzen ist VS Code evtl. noch nicht neu gestartet,
   dann liest `app/config.py` ihn aus der Windows-Benutzerumgebung nach.
 

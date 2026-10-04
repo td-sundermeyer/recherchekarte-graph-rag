@@ -39,3 +39,9 @@ def test_text_quotes_and_dashes():
 
 def test_text_whitespace_and_case():
     assert normalize_text("  Foo \n\t BAR  ") == "foo bar"
+
+
+def test_parens_and_limited_company_removed():
+    assert normalize_entity("Taiwan Semiconductor Manufacturing Company Limited (TSM)") == \
+        normalize_entity("Taiwan Semiconductor Manufacturing Company")
+    assert normalize_entity("CATL (China)") == "catl"

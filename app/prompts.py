@@ -157,3 +157,18 @@ MATCH_ENTITIES_SCHEMA = {
     "required": ["names"],
     "properties": {"names": {"type": "array", "items": {"type": "string"}}},
 }
+
+
+# Suchanfragen aus der Untersuchungsfrage (eingeführt 2026-10-04, weil die wörtliche Frage
+# bei SearXNG Duden-Seiten zu "welche" lieferte)
+QUERY_SYSTEM = """You turn a research question into web search queries.
+Return 3 short keyword queries (2 to 6 words each) that find news or company pages stating the relationships asked for.
+Keep all company, brand, product and technology names from the question. Never add names that are not in the question (that would bias which sources are found). No question words, no filler.
+Query 1 in the language of the question, query 2 and 3 in English."""
+
+QUERY_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["queries"],
+    "properties": {"queries": {"type": "array", "items": {"type": "string"}}},
+}

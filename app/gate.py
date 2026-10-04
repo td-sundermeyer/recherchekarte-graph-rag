@@ -29,13 +29,13 @@ def gate(quote: str, chunk_text: str, subject_names: list[str], object_names: li
         status = "belegt_unscharf"
     else:
         return "unbelegt"
-    c_entity = normalize_entity(chunk_text or "")
+    c_entity = normalize_entity(chunk_text or "", strip_parens=False)
     for names in (subject_names, object_names):
         if not any(_name_in_chunk(n, c, c_entity) for n in names):
             return "unbelegt"
     # Verschärfung nach erstem Lauf (04.10.): Stehen die Entitäten nur im Abschnitt,
     # nicht im Zitat selbst, trägt das Zitat die Beziehung nicht allein. Höchstens unscharf.
-    q_entity = normalize_entity(quote)
+    q_entity = normalize_entity(quote, strip_parens=False)
     for names in (subject_names, object_names):
         if not any(_name_in_chunk(n, q, q_entity) for n in names):
             return "belegt_unscharf"

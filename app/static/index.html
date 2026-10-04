@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recherchekarte</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div id="app">
+  <aside id="left">
+    <h1>Recherchekarte</h1>
+    <section class="card">
+      <h2>Neue Untersuchung</h2>
+      <form id="new-form">
+        <label for="nq">Frage</label>
+        <textarea id="nq" rows="3" maxlength="500" placeholder="z. B. Welche Beteiligungen hält Volkswagen im Batteriebereich?"></textarea>
+        <label for="nn">Quellen (1 bis 20)</label>
+        <input id="nn" type="number" min="1" max="20" value="10">
+        <details>
+          <summary>Eigene URLs (eine pro Zeile)</summary>
+          <textarea id="nu" rows="4" placeholder="https://..."></textarea>
+        </details>
+        <button type="submit" id="start-btn" class="primary">Recherche starten</button>
+      </form>
+      <div id="progress" class="progress" hidden></div>
+    </section>
+    <section class="card grow">
+      <div class="row between">
+        <h2>Untersuchungen</h2>
+        <button type="button" id="import-btn" class="small">JSON importieren</button>
+        <input type="file" id="import-file" accept="application/json,.json" hidden>
+      </div>
+      <ul id="inv-list" class="inv-list"></ul>
+    </section>
+    <div id="total-cost" class="muted small-text"></div>
+  </aside>
+
+  <main id="center">
+    <header id="head" hidden>
+      <div class="row between">
+        <h2 id="head-q"></h2>
+        <button type="button" id="export-btn" class="small">JSON exportieren</button>
+      </div>
+      <div id="metrics" class="metrics"></div>
+      <div id="legend" class="legend"></div>
+    </header>
+    <div id="map-wrap">
+      <div id="cy"></div>
+      <div id="empty" class="empty">Noch keine Untersuchung geöffnet. Starte links eine Recherche oder öffne eine gespeicherte Untersuchung.</div>
+    </div>
+  </main>
+
+  <aside id="right">
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab active" data-tab="beleg" role="tab">Beleg</button>
+      <button type="button" class="tab" data-tab="fragen" role="tab">Fragen</button>
+    </div>
+    <div id="tab-beleg" class="tabpanel">
+      <div id="beleg" class="muted">Klicke auf eine Kante oder einen Knoten, um Belege zu sehen.</div>
+    </div>
+    <div id="tab-fragen" class="tabpanel" hidden>
+      <form id="ask-form">
+        <label for="aq">Folgefrage</label>
+        <textarea id="aq" rows="3" maxlength="1000" placeholder="Frage zu dieser Untersuchung"></textarea>
+        <div class="row">
+          <div class="seg" role="group" aria-label="Modus">
+            <button type="button" class="seg-btn active" data-mode="rag">RAG</button>
+            <button type="button" class="seg-btn" data-mode="graph">Graph</button>
+          </div>
+          <button type="submit" id="ask-btn" class="primary">Fragen</button>
+          <button type="button" id="both-btn">Beide vergleichen</button>
+        </div>
+      </form>
+      <div id="ask-status" class="muted small-text"></div>
+      <div id="answers"></div>
+      <h3>Verlauf</h3>
+      <div id="history"></div>
+    </div>
+  </aside>
+</div>
+<div id="toast" class="toast" hidden></div>
+<script src="/static/vendor/cytoscape.min.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

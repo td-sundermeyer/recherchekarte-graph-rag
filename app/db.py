@@ -425,3 +425,14 @@ def chunk_sources(inv_id: int, db_path: str | None = None) -> dict[int, tuple[st
             "WHERE c.investigation_id=?", (inv_id,))}
     finally:
         con.close()
+
+
+def get_chunk(chunk_id: int, db_path: str | None = None) -> dict | None:
+    con = _open(db_path)
+    try:
+        r = con.execute(
+            "SELECT c.id, c.text, s.url AS source_url, s.title AS source_title FROM chunks c "
+            "JOIN sources s ON s.id=c.source_id WHERE c.id=?", (chunk_id,)).fetchone()
+        return dict(r) if r else None
+    finally:
+        con.close()

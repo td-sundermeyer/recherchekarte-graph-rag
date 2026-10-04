@@ -20,3 +20,13 @@ Format: Datum, Symptom, Ursache, Lösung.
 - **Symptom:** Doku-Recherche meldete `response_format` für die Responses API.
 - **Realität:** Responses API nutzt `text={"format": {"type": "json_schema", ...}}`, im echten Lauf bestätigt. `response_format` gilt für Chat Completions.
 - **Lehre:** Aussagen kleiner Modelle zu API-Details am echten Aufruf prüfen.
+
+## 2026-10-04: Wörtliche Frage als Suchanfrage liefert Duden-Seiten
+- **Symptom:** "Welche Kunden hat TSMC ...?" ergab 0 Kanten. 7 von 8 Quellen waren Grammatikseiten zu "welche".
+- **Ursache:** Die ganze Frage ging als Suchbegriff an SearXNG. Beim Batterie-Thema ging das nur zufällig gut.
+- **Lösung:** nano formuliert 3 Stichwort-Suchanfragen (Frage-Sprache plus Englisch), Treffer werden abwechselnd gemischt. Rückfall: Füllwörter entfernen. Danach 45 Kanten, 41 belegt, 1,3 Cent.
+
+## 2026-10-04: Suchanfragen mit Weltwissen (Selection Bias)
+- **Symptom:** Das Modell schrieb "TSMC major customers Apple Nvidia AMD", obwohl die Frage keine Kunden nannte.
+- **Folge:** Die Quellenauswahl bestätigt, was das Modell schon "weiß" (Selection und Confirmation Bias), statt offen zu suchen.
+- **Lösung:** Im Suchanfrage-Prompt verboten, Namen zu ergänzen, die nicht in der Frage stehen. Gutes Beispiel für die Präsentation.

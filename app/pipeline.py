@@ -15,7 +15,8 @@ from .extract import GATE_RANK, ChunkExtraction, extract_chunk
 from .fetch import Source, fetch_all
 from .normalize import normalize_entity
 from .prompts import PROMPT_VERSION
-from .search import search
+from .prompts import QUERY_SCHEMA, QUERY_SYSTEM
+from .search import fallback_query, search_many
 
 ProgressFn = Callable[[str], None]
 
@@ -119,7 +120,20 @@ def run_investigation(
             all_urls.append(u)
     if len(all_urls) < n_sources:
         progress(f"Suche über SearXNG ({n_sources - len(all_urls)} Treffer gesucht)")
-        for h in search(question, n_sources, settings):
+        queries: list[str] = []
+        try:
+            data, _ = llm.structured(tracker, settings.extract_model, QUERY_SYSTEM, question,
+                                     QUERY_SCHEMA, "queries", settings.extract_reasoning_effort, "query")
+            queries = [q for q in (data or {}).get("queries", []) if q.strip()][:3]
+        except llm.BudgetExceeded:
+            raise
+        except Exception:
+            queries = []
+        if not queries:
+            queries = [fallback_query(question)]
+        res.notes.append("Suchanfragen: " + " | ".join(queries))
+        progress("Suche: " + " | ".join(queries))
+        for h in search_many(queries, n_sources, settings):
             if h.url not in all_urls and len(all_urls) < n_sources:
                 all_urls.append(h.url)
     progress(f"{len(all_urls)} URLs, lade Seiten")
@@ -246,14 +260,17 @@ def run_investigation(
 
 
 def run_and_store(question: str, n_sources: int = 10, urls: list[str] | None = None,
-                  settings: Settings | None = None, progress: ProgressFn | None = None) -> int:
-    """Legt die Untersuchung an, führt sie aus und speichert. Gibt die ID zurück."""
+                  settings: Settings | None = None, progress: ProgressFn | None = None,
+                  investigation_id: int | None = None) -> int:
+    """Legt die Untersuchung an (oder nutzt investigation_id), führt sie aus und speichert. Gibt die ID zurück."""
     from . import db
     from .answer import check_total_budget
 
     settings = settings or get_settings()
-    check_total_budget(settings)
-    inv_id = db.create_investigation(question, n_sources)
+    inv_id = investigation_id
+    if inv_id is None:
+        check_total_budget(settings)
+        inv_id = db.create_investigation(question, n_sources)
     tracker = llm.CostTracker(settings.max_cost_per_investigation_usd)
     try:
         res = run_investigation(question, n_sources, urls, settings, progress,
