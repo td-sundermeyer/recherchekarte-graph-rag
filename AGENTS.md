@@ -1,0 +1,56 @@
+# Recherchekarte: Regeln für KI-Assistenten
+
+Zuerst die zentrale `../AGENTS.md` beachten. Verbindlicher Bauplan ist die Notion-Seite
+„Projekt: Recherchekarte (KI-Analyst Abschlussprojekt)“ https://app.notion.com/p/3ef84fce0dbf81ba974ce7347ee6b48a
+Umfang, Architektur und Etappen sind entschieden. Nicht neu verhandeln, keine neuen Features.
+Neue Ideen nur unter „Später“ in `HANDOFF.md`.
+
+## Rahmen
+- Präsentation Fr 09.10.2026. Feature-Freeze Mi 07.10. abends. Do nur Fehlerbehebung, Demo-Daten, Präsentation.
+- Abbruchkriterium Di 06.10. 18 Uhr: Läuft die Pipeline nicht durchgängig, Deployment streichen und lokal präsentieren.
+- Fertig schlägt perfekt.
+
+## Technik
+- Python 3.12 (Docker), lokal läuft 3.14. FastAPI, Uvicorn, httpx, trafilatura, rapidfuzz, numpy, openai.
+- Frontend: eine HTML-Seite, Vanilla JS, Cytoscape.js lokal unter `app/static/` (kein CDN, kein Build).
+- Speicher: SQLite unter `DB_PATH` (lokal `data/recherche.db`, produktiv `/data/recherche.db`).
+  Embeddings als BLOB, Kosinus mit numpy. Keine Graph- oder Vektordatenbank.
+- Suche: SearXNG `https://searxng.td-sundermeyer.de/search?q=...&format=json` (am 04.10. geprüft, liefert JSON).
+- Modelle nur über Umgebungsvariablen (`EXTRACT_MODEL`, `ESCALATE_MODEL`, `ANSWER_MODEL`, `EMBED_MODEL`), siehe `.env.example`.
+- Evidenz-Gate und Normalisierung sind reine Funktionen mit pytest-Tests. Status nur `belegt`, `belegt_unscharf`, `unbelegt`.
+- Begriffe: „graphgestützte RAG“, „Pipeline“. Nicht „Agent“, nicht „Microsoft GraphRAG“.
+
+## Befehle (lokal, PowerShell im Projektordner)
+- Umgebung: `python -m venv .venv` und `.venv\Scripts\python -m pip install -r requirements.txt`
+- Tests: `.venv\Scripts\python -m pytest -q`
+- Machbarkeitstest: `.venv\Scripts\python -m app.cli "Frage" --sources 10`
+- Server: `.venv\Scripts\python -m uvicorn app.main:app --reload`
+- Der Key liegt als Benutzer-Umgebungsvariable `OPENAI_API_KEY`. Nach dem Setzen ist VS Code evtl. noch nicht neu gestartet,
+  dann liest `app/config.py` ihn aus der Windows-Benutzerumgebung nach.
+
+## Kosten
+- Budget gesamt 5 bis 10 €. Guthaben prepaid (7,82 $ am 04.10.), geteilt mit einem anderen Projekt.
+- Harte Grenze 0,25 $ pro Untersuchung im Code, Gesamtzähler in `llm_calls`.
+- In der Entwicklung über 2 € nur nach Rückfrage bei Dorian.
+- Preise vor Nutzung in aktueller OpenAI-Doku prüfen und in `app/pricing.py` mit Datum eintragen.
+- Der OpenAI-Key läuft um den 03.11.2026 ab.
+
+## Rückfrage-Pflicht
+Deploy, Push auf `main` sobald Coolify daran hängt, Löschen, DNS, Firewall, Coolify-Einstellungen,
+Geheimnisse, API-Kosten über 2 €. Geheimnisse nie im Chat, nie im Repo. `.env` steht in `.gitignore`.
+
+## Modelle und Unteragenten (Claude Code)
+- Hauptsitzung Sonnet. Opus nur für Architekturentscheidungen oder einen Fehler nach zwei Fehlversuchen,
+  dann Dorian sagen: „Bitte jetzt mit /model auf Opus wechseln, Grund: …“.
+- `.claude/agents/umsetzer.md` (sonnet): Code nach klarer Vorgabe.
+- `.claude/agents/pruefer.md` (haiku): Tests, Linter, Testläufe, Logs zusammenfassen.
+- `.claude/agents/doku-recherche.md` (haiku): aktuelle Doku nachschlagen.
+- Scheitert ein Unteragent zweimal an derselben Aufgabe, übernimmt die Hauptsitzung.
+
+## Nachweise für die Präsentation (laufend pflegen)
+- `docs/prompts.md`: Prompt-Versionen mit Datum, Grund und behobenem Fehler.
+- `docs/fehler.md`: Fehler und Lösungen.
+- `docs/eval.md`: Vergleich RAG gegen Graph (Etappe 5).
+
+## Übergabe
+Nach jeder Etappe: `HANDOFF.md` überschreiben, committen, in Notion nur den Abschnitt „Übergabe“ minimal anpassen.
