@@ -287,6 +287,8 @@
       const s = STATUS[k];
       lg.append(el("span", {}, el("i", { class: "line", style: "border-top-color:" + s.edge + ";border-top-style:" + (s.dashed ? "dashed" : "solid") }), s.label));
     }
+    // Gegen Automation Bias: Qualitätsprobe 05.10. zeigte, dass ein gefundenes Zitat die Aussage nicht immer trägt
+    lg.append(el("span", { class: "muted", text: "„belegt“ heißt: Zitat steht wörtlich in der Quelle. Ob es die Beziehung trägt, bitte im Beleg prüfen." }));
   }
 
   function renderMap() {
