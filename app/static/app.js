@@ -287,13 +287,13 @@
     S.cy = cytoscape({
       container: $("cy"), elements: els, wheelSensitivity: 0.3, minZoom: 0.2, maxZoom: 3,
       style: [
-        { selector: "node", style: { label: "data(name)", "font-size": 11, color: "#1f2933", "text-valign": "bottom", "text-margin-y": 4,
+        { selector: "node", style: { label: "data(name)", "font-size": 11, color: "#1f2933", "text-valign": "bottom", "text-margin-y": 4, "min-zoomed-font-size": 7,
           "text-wrap": "wrap", "text-max-width": 110, width: 26, height: 26, "background-color": "#8C8C8C",
           "border-width": 1, "border-color": "#ffffff", "text-background-color": "#ffffff", "text-background-opacity": 0.75, "text-background-padding": 1 } },
         ...nodeStyles,
         { selector: "edge", style: { width: 2, "curve-style": "bezier", "target-arrow-shape": "triangle", "arrow-scale": 1,
           label: "data(label)", "font-size": 9, color: "#4b5563", "text-rotation": "autorotate", "text-background-color": "#ffffff",
-          "text-background-opacity": 0.85, "text-background-padding": 1, "line-color": STATUS.belegt.edge, "target-arrow-color": STATUS.belegt.edge } },
+          "text-background-opacity": 0.9, "text-background-padding": 2, "text-opacity": 0, "min-zoomed-font-size": 7, "line-color": STATUS.belegt.edge, "target-arrow-color": STATUS.belegt.edge } },
         { selector: 'edge[status = "belegt_unscharf"]', style: { "line-color": STATUS.belegt_unscharf.edge, "target-arrow-color": STATUS.belegt_unscharf.edge } },
         { selector: 'edge[status = "unbelegt"]', style: { "line-style": "dashed", "line-color": STATUS.unbelegt.edge, "target-arrow-color": STATUS.unbelegt.edge } },
         { selector: "edge.confirmed", style: { width: 4 } },
@@ -304,12 +304,16 @@
         { selector: "node:selected, edge:selected", style: { "overlay-color": "#0b5cad", "overlay-opacity": 0.15, "overlay-padding": 6 } },
         { selector: ".hl", style: { opacity: 1 } },
         { selector: "edge.rejected.hl", style: { opacity: 0.5 } },
+        { selector: "edge.hl, edge.hover, edge:selected", style: { "text-opacity": 1, "z-index": 10 } },
         { selector: "edge.hl", style: { width: 3.5 } },
         { selector: "edge.confirmed.hl", style: { width: 5 } },
       ],
-      layout: { name: "cose", animate: false, nodeRepulsion: () => 9000, idealEdgeLength: () => 110, edgeElasticity: () => 80,
+      layout: { name: "cose", animate: false, nodeRepulsion: () => 22000, idealEdgeLength: () => 140, edgeElasticity: () => 80,
         nodeOverlap: 20, gravity: 0.4, numIter: 1500, padding: 30, randomize: true },
     });
+    window.__cy = S.cy; // Debug-Referenz für den E2E-Test
+    S.cy.on("mouseover", "edge", (ev) => ev.target.addClass("hover"));
+    S.cy.on("mouseout", "edge", (ev) => ev.target.removeClass("hover"));
     S.cy.on("tap", "node", (ev) => { highlightNode(ev.target); showNode(ev.target.data("id").slice(1)); });
     S.cy.on("tap", "edge", (ev) => { selectEdge(parseInt(ev.target.id().slice(1), 10), false); });
     S.cy.on("tap", (ev) => { if (ev.target === S.cy) resetHighlight(); });

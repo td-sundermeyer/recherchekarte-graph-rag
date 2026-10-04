@@ -1,0 +1,213 @@
+"""E2E-Klicktest der Oberfläche (Edge über Playwright). Nur mit E2E=1.
+
+Start: $env:E2E=1; .venv\\Scripts\\python -m pytest tests/e2e -q
+Nutzt die echte data/recherche.db, Untersuchungen 5 (TSMC) und 1 (Batterie).
+Die Frage-Funktion kostet unter 1 Cent. Der Import legt eine neue Untersuchung an.
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import httpx
+import pytest
+
+pytest.importorskip("playwright")
+from playwright.sync_api import sync_playwright  # noqa: E402
+
+pytestmark = pytest.mark.skipif(os.environ.get("E2E") != "1", reason="E2E=1 nicht gesetzt")
+
+ROOT = Path(__file__).resolve().parents[2]
+PORT = 8014
+BASE = f"http://127.0.0.1:{PORT}"
+SHOTS = Path(os.environ.get("E2E_SHOTS", ROOT / "data" / "e2e_shots"))
+TYPE_KEY = {"Unternehmen": "unternehmen", "Marke": "marke", "Produkt": "produkt", "Technologie": "technologie",
+            "Organisation": "organisation", "Person / Sonstiges": "person_sonstiges"}
+
+
+@pytest.fixture(scope="module")
+def server():
+    env = dict(os.environ)
+    env["BASIC_AUTH_USER"] = ""
+    env["BASIC_AUTH_PASS"] = ""
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(PORT)],
+        cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(60):
+            try:
+                if httpx.get(BASE + "/healthz", timeout=1).status_code == 200:
+                    break
+            except Exception:
+                time.sleep(0.5)
+        else:
+            raise RuntimeError("Server startet nicht")
+        yield proc
+    finally:
+        proc.terminate()  # nur dieser Prozess, nie alle python.exe
+        try:
+            proc.wait(10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+
+@pytest.fixture(scope="module")
+def page(server):
+    SHOTS.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as p:
+        browser = p.chromium.launch(channel="msedge", headless=True)
+        ctx = browser.new_context(viewport={"width": 1500, "height": 900}, accept_downloads=True)
+        pg = ctx.new_page()
+        pg.errors = []
+        pg.on("console", lambda m: pg.errors.append("console: " + m.text + " " + m.location.get("url", "")) if m.type == "error" else None)
+        pg.on("pageerror", lambda e: pg.errors.append("pageerror: " + str(e)))
+        yield pg
+        browser.close()
+
+
+def shot(page, name):
+    page.screenshot(path=str(SHOTS / f"{name}.png"))
+
+
+def open_inv(page, inv_id):
+    page.goto("about:blank")
+    page.goto(f"{BASE}/#{inv_id}")
+    page.wait_for_function("window.__cy && window.__cy.nodes().length > 0")
+    page.wait_for_timeout(300)
+
+
+def rel_decision(inv_id, rel_id):
+    data = httpx.get(f"{BASE}/api/investigations/{inv_id}").json()
+    return next(r for r in data["relations"] if r["id"] == rel_id)["user_decision"]
+
+
+def test_01_laden_liste_karte(page):
+    page.goto(BASE + "/")
+    page.wait_for_selector("#inv-list li")
+    assert page.locator("#inv-list li").count() >= 5
+    shot(page, "01_liste")
+    open_inv(page, 5)
+    assert page.locator("#head").is_visible()
+    metrics = page.locator("#metrics").inner_text()
+    assert "Kanten" in metrics and "45" in metrics
+    assert page.evaluate("window.__cy.nodes().length") > 5
+    assert page.evaluate("window.__cy.edges().length") == 45
+    shot(page, "02_karte")
+    page.locator("#inv-list li").first.click()  # Klick in der Liste öffnet
+    page.wait_for_selector("#head-q")
+    assert page.locator("#head-q").inner_text().strip()
+
+
+def test_02_kante_beleg_entscheidung(page):
+    open_inv(page, 5)
+    rel_id = page.evaluate("parseInt(window.__cy.edges()[0].id().slice(1))")
+    assert rel_decision(5, rel_id) is None
+    page.evaluate("window.__cy.edges()[0].emit('tap')")
+    page.wait_for_selector("#beleg blockquote")
+    box = page.locator("#beleg")
+    assert box.locator("blockquote").first.inner_text().strip()
+    assert box.locator("a[href^='http']").count() >= 1
+    assert box.locator(".badge").count() >= 1
+    assert box.get_by_role("button", name="Bestätigen").is_visible()
+    assert box.get_by_role("button", name="Verwerfen").is_visible()
+    shot(page, "03_belegpanel")
+    try:
+        box.get_by_role("button", name="Bestätigen").click()
+        page.wait_for_function("document.querySelector('#beleg .dec-on')")
+        assert rel_decision(5, rel_id) == "bestaetigt"
+        shot(page, "04_bestaetigt")
+    finally:
+        httpx.post(f"{BASE}/api/relations/{rel_id}/decision", json={"decision": None})
+    assert rel_decision(5, rel_id) is None
+
+
+def test_03_knoten_weiterrecherchieren(page):
+    open_inv(page, 5)
+    page.evaluate("window.__cy.nodes()[0].emit('tap')")
+    page.wait_for_selector("#beleg dl.kv")
+    assert "Aliase" in page.locator("#beleg").inner_text()
+    btn = page.get_by_role("button", name="Weiterrecherchieren")
+    assert btn.is_visible()
+    name = page.locator("#beleg h2").inner_text()
+    btn.click()
+    assert name in page.locator("#nq").input_value()
+    assert not page.locator("#progress").is_visible()  # nicht abgesendet
+    shot(page, "05_knoten")
+
+
+def test_04_filter(page):
+    open_inv(page, 5)
+    labels = page.locator("#filters .grp").first.locator("label")
+    assert labels.count() >= 2
+    label = labels.nth(1)
+    typ = TYPE_KEY[label.inner_text().strip()]
+    assert page.evaluate(f"window.__cy.nodes('[type = \"{typ}\"]').length") > 0
+    label.locator("input").uncheck()
+    assert page.evaluate(f"window.__cy.nodes('[type = \"{typ}\"]').map(n => n.style('display') !== 'none').filter(v => v).length") == 0
+    shot(page, "06_filter")
+    label.locator("input").check()
+    assert page.evaluate(f"window.__cy.nodes('[type = \"{typ}\"]').map(n => n.style('display') !== 'none').filter(v => !v).length") == 0
+
+
+def test_05_fragen(page):
+    open_inv(page, 5)
+    page.locator(".tab[data-tab=fragen]").click()
+    page.locator(".seg-btn[data-mode=graph]").click()
+    page.fill("#aq", "Welche Kunden hat TSMC?")
+    page.locator("#ask-btn").click()
+    page.wait_for_selector("#answers .answer", timeout=90000)
+    refs = page.locator("#answers .answer button.ref")
+    assert refs.count() >= 1, page.locator("#answers").inner_text()
+    shot(page, "07_antwort")
+    texts = [refs.nth(i).inner_text() for i in range(refs.count())]
+    k = next((i for i, t in enumerate(texts) if t.startswith("K")), None)
+    if k is not None:
+        num = texts[k][1:]
+        refs.nth(k).click()
+        page.wait_for_selector("#beleg h2")
+        assert "K" + num in page.locator("#beleg dl.kv").inner_text()
+        assert page.evaluate(f"window.__cy.getElementById('k{num}').selected()")
+        shot(page, "08_verweis_kante")
+    a = next((i for i, t in enumerate(texts) if t.startswith("A")), None)
+    if a is not None:
+        page.locator(".tab[data-tab=fragen]").click()
+        refs.nth(a).click()
+        page.wait_for_selector("#beleg .chunk-text")
+        shot(page, "09_verweis_abschnitt")
+    assert k is not None or a is not None
+
+
+def test_06_export_import(page, tmp_path):
+    open_inv(page, 1)
+    with page.expect_download() as dl:
+        page.locator("#export-btn").click()
+    f = tmp_path / "export.json"
+    dl.value.save_as(str(f))
+    data = json.loads(f.read_text(encoding="utf-8"))
+    assert data["relations"]
+    before = len(httpx.get(BASE + "/api/investigations").json())
+    page.locator("#import-file").set_input_files(str(f))
+    page.wait_for_function(f"document.querySelectorAll('#inv-list li').length > {before}")
+    rows = httpx.get(BASE + "/api/investigations").json()
+    assert len(rows) >= before + 1
+    new_id = max(r["id"] for r in rows)
+    print("IMPORT_ID", new_id)
+    (SHOTS / "import_id.txt").write_text(str(new_id))
+    shot(page, "10_import")
+
+
+def test_07_handy(page):
+    page.set_viewport_size({"width": 390, "height": 844})
+    open_inv(page, 5)
+    page.evaluate("window.__cy.edges()[0].emit('tap')")
+    page.wait_for_timeout(500)
+    shot(page, "11_handy")
+    page.screenshot(path=str(SHOTS / "11_handy_voll.png"), full_page=True)
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    page.set_viewport_size({"width": 1500, "height": 900})
+
+
+def test_99_keine_konsolenfehler(page):
+    assert page.errors == []
