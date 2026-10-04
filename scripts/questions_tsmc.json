@@ -1,0 +1,22 @@
+[
+ [
+  "Direkte Beziehung",
+  "Welche Unternehmen sind Kunden von TSMC?"
+ ],
+ [
+  "Mehrere Stationen",
+  "Welche Unternehmen sind sowohl Kunde als auch Kooperationspartner von TSMC?"
+ ],
+ [
+  "Keine belegte Beziehung",
+  "Ist Realtek ein Kunde von TSMC?"
+ ],
+ [
+  "Historisch gegen aktuell",
+  "Welche Kunden hat TSMC früher beliefert und welche heute?"
+ ],
+ [
+  "Folgefrage auf den Bestand",
+  "Welche der Kunden von TSMC sind zugleich an TSMC beteiligt?"
+ ]
+]

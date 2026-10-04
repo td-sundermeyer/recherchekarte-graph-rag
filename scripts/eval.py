@@ -2,6 +2,8 @@
 Schreibt docs/eval.md (überschreibt). Der Abschnitt Beobachtungen wird danach von Hand ergänzt."""
 from __future__ import annotations
 
+import argparse
+import json
 import sys
 from datetime import date
 from pathlib import Path
@@ -29,13 +31,15 @@ def quote(text: str) -> str:
     return "\n".join("> " + line if line.strip() else ">" for line in text.strip().splitlines())
 
 
-def main(inv_id: int) -> None:
+def main(inv_id: int, questions=None, out=None) -> None:
+    questions = questions or QUESTIONS
+    out = out or OUT
     s = get_settings()
     data = db.load_investigation(inv_id)
     inv = data["investigation"]
     st = inv.get("stats") or {}
     results = []
-    for i, (typ, frage) in enumerate(QUESTIONS, 1):
+    for i, (typ, frage) in enumerate(questions, 1):
         row = {}
         for mode in MODES:
             row[mode] = answer_question(inv_id, frage, mode, s)
@@ -83,11 +87,17 @@ def main(inv_id: int) -> None:
         L.append(f"| {mode} | {t[3]:.3f} | {t[0]/n:.1f} | {t[1]/n:.0f} | {t[2]/n:.0f} | {t[3]/n:.3f} | {t[4]/n:.1f} |")
     L += ["", f"Gesamtkosten dieses Laufs: {sum(t[3] for t in tot.values()):.3f} Cent", "",
           "## Beobachtungen (automatisch, vorläufig)", "", "(folgt)", ""]
-    OUT.write_text("\n".join(L), encoding="utf-8")
-    print("geschrieben:", OUT)
+    out.write_text("\n".join(L), encoding="utf-8")
+    print("geschrieben:", out)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit("Aufruf: python -m scripts.eval <investigation_id>")
-    main(int(sys.argv[1]))
+    ap = argparse.ArgumentParser(description="Auswertung RAG gegen Graph")
+    ap.add_argument("investigation_id", type=int)
+    ap.add_argument("--out", help="Ausgabedatei (Standard docs/eval.md)")
+    ap.add_argument("--questions", help="JSON-Datei mit Liste von [typ, frage]")
+    a = ap.parse_args()
+    qs = None
+    if a.questions:
+        qs = [(t, f) for t, f in json.loads(Path(a.questions).read_text(encoding="utf-8"))]
+    main(a.investigation_id, qs, Path(a.out) if a.out else None)
