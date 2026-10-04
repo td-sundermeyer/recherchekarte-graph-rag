@@ -13,8 +13,9 @@ MAX_PER_DOMAIN = 3
 
 # Seiten, die nie Beziehungen zwischen Unternehmen belegen (Shops, Logins, Hilfeseiten, JS-Plattformen).
 # Eingeführt 2026-10-04, weil die allgemeine Suche bei Bing solche Treffer massenhaft lieferte.
+# msn.com (05.10.): Artikel werden per JavaScript nachgeladen, der Abruf liefert immer leeren Text.
 JUNK_DOMAINS = (
-    "amazon.", "ebay.", "idealo.", "mediamarkt.", "saturn.de", "bauhaus.", "otto.de", "mobile.de",
+    "msn.com", "amazon.", "ebay.", "idealo.", "mediamarkt.", "saturn.de", "bauhaus.", "otto.de", "mobile.de",
     "akkushop.", "testsieger.", "scholar.google.", "support.google.", "accounts.google.",
     "appleid.apple.", "icloud.com", "music.apple.", "store.apple.com", "support.apple.com",
     "answers.com", "wikihow.", "x.com", "twitter.com", "facebook.com", "instagram.com",

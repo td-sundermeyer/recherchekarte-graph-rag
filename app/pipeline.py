@@ -125,7 +125,10 @@ def run_investigation(
             data, _ = llm.structured(tracker, settings.extract_model, QUERY_SYSTEM, question,
                                      QUERY_SCHEMA, "queries", settings.extract_reasoning_effort, "query")
             raw = [q for q in (data or {}).get("queries", []) if q.strip()][:4]
-            queries = [q for q in (strip_added_names(x, question) for x in raw) if len(q.split()) >= 1]
+            queries = []
+            for q in (strip_added_names(x, question) for x in raw):
+                if q and q.lower() not in (y.lower() for y in queries):  # doppelte Anfragen weglassen
+                    queries.append(q)
             dropped = [x for x in raw if strip_added_names(x, question) != x]
             if dropped:
                 res.notes.append("Ergänzte Namen entfernt aus: " + " | ".join(dropped))
@@ -137,13 +140,23 @@ def run_investigation(
             queries = [fallback_query(question)]
         res.notes.append("Suchanfragen: " + " | ".join(queries))
         progress("Suche: " + " | ".join(queries))
-        for h in search_many(queries, n_sources, settings):
-            if h.url not in all_urls and len(all_urls) < n_sources:
+        # Doppelt so viele Kandidaten holen: Paywalls, 403 und reine JS-Seiten fallen beim Abruf weg,
+        # Abruf kostet nichts, extrahiert wird nur aus den ersten n_sources ladbaren Quellen.
+        candidates = 2 * n_sources
+        for h in search_many(queries, candidates, settings):
+            if h.url not in all_urls and len(all_urls) < candidates:
                 all_urls.append(h.url)
     progress(f"{len(all_urls)} URLs, lade Seiten")
 
     # 2. Laden
-    res.sources = fetch_all(all_urls, settings)
+    fetched = fetch_all(all_urls, settings)
+    # Reihenfolge der Suche beibehalten, nach n_sources ladbaren Quellen abschneiden
+    res.sources, ok_seen = [], 0
+    for src in fetched:
+        if ok_seen >= n_sources:
+            break
+        res.sources.append(src)
+        ok_seen += 1 if src.ok else 0
     ok_n = sum(1 for s in res.sources if s.ok)
     progress(f"{ok_n} von {len(res.sources)} Quellen geladen")
     if ok_n == 0:

@@ -57,3 +57,8 @@ Format: Datum, Symptom, Ursache, Lösung.
 - **Gate:** Kurze Namen ("AI") treffen nur mit Wortgrenzen, nicht in "said".
 - **Frontend:** Antwort auf eine Frage erscheint nur, wenn dieselbe Untersuchung noch offen ist.
 - **E2E-Test:** Arbeitet auf einer Kopie der Datenbank im temporären Verzeichnis, nicht mehr auf `data/recherche.db`.
+
+## 2026-10-05: Nur 2 von 8 Quellen ladbar (Belastungsprobe, englische Frage)
+- **Symptom:** "Which companies supply lidar sensors to Volvo and Mercedes-Benz?" lud 2 von 8 Quellen, 5 Kanten.
+- **Ursache:** News-Treffer von msn.com laden ihren Text per JavaScript (leer), Reuters 401, andere 403. Außerdem doppelte Suchanfragen.
+- **Lösung:** Doppelt so viele Kandidaten abrufen und die ersten n ladbaren nehmen (Abruf kostet nichts), msn.com gefiltert, doppelte Anfragen entfernt. Danach 8 von 8 Quellen, 21 Kanten, 0,7 Cent.
