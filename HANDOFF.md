@@ -36,12 +36,13 @@ Extraktion V3, Antwort A-V2, Suche S-V2. Siehe `docs/prompts.md`.
 
 ## Wofür Claude Dorian braucht
 1. A-Record `recherche` auf <SERVER-IP> bei All-Inkl.
-2. Freigabe: Coolify-Application aus dem privaten Repo anlegen.
-3. In Coolify selbst eintragen: `OPENAI_API_KEY`, `BASIC_AUTH_USER`, `BASIC_AUTH_PASS`. Persistentes Volume für `/data` (Named Volume, sonst Schreibrechte prüfen).
-4. Freigabe für den Deploy.
-5. Demo-Thema wählen (nach Abstimmung mit dem Trainerteam), dann finale Auswertung mit `python -m scripts.eval <id>` und Spalte „Korrekt?“ bewerten.
-6. Einmal selbst durchklicken.
-7. Vergleiche in NotebookLM, Perplexity, ChatGPT (Anleitung in `docs/praesentation.md`), Gamma-Folien.
+2. GitHub: der Coolify-App `td-sundermeyer-coolify` Zugriff auf `recherchekarte` geben (github.com/settings/installations, App konfigurieren, Repository access). Geprüft 05.10.: die App sieht bisher nur `landingpage`.
+3. Freigabe: Coolify-Application aus dem privaten Repo anlegen (Projekt „n8n Project“ oder neues Projekt, Dorian entscheidet).
+4. In Coolify selbst eintragen: `OPENAI_API_KEY`, `BASIC_AUTH_USER`, `BASIC_AUTH_PASS`. Persistentes Volume für `/data` (Named Volume, sonst Schreibrechte prüfen).
+5. Freigabe für den Deploy.
+6. Demo-Thema wählen (nach Abstimmung mit dem Trainerteam), dann finale Auswertung mit `python -m scripts.eval <id>` und Spalte „Korrekt?“ bewerten.
+7. Einmal selbst durchklicken.
+8. Vergleiche in NotebookLM, Perplexity, ChatGPT (Anleitung in `docs/praesentation.md`), Gamma-Folien.
 
 ## Später (nicht in Version 1)
 - Abkürzungen als Aliase zusammenführen.
