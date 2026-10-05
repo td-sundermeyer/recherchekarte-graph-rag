@@ -39,3 +39,8 @@ Belege zählen Zitate, nicht Kanten (eine Kante kann mehrere Belege haben).
 | Laufzeit | 37,7 s | 62,0 s (gesamt) |
 
 Meistvernetzt: Tesla, Gotion (je 18), Volkswagen, PowerCo SE, Stellantis (je 10), LG Energy Solution, ACC (je 9). Bekannte Schwächen: Daimler und Mercedes-Benz sind bewusst getrennt (historisch verschiedene Firmen), ebenso LG, LG Chem und LG Energy Solution (mehrdeutig bzw. Mutter/Tochter) und Werke wie „PowerCo Salzgitter“ (hängen per „gehört zu“ an PowerCo). Zusammengeführt am 06.10.: PowerCo battery subsidiary mit PowerCo SE, vier Valencia-Knoten zu einem (Stand vorher 128 Entitäten, 92 Kanten). BMW und Mercedes-Benz haben nur je 3 Kanten. Auswertung dazu: `docs/eval_v3.md`.
+
+## Für die Live-Demo empfohlen: Untersuchung 28 (`demo_batterie_karte.json`)
+Stand 05.10. nachts. Batterie-Frage mit 15 Quellen plus Erweiterung „Welche Zellhersteller beliefern Mercedes-Benz und an wem ist CATL beteiligt?“: 112 Kanten, 148 Entitäten, 78 % im größten Netz, 6,5 Cent, 88 s.
+Getestet: „Wie hängen BMW und Volkswagen zusammen?“ (Graph: Pfade über CATL und Samsung SDI, RAG: keine direkte Beziehung), „Verbindung finden“ GM nach BMW ergibt keinen Pfad, Zeitfilter „Früher 14“. Ablauf: `docs/spickzettel.md`.
+
