@@ -214,7 +214,7 @@ def test_05_fragen(page):
     page.wait_for_function("document.querySelectorAll('#answers .answer').length >= 2", timeout=120000)
     assert page.locator("#answers .answer").count() == 2  # Vergleich: zwei Antworten
     heads = page.locator("#answers .answer-head").all_inner_texts()
-    assert heads == ["RAG", "Graph"], heads
+    assert [h.split()[0] for h in heads] == ["RAG", "Graph"], heads  # daneben der Knopf "Auf Karte zeigen"
     total_q = len(httpx.get(f"{BASE}/api/investigations/5").json()["questions"])
     assert page.locator("#history .hist-item").count() == total_q - 2  # neueste Antworten nicht doppelt im Verlauf
     refs = page.locator("#answers .answer button.ref")
@@ -312,6 +312,185 @@ def test_07_handy(page):
     page.screenshot(path=str(SHOTS / "11_handy_voll.png"), full_page=True)
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     page.set_viewport_size({"width": 1500, "height": 900})
+
+
+# ---- Phase B: Fokus, Pfade, Verbindung finden, Erweitern, Schritte, zentrale Akteure ----
+def _inv28():
+    return httpx.get(f"{BASE}/api/investigations/28").json()
+
+
+def _ent(data, name):
+    return next(e for e in data["entities"] if e["name"] == name)
+
+
+def _paths(a, b):
+    return httpx.get(f"{BASE}/api/investigations/28/path", params={"a": a, "b": b}).json()["paths"]
+
+
+def _components(data):
+    parent = {e["id"]: e["id"] for e in data["entities"]}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+    for r in data["relations"]:
+        parent[find(r["subject_id"])] = find(r["object_id"])
+    comps = {}
+    for e in data["entities"]:
+        comps.setdefault(find(e["id"]), []).append(e["id"])
+    linked = {r["subject_id"] for r in data["relations"]} | {r["object_id"] for r in data["relations"]}
+    return sorted(([i for i in c if i in linked] for c in comps.values()), key=len, reverse=True)
+
+
+def _pick(page, field, name):
+    page.fill(f"#{field}", name)
+    page.locator(f"#{field}-res li", has_text=name).first.click()
+
+
+def test_08_antwort_fokus_und_pfadkette(page):
+    d = _inv28()
+    bmw, vw = _ent(d, "BMW")["id"], _ent(d, "Volkswagen")["id"]
+    paths = [[st["relation_id"] for st in p] for p in _paths(bmw, vw)]
+    assert len(paths) >= 2
+    p1, p2 = paths[0], paths[1]
+    mock = "\n".join([
+        f"1. **Kurzantwort:** BMW und Volkswagen hängen über zwei Wege zusammen [K{p1[0]}, K{p1[1]}].",
+        "2. **Belege:**",
+        f"- Erster Weg [K{p1[0]}] und [K{p1[1]}].",
+        f"- Zweiter Weg [K{p2[0]}] und [K{p2[1]}].",
+    ])
+    flat = set(p1) | set(p2)
+
+    def handler(route):
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(
+            {"answer": mock, "context_ids": [], "tokens_in": 1, "tokens_out": 1, "cost_usd": 0, "latency_s": 0.1, "paths": [p1, p2]}))
+    open_inv(page, 28)
+    page.route("**/api/investigations/*/ask", handler)
+    try:
+        page.locator(".tab[data-tab=fragen]").click()
+        page.fill("#aq", "Wie hängen BMW und Volkswagen zusammen?")
+        page.locator("#ask-btn").click()
+        page.wait_for_selector("#answers .answer")
+        page.wait_for_function("window.__cy.edges('.fo').length > 0")
+        assert page.evaluate("window.__cy.edges('.fo').length") == len(flat)
+        assert page.evaluate("window.__cy.edges('.pe').length") == len(flat)
+        assert page.evaluate("window.__cy.nodes('.fn').length") >= 3
+        assert page.evaluate("window.__cy.elements('.dim').length") > 50
+        chip = page.locator("#focus-chip")
+        assert chip.is_visible()
+        txt = chip.inner_text()
+        assert "Antwort auf der Karte" in txt and f"{len(flat)} Kanten" in txt and "2 Pfade" in txt, txt
+        # Pfadkette in der Antwort: zwei Ketten, Namen als Chips
+        assert page.locator("#answers .pchain").count() == 2
+        first = page.locator("#answers .pchain").first.inner_text()
+        assert "BMW" in first and "Volkswagen" in first
+        page.locator("#answers .parrow").first.click()
+        assert page.evaluate("window.__cy.edges(':selected').length") == 1
+        # Hover über einen Stichpunkt markiert dessen Verweise
+        page.locator("#answers .asec.belege li").first.hover()
+        assert page.evaluate("window.__cy.edges('.pv').length") == 2
+        shot(page, "12_antwort_fokus")
+        # Verweis-Chip öffnet weiter den Beleg
+        page.locator("#answers button.ref").first.click()
+        page.wait_for_selector("#beleg dl.kv")
+        page.locator("#focus-clear").click()
+        page.wait_for_function("window.__cy.elements('.dim').length === 0")
+        assert not chip.is_visible()
+        assert page.evaluate("window.__cy.edges('.fo').length") == 0
+    finally:
+        page.unroute("**/api/investigations/*/ask", handler)
+
+
+def test_09_verbindung_finden(page):
+    d = _inv28()
+    bmw, vw = _ent(d, "BMW")["id"], _ent(d, "Volkswagen")["id"]
+    open_inv(page, 28)
+    page.locator("#connect-btn").click()
+    assert page.locator("#connect-bar").is_visible()
+    _pick(page, "c-from", "BMW")
+    _pick(page, "c-to", "Volkswagen")
+    page.wait_for_selector("#beleg .path-st")
+    n_paths = len(_paths(bmw, vw))
+    assert page.locator("#beleg .sec-title").count() == n_paths
+    assert page.locator("#beleg .path-st").count() >= 2 * n_paths
+    assert "Verbindung BMW bis Volkswagen" in page.locator("#focus-chip").inner_text()
+    assert page.evaluate("window.__cy.edges('.pe').length") >= 4
+    shot(page, "13_verbindung")
+    page.locator("#focus-clear").click()
+    # Kein Pfad: zwei Knoten aus verschiedenen Netzen
+    comps = _components(d)
+    a, b = comps[0][0], comps[1][0]
+    name_a = next(e["name"] for e in d["entities"] if e["id"] == a)
+    name_b = next(e["name"] for e in d["entities"] if e["id"] == b)
+    assert _paths(a, b) == []
+    page.locator("#c-from").fill("")
+    _pick(page, "c-from", name_a)
+    page.locator("#c-to").fill("")
+    _pick(page, "c-to", name_b)
+    page.wait_for_selector("#beleg .path-nohit")
+    assert f"In dieser Karte gibt es keine Verbindung zwischen {name_a} und {name_b}" in page.locator("#beleg .path-nohit").inner_text()
+    shot(page, "14_keine_verbindung")
+    page.get_by_role("button", name="Zur Karte hinzufügen").click()
+    assert page.locator("#modal").is_visible()
+    assert page.locator("#modal-mode .seg-btn.active").get_attribute("data-mm") == "extend"
+    assert page.locator("#nq").input_value() == f"Welche Verbindungen gibt es zwischen {name_a} und {name_b}?"
+    assert not page.locator("#progress").is_visible()  # nicht abgesendet
+    page.keyboard.press("Escape")
+
+
+def test_10_modal_umschaltung_erweitern(page):
+    open_inv(page, 28)
+    page.locator("#new-btn").click()
+    assert page.locator("#modal-mode").is_visible()
+    assert page.locator("#modal-mode .seg-btn.active").get_attribute("data-mm") == "new"
+    assert page.locator("#modal-title").inner_text() == "Neue Recherche"
+    page.keyboard.press("Escape")
+    page.evaluate("window.__cy.nodes()[0].emit('tap')")
+    page.get_by_role("button", name="Weiterrecherchieren").click()
+    assert page.locator("#modal-mode .seg-btn.active").get_attribute("data-mm") == "extend"
+    assert page.locator("#modal-title").inner_text() == "Zur Karte hinzufügen"
+    assert page.locator("#extend-note").is_visible()
+    shot(page, "15_modal_erweitern")
+    page.locator("#modal-mode").get_by_role("button", name="Neue Untersuchung").click()
+    assert page.locator("#modal-title").inner_text() == "Neue Recherche"
+    page.keyboard.press("Escape")
+    assert not page.locator("#progress").is_visible()
+    # ohne offene Untersuchung gibt es die Umschaltung nicht
+    page.goto("about:blank")
+    page.goto(BASE + "/")
+    page.wait_for_selector("#inv-list li")
+    page.locator("#new-btn").click()
+    assert not page.locator("#modal-mode").is_visible()
+    page.keyboard.press("Escape")
+
+
+def test_11_schritte_und_zentrale_akteure(page):
+    open_inv(page, 28)
+    chips = page.locator("#head-steps .step-chip")
+    assert chips.count() >= 2
+    assert chips.first.inner_text() == "Start"
+    assert chips.nth(1).inner_text().startswith("+ ")
+    assert "Quellen" in chips.nth(1).get_attribute("title")
+    assert "Vernetzung" in page.locator("#metrics").inner_text()
+    assert page.evaluate("window.__cy.nodes('.newer').length") > 0  # neue Knoten dauerhaft markiert
+    chips.nth(1).click()
+    page.wait_for_function("window.__cy.elements('.fo').length > 0")
+    assert "Neu in diesem Schritt" in page.locator("#focus-chip").inner_text()
+    page.locator("#focus-clear").click()
+    box = page.locator("#beleg")
+    assert "zentrale akteure" in box.inner_text().lower()
+    assert page.locator("#beleg .actor").count() == 6
+    assert "Verbindung finden" in box.locator(".tipp").inner_text()
+    shot(page, "16_schritte_akteure")
+    name = page.locator("#beleg .actor .nm").first.inner_text()
+    page.locator("#beleg .actor").first.click()
+    page.wait_for_selector("#beleg dl.kv")
+    assert page.locator("#beleg h2").inner_text() == name
+    page.get_by_role("button", name="Verbindung zu …").click()
+    assert page.locator("#connect-bar").is_visible() and page.locator("#c-from").input_value() == name
+    page.keyboard.press("Escape")
 
 
 def test_99_keine_konsolenfehler(page):

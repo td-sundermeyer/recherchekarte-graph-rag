@@ -35,7 +35,10 @@
 
   // ---- Zustand ----
   const S = { id: null, data: null, cy: null, mode: "rag", poll: null, busyAsk: false, latest: [], chunks: new Map(),
-    hidden: { type: new Set(), pred: new Set(), status: new Set() }, hideRej: false, hideIso: true };
+    hidden: { type: new Set(), pred: new Set(), status: new Set() }, hideRej: false, hideIso: true,
+    focus: null, extending: null, mm: "new", flow: null, deg: new Map(), extIds: new Set(), pulseT: null };
+  const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
 
   // ---- Hilfsfunktionen ----
   const $ = (id) => document.getElementById(id);
@@ -66,8 +69,9 @@
     return s;
   }
   function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); }
-  function toast(msg) {
+  function toast(msg, kind) {
     const t = $("toast");
+    t.className = "toast" + (kind === "ok" ? " ok" : "");
     t.textContent = msg; t.hidden = false;
     clearTimeout(toast._t);
     toast._t = setTimeout(() => { t.hidden = true; }, 7000);
@@ -117,9 +121,19 @@
   function syncScrim() { $("scrim").hidden = !($("right").classList.contains("open") || $("left").classList.contains("open")); }
   function openDrawer() { if (narrow()) { $("right").classList.add("open"); syncScrim(); } }
   function closeDrawers() { $("right").classList.remove("open"); $("left").classList.remove("open"); syncScrim(); }
-  function openModal(prefill) {
+  const canExtend = () => !!(S.data && S.data.investigation.status === "fertig" && !S.extending);
+  function setModalMode(mode) {
+    S.mm = mode === "extend" && canExtend() ? "extend" : "new";
+    for (const b of document.querySelectorAll("#modal-mode .seg-btn")) b.classList.toggle("active", b.dataset.mm === S.mm);
+    $("modal-title").textContent = S.mm === "extend" ? "Zur Karte hinzufügen" : "Neue Recherche";
+    $("start-btn").textContent = S.mm === "extend" ? "Zur Karte hinzufügen" : "Recherche starten";
+    $("extend-note").hidden = S.mm !== "extend";
+  }
+  function openModal(prefill, opts) {
     $("new-error").hidden = true;
     if (typeof prefill === "string") $("nq").value = prefill;
+    $("modal-mode").hidden = !canExtend();
+    setModalMode(opts && opts.extend ? "extend" : "new");
     $("modal").hidden = false;
     $("nq").focus();
   }
@@ -166,6 +180,13 @@
     const urls = $("nu").value.split("\n").map((x) => x.trim()).filter(Boolean);
     $("start-btn").disabled = true;
     try {
+      if (S.mm === "extend" && canExtend()) {
+        const id = S.id;
+        await post("/api/investigations/" + id + "/extend", { question, n_sources: isNaN(n) ? 10 : n, urls });
+        closeModal();
+        beginExtend(id);
+        return;
+      }
       const r = await post("/api/investigations", { question, n_sources: isNaN(n) ? 10 : n, urls });
       closeModal();
       showProgress("laeuft", "Gestartet");
@@ -184,14 +205,16 @@
     if (/geladen|lade |Seiten/i.test(s)) return 1;
     return 0;
   }
-  function showProgress(status, text) {
+  function showProgress(status, text, opt) {
     const p = $("progress");
+    const ext = !!(opt && opt.extend);
     p.hidden = false; clear(p);
+    p.classList.toggle("extend", ext);
     const failed = status === "fehler";
     const stage = status === "fertig" ? STEPS.length : stageOf(text);
     const card = el("div", { class: "progress-card" + (failed ? " error" : "") },
-      el("h3", { text: failed ? "Recherche fehlgeschlagen" : status === "fertig" ? "Recherche abgeschlossen" : "Recherche läuft" }),
-      el("div", { class: "muted small-text", text: failed ? "Die Pipeline wurde abgebrochen." : "Das dauert meist ein bis zwei Minuten." }),
+      el("h3", { text: ext ? (failed ? "Erweiterung fehlgeschlagen" : "Karte wird erweitert") : failed ? "Recherche fehlgeschlagen" : status === "fertig" ? "Recherche abgeschlossen" : "Recherche läuft" }),
+      el("div", { class: "muted small-text", text: failed ? (ext ? "Die Karte blieb unverändert." : "Die Pipeline wurde abgebrochen.") : ext ? "Die Karte bleibt sichtbar. Neue Knoten werden danach markiert." : "Das dauert meist ein bis zwei Minuten." }),
       failed ? null : el("ol", { class: "steps" }, STEPS.map((s, i) =>
         el("li", { class: i < stage ? "done" : i === stage ? "active" : "", text: s }))),
       el("div", { class: "step-raw", text: text || "…" }),
@@ -224,18 +247,96 @@
     tick();
   }
 
+  // ---- Karte erweitern ----
+  function capturePositions() {
+    const pos = {};
+    if (S.cy) S.cy.nodes().forEach((n) => { pos[n.id().slice(1)] = { x: n.position().x, y: n.position().y }; });
+    return pos;
+  }
+  function beginExtend(id) {
+    S.extending = { id, ents: new Set(S.data.entities.map((e) => e.id)), rels: new Set(S.data.relations.map((r) => r.id)), pos: capturePositions(),
+      vp: S.cy ? { zoom: S.cy.zoom(), pan: Object.assign({}, S.cy.pan()) } : null };
+    showProgress("laeuft", "Gestartet", { extend: true });
+    pollExtend(id);
+    loadList();
+  }
+  function pollExtend(id) {
+    clearInterval(S.poll);
+    $("start-btn").disabled = true;
+    const deadline = Date.now() + 10 * 60 * 1000;
+    const tick = async () => {
+      if (Date.now() > deadline) {
+        clearInterval(S.poll); S.extending = null; $("start-btn").disabled = false;
+        showProgress("fehler", "Zeitüberschreitung im Browser (10 Minuten). Prüfe die Liste, ob die Erweiterung noch läuft.", { extend: true });
+        return;
+      }
+      try {
+        const s = await api("/api/investigations/" + id + "/status");
+        if (s.status === "laeuft") showProgress("laeuft", s.step || "", { extend: true });
+        else { clearInterval(S.poll); $("start-btn").disabled = false; finishExtend(id, s); }
+      } catch (e) { showProgress("laeuft", "Status nicht abrufbar (" + e.message + ")", { extend: true }); }
+    };
+    S.poll = setInterval(tick, 1500);
+    tick();
+  }
+  async function finishExtend(id, s) {
+    const ext = S.extending; S.extending = null;
+    loadList();
+    if (!ext || S.id !== id) { toast("Erweiterung von Untersuchung " + id + " ist abgeschlossen.", "ok"); return; }
+    if (s.last_extend_error || s.status === "fehler") {
+      showProgress("fehler", s.last_extend_error || s.error || "unbekannt", { extend: true });
+      return;
+    }
+    try {
+      const data = await api("/api/investigations/" + id);
+      if (S.id !== id) return;
+      S.data = data;
+      $("progress").hidden = true;
+      renderHead(); renderFilters(); renderMap({ prev: ext }); renderHistory(); renderScope(); resetBeleg();
+      const nE = data.entities.filter((e) => !ext.ents.has(e.id)).length, nR = data.relations.filter((r) => !ext.rels.has(r.id)).length;
+      toast("+" + nE + " Knoten, +" + nR + " Kanten hinzugefügt", "ok");
+    } catch (e) { toast("Laden fehlgeschlagen: " + e.message); }
+  }
+
   // ---- Untersuchung laden und Karte ----
   function placeholder(icon, title, text) {
     return el("div", { class: "placeholder" }, svgIcon(icon, 40), el("strong", { text: title }), el("span", { class: "small-text", text }));
   }
   function resetBeleg() {
     const box = $("beleg"); clear(box);
-    box.append(placeholder(["M10 36 24 12l14 24", "M16 28h16"], "Nichts ausgewählt", "Klicke auf eine Kante oder einen Knoten der Karte, um die Belege zu sehen."));
+    const actors = S.data ? centralActors() : [];
+    if (!actors.length) {
+      box.append(placeholder(["M10 36 24 12l14 24", "M16 28h16"], "Nichts ausgewählt", "Klicke auf eine Kante oder einen Knoten der Karte, um die Belege zu sehen."));
+      return;
+    }
+    box.append(el("div", { class: "sec-title", style: "margin-top:0", text: "Zentrale Akteure" }),
+      el("p", { class: "muted small-text", style: "margin-bottom:8px", text: "Firmen, über die die meisten Wege zwischen anderen Firmen laufen. Klicke auf eine Kante oder einen Knoten für Belege." }));
+    for (const a of actors) {
+      const ts = TYPE_STYLE[a.type] || { color: "#6b7280", shape: "ellipse" };
+      box.append(el("button", { type: "button", class: "actor", onclick: () => focusEntity(a.id) },
+        el("i", { class: "dot", style: "background:" + ts.color + ";border-radius:" + (ts.shape === "ellipse" ? "50%" : "2px") }),
+        el("span", { class: "nm", text: a.name }), el("span", { class: "ct", text: plural(a.deg, "Verbindung", "Verbindungen") })));
+    }
+    box.append(el("div", { class: "tipp" }, "Tipp: Zwei Firmen verbinden mit ",
+      el("a", { href: "#", class: "scope-link", text: "Verbindung finden", onclick: (ev) => { ev.preventDefault(); openConnect(null); } }), "."));
+  }
+  function centralActors() {
+    if (!S.cy) return [];
+    const nodes = S.cy.nodes().not(".fhide");
+    const edges = S.cy.edges('[status != "unbelegt"]').not(".fhide").not(".rejected");
+    if (edges.empty()) return [];
+    const els = nodes.union(edges);
+    const bc = els.betweennessCentrality({ directed: false });
+    return nodes.map((n) => ({ n, b: bc.betweenness(n) })).filter((x) => x.b > 0).sort((x, y) => y.b - x.b).slice(0, 6)
+      .map((x) => ({ id: Number(x.n.id().slice(1)), name: x.n.data("name"), type: x.n.data("type"), deg: S.deg.get(Number(x.n.id().slice(1))) || 0 }));
+  }
+  function backBtn() {
+    return el("button", { type: "button", class: "btn ghost small back-link", text: "← Übersicht", onclick: () => { clearFocus(false); if (S.cy) S.cy.elements().unselect(); resetBeleg(); } });
   }
   async function openInvestigation(id) {
     try {
       const data = await api("/api/investigations/" + id);
-      S.id = id; S.data = data; S.latest = [];
+      S.id = id; S.data = data; S.latest = []; S.extending = null; $("connect-bar").hidden = true;
       S.hidden = { type: new Set(), pred: new Set(), status: new Set() }; S.hideRej = false; S.hideIso = true;
       $("progress").hidden = true;
       if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
@@ -355,21 +456,28 @@
     $("head-q").textContent = inv.question;
     $("head-q").title = inv.question;
     $("head-sub").textContent = [fmtDate(inv.created_at, false), "Untersuchung " + inv.id].join(" · ") + (inv.prompt_version ? " · Prompt " + inv.prompt_version : "");
-    $("filter-wrap").hidden = false; $("export-btn").hidden = false;
+    $("filter-wrap").hidden = false; $("export-btn").hidden = false; $("connect-btn").hidden = false;
+    const xe = $("extend-err");
+    xe.hidden = !inv.last_extend_error;
+    xe.textContent = inv.last_extend_error ? "Letzte Erweiterung fehlgeschlagen: " + inv.last_extend_error : "";
+    renderSteps();
     $("search-box").hidden = false; $("legend-box").hidden = false; $("zoom-box").hidden = false;
     const m = $("metrics"); clear(m); m.hidden = false;
     const okSrc = st.n_sources_ok !== undefined ? st.n_sources_ok : sources.filter((s) => s.ok).length;
     const total = relations.length;
     const pct = (n) => (total ? Math.round((n / total) * 100) + " %" : "");
     const nConf = (S.data.conflicts || []).length;
+    const share = st.largest_component_share !== null && st.largest_component_share !== undefined ? st.largest_component_share : linkedShare();
     const gate = st.gate_quote === null || st.gate_quote === undefined ? "" : "Gate-Quote " + Math.round(st.gate_quote * 100) + " %";
     m.append(
       tile("Kanten", total),
       tile("Belegt", c.belegt, "ok", pct(c.belegt), gate || "Zitat wörtlich in der Quelle"),
       tile("Unscharf", c.belegt_unscharf, "", pct(c.belegt_unscharf)),
       tile("Quellen", okSrc + "/" + sources.length, "", "", "Quellen erfolgreich geladen"),
-      tile("Kosten", cents(inv.cost_usd)),
-      tile("Laufzeit", inv.runtime_s !== null && inv.runtime_s !== undefined ? Math.round(inv.runtime_s) + " s" : "-", "", "", inv.prompt_version ? "Prompt " + inv.prompt_version : ""),
+      tile("Vernetzung", share === null ? "-" : Math.round(share * 100) + " %", "", "",
+        "Anteil der Firmen im größten zusammenhängenden Netz" + (st.n_components ? " (" + plural(st.n_components, "Netz", "Netze") + ", " + st.n_entities + " Knoten)" : "")),
+      tile("Kosten", cents(inv.cost_usd), "", "", "Laufzeit " + (inv.runtime_s !== null && inv.runtime_s !== undefined ? Math.round(inv.runtime_s) + " s" : "-")
+        + (inv.prompt_version ? " · Prompt " + inv.prompt_version : "")),
       ...(nConf ? [tile("Widersprüche", nConf, "warn", "", "Mögliche Widersprüche zwischen Kanten")] : []));
     const lg = $("legend"); clear(lg);
     for (const t of Object.values(TYPE_STYLE)) {
@@ -379,11 +487,49 @@
       const s = STATUS[k];
       lg.append(el("span", {}, el("i", { class: "line", style: "border-top-color:" + s.edge + ";border-top-style:" + (s.dashed ? "dashed" : "solid") }), s.label));
     }
+    lg.append(el("span", {}, el("i", { class: "pathline" }), "Antwort / Pfad"));
+    if ((S.data.steps || []).some((x) => x.kind === "extend")) lg.append(el("span", {}, el("i", { class: "new-ring" }), "neu hinzugefügt"));
     // Gegen Automation Bias: Qualitätsprobe 05.10. zeigte, dass ein gefundenes Zitat die Aussage nicht immer trägt
     lg.append(el("span", { class: "note", text: "„belegt“ heißt: Zitat steht wörtlich in der Quelle. Ob es die Beziehung trägt, bitte im Beleg prüfen." }));
   }
 
-  function renderMap() {
+  // Anteil der verbundenen Firmen im größten Netz, falls die Statistik der Untersuchung ihn nicht enthält
+  function linkedShare() {
+    const parent = new Map();
+    const find = (x) => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
+    for (const r of S.data.relations) for (const id of [r.subject_id, r.object_id]) if (!parent.has(id)) parent.set(id, id);
+    if (!parent.size) return null;
+    for (const r of S.data.relations) parent.set(find(r.subject_id), find(r.object_id));
+    const cnt = new Map();
+    for (const id of parent.keys()) { const root = find(id); cnt.set(root, (cnt.get(root) || 0) + 1); }
+    return Math.max(...cnt.values()) / parent.size;
+  }
+  function renderSteps() {
+    const box = $("head-steps"); clear(box);
+    const steps = S.data.steps || [];
+    box.hidden = !steps.length;
+    steps.forEach((s, i) => {
+      if (i) box.append(el("span", { class: "step-sep", "aria-hidden": "true", text: "·" }));
+      const tip = ["Frage: " + s.question, "Datum: " + fmtDate(s.created_at), "Quellen: " + (s.n_sources_ok === null || s.n_sources_ok === undefined ? "-" : s.n_sources_ok),
+        (s.kind === "extend" ? "Neue Kanten: " : "Kanten: ") + (s.n_new_relations === null || s.n_new_relations === undefined ? "-" : s.n_new_relations), "Kosten: " + cents(s.cost_usd)].join("\n");
+      box.append(el("button", { type: "button", class: "step-chip" + (s.kind === "extend" ? " ext" : ""), "data-step": s.id, title: tip,
+        text: s.kind === "extend" ? "+ " + cut(s.question, 30) : "Start", onclick: () => focusStep(s) }));
+    });
+  }
+  function focusStep(s) {
+    if (S.focus && S.focus.stepId === s.id) { clearFocus(false); return; }
+    const mine = (sid) => (s.kind === "extend" ? sid === s.id : sid === null || sid === undefined || sid === s.id);
+    const rels = new Set(S.data.relations.filter((r) => mine(r.step_id)).map((r) => r.id));
+    const nodes = new Set(S.data.entities.filter((e) => mine(e.step_id)).map((e) => e.id));
+    setFocus({ rels, nodes, paths: [], stepId: s.id,
+      chipText: (s.kind === "extend" ? "Neu in diesem Schritt" : "Ausgangskarte") + " · " + plural(rels.size, "Kante", "Kanten") });
+  }
+
+  function renderMap(opts) {
+    opts = opts || {};
+    const prev = opts.prev || null;
+    stopFlow(); S.focus = null; $("focus-chip").hidden = true;
+    clearTimeout(S.pulseT);
     const { entities, relations } = S.data;
     $("empty").hidden = entities.length > 0;
     if (S.cy) { S.cy.destroy(); S.cy = null; }
@@ -396,13 +542,23 @@
       deg.set(r.subject_id, (deg.get(r.subject_id) || 0) + 1);
       deg.set(r.object_id, (deg.get(r.object_id) || 0) + 1);
     }
+    S.deg = deg;
+    const extSteps = (S.data.steps || []).filter((x) => x.kind === "extend");
+    S.extIds = new Set(extSteps.map((x) => x.id));
+    const latest = extSteps.length ? Math.max(...extSteps.map((x) => x.id)) : null;
+    const newCls = (sid) => (sid && S.extIds.has(sid) ? (sid === latest ? "newer" : "newold") : "");
     const els = [];
+    // Die 12 am stärksten vernetzten Knoten zeigen ihren Namen immer, auch weit herausgezoomt (Beamer, 1366 px)
+    const hubIds = new Set([...deg.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).filter((x) => x[1] >= 3).map((x) => x[0]));
     for (const e of entities) {
-      els.push({ data: { id: "e" + e.id, name: e.name, type: e.type, size: 26 + Math.min(deg.get(e.id) || 0, 12) * 3.2 } });
+      const cls = [newCls(e.step_id), hubIds.has(e.id) ? "hub" : ""].filter(Boolean).join(" ");
+      const n = { data: { id: "e" + e.id, name: e.name, type: e.type, size: 26 + Math.min(deg.get(e.id) || 0, 12) * 3.2 }, classes: cls };
+      if (prev && prev.pos[e.id]) n.position = { x: prev.pos[e.id].x, y: prev.pos[e.id].y };
+      els.push(n);
     }
     for (const r of relations) {
       els.push({ data: { id: "k" + r.id, source: "e" + r.subject_id, target: "e" + r.object_id, status: r.status,
-        label: edgeLabel(r) }, classes: edgeClasses(r) });
+        label: edgeLabel(r) }, classes: (edgeClasses(r) + " " + newCls(r.step_id)).trim() });
     }
     const nodeStyles = Object.entries(TYPE_STYLE).map(([t, s]) => ({
       selector: 'node[type = "' + t + '"]', style: { "background-color": s.color, shape: s.shape } }));
@@ -419,10 +575,22 @@
           "line-color": STATUS.belegt.edge, "target-arrow-color": STATUS.belegt.edge } },
         { selector: 'edge[status = "belegt_unscharf"]', style: { "line-color": STATUS.belegt_unscharf.edge, "target-arrow-color": STATUS.belegt_unscharf.edge } },
         { selector: 'edge[status = "unbelegt"]', style: { "line-style": "dashed", "line-color": STATUS.unbelegt.edge, "target-arrow-color": STATUS.unbelegt.edge, width: 1.5 } },
+        { selector: "node, edge", style: { "transition-property": "underlay-opacity, underlay-padding, opacity", "transition-duration": "300ms" } },
         { selector: "edge.confirmed", style: { width: 3.6 } },
         { selector: "edge.conflict", style: { "underlay-color": "#d92d20", "underlay-opacity": 0.3, "underlay-padding": 5, color: "#b42318" } },
         { selector: "edge.rejected", style: { opacity: 0.25 } },
         { selector: ".faded", style: { opacity: 0.12 } },
+        { selector: "node.hub", style: { "min-zoomed-font-size": 0, "font-size": 15, "font-weight": 600, "text-outline-width": 4 } },
+        { selector: "node.newer", style: { "border-color": "#d97706", "border-width": 4 } },
+        { selector: "node.newold", style: { "border-color": "#f0b45a", "border-width": 3 } },
+        { selector: "edge.newer", style: { "underlay-color": "#f59e0b", "underlay-opacity": 0.14, "underlay-padding": 2 } },
+        { selector: ".pulse", style: { "underlay-color": "#f59e0b", "underlay-opacity": 0.75, "underlay-padding": 14 } },
+        { selector: ".dim", style: { opacity: 0.07, "text-opacity": 0, "underlay-opacity": 0 } },
+        { selector: "edge.fo", style: { opacity: 1, width: 3.4, "text-opacity": 1, "z-index": 20, "underlay-color": "#4f46e5", "underlay-opacity": 0.14, "underlay-padding": 5 } },
+        { selector: "node.fn", style: { opacity: 1, "border-color": "#4f46e5", "border-width": 3.5, "z-index": 20 } },
+        { selector: "edge.pe", style: { width: 5, "line-color": "#4f46e5", "target-arrow-color": "#4f46e5", "line-style": "dashed", "line-dash-pattern": [9, 5],
+          "arrow-scale": 1.1, "z-index": 30, opacity: 1, "text-opacity": 1 } },
+        { selector: ".pv", style: { "underlay-color": "#f59e0b", "underlay-opacity": 0.6, "underlay-padding": 9, "z-index": 40, opacity: 1 } },
         { selector: ".fhide", style: { display: "none" } },
         { selector: "node:selected, edge:selected", style: { "overlay-color": "#4f46e5", "overlay-opacity": 0.16, "overlay-padding": 6 } },
         { selector: ".hl", style: { opacity: 1 } },
@@ -432,8 +600,12 @@
         { selector: "edge.confirmed.hl", style: { width: 4.4 } },
       ],
       layout: { name: "preset" },
+      zoom: prev && prev.vp ? prev.vp.zoom : 1, pan: prev && prev.vp ? prev.vp.pan : { x: 0, y: 0 },
     });
     window.__cy = S.cy; // Debug-Referenz für den E2E-Test
+    // Hub-Namen wachsen beim Herauszoomen mit, damit sie lesbar bleiben (Bildschirmgröße ca. 11 px)
+    const hubFont = () => { const z = S.cy.zoom(); S.cy.style().selector("node.hub").style("font-size", Math.max(13, Math.min(42, 11 / z))).update(); };
+    S.cy.on("zoom", hubFont); hubFont();
     S.cy.on("mouseover", "edge", (ev) => ev.target.addClass("hover"));
     S.cy.on("mouseout", "edge", (ev) => ev.target.removeClass("hover"));
     S.cy.on("tap", "node", (ev) => { highlightNode(ev.target); showNode(ev.target.data("id").slice(1)); });
@@ -442,27 +614,94 @@
     applyFilters();
     S.cy.resize();
     // Layout nur über sichtbare Elemente, damit ausgeblendete Einzelknoten keinen Platz belegen
-    layoutComponents();
-    fitView();
-    setTimeout(fitView, 60);
+    if (prev && Object.keys(prev.pos).length) {
+      const fresh = entities.filter((e) => !prev.pos[e.id]).map((e) => e.id);
+      placeNewNodes(fresh, prev.pos);
+      S.cy.resize();
+      const vis = S.cy.elements().not(".fhide");
+      if (vis.nonempty()) S.cy.animate({ fit: { eles: vis, padding: 36 }, duration: reduced() ? 0 : 600, easing: "ease-in-out-cubic" });
+      const fe = S.cy.nodes().filter((n) => !prev.ents.has(Number(n.id().slice(1))))
+        .union(S.cy.edges().filter((e) => !prev.rels.has(Number(e.id().slice(1)))));
+      pulseNew(fe);
+    } else {
+      layoutComponents();
+      fitView();
+      setTimeout(fitView, 60);
+    }
+  }
+  // Neue Knoten um ihre Nachbarn setzen, bestehende bleiben stehen
+  function placeNewNodes(newIds, pos) {
+    const P = new Map();
+    for (const [id, p] of Object.entries(pos)) P.set(Number(id), { x: p.x, y: p.y });
+    if (!P.size) return;
+    const adj = new Map();
+    const link = (a, b) => { if (!adj.has(a)) adj.set(a, new Set()); adj.get(a).add(b); };
+    for (const r of S.data.relations) { link(r.subject_id, r.object_id); link(r.object_id, r.subject_id); }
+    let sx = 0, sy = 0, x2 = -Infinity, y1 = Infinity, y2 = -Infinity;
+    for (const p of P.values()) { sx += p.x; sy += p.y; x2 = Math.max(x2, p.x); y1 = Math.min(y1, p.y); y2 = Math.max(y2, p.y); }
+    const cx = sx / P.size, cy0 = sy / P.size;
+    const remaining = new Set(newIds);
+    let seed = 0;
+    while (remaining.size) {
+      let pick = null, bestN = -1;
+      for (const id of remaining) {
+        const k = [...(adj.get(id) || [])].filter((n) => P.has(n)).length;
+        if (k > bestN) { bestN = k; pick = id; }
+      }
+      const nb = [...(adj.get(pick) || [])].filter((n) => P.has(n)).map((n) => P.get(n));
+      let ax, ay, radii;
+      if (nb.length) {
+        ax = nb.reduce((a, p) => a + p.x, 0) / nb.length; ay = nb.reduce((a, p) => a + p.y, 0) / nb.length;
+        const r0 = nb.length === 1 ? 95 : 50; radii = [r0, r0 * 1.4, r0 * 1.9, r0 * 2.5];
+      } else { ax = x2 + 170; ay = (y1 + y2) / 2 + (seed++ % 5 - 2) * 40; radii = [0, 70, 140, 210]; }
+      let best = null, bestS = -Infinity;
+      for (const rad of radii) {
+        for (let k = 0; k < (rad ? 24 : 1); k++) {
+          const ang = (k / 24) * Math.PI * 2 + pick * 0.7;
+          const x = ax + rad * Math.cos(ang), y = ay + rad * Math.sin(ang);
+          let md = Infinity;
+          for (const p of P.values()) md = Math.min(md, Math.hypot(p.x - x, p.y - y));
+          const sc = Math.min(md, 62) * 3 + 0.04 * Math.hypot(x - cx, y - cy0) - rad * 0.15;
+          if (sc > bestS) { bestS = sc; best = { x, y }; }
+        }
+      }
+      P.set(pick, best);
+      S.cy.getElementById("e" + pick).position(best);
+      remaining.delete(pick);
+    }
+  }
+  function pulseNew(eles) {
+    if (!eles || eles.empty()) return;
+    eles.addClass("pulse");
+    if (reduced()) { S.pulseT = setTimeout(() => eles.removeClass("pulse"), 4000); return; }
+    let n = 0;
+    const tick = () => {
+      if (!S.cy || S.cy.destroyed()) return;
+      if (++n >= 8) { eles.removeClass("pulse"); return; }
+      eles.toggleClass("pulse");
+      S.pulseT = setTimeout(tick, 500);
+    };
+    S.pulseT = setTimeout(tick, 500);
   }
   // Jede Komponente einzeln mit cose layouten, die größte in die Mitte, kleinere abwechselnd links und rechts stapeln
   function layoutComponents() {
     const comps = S.cy.elements().not(".fhide").components().sort((x, y) => y.nodes().length - x.nodes().length);
     const boxes = comps.map((c) => {
       const f = Math.min(2.4, Math.max(1, Math.sqrt(c.nodes().length / 22)));  // große Komponenten brauchen mehr Luft
-      c.layout({ name: "cose", animate: false, randomize: true, fit: false, nodeRepulsion: () => 7000 * f * f, idealEdgeLength: () => 78 * f,
-        edgeElasticity: () => 100, nodeOverlap: 24, gravity: 1.2, numIter: 2500, padding: 10 }).run();
+      const hub = c.nodes().maxDegree(false) >= 20 ? 2.2 : 1;  // Knoten mit sehr vielen Kanten brauchen einen weiten Ring
+      c.layout({ name: "cose", animate: false, randomize: true, fit: false, nodeRepulsion: () => 16000 * f * f * hub, idealEdgeLength: () => 115 * f * (hub > 1 ? 1.35 : 1),
+        edgeElasticity: () => 100, nodeOverlap: 40, gravity: 0.6, numIter: 2500, padding: 10 }).run();
       return c.boundingBox({ includeLabels: true });
     });
     if (!comps.length) return;
-    const GAP = 36;
+    const GAP = 28;
     const move = (c, bb, cx, cy) => c.nodes().positions((n) => {
       const p = n.position();
       return { x: p.x - (bb.x1 + bb.x2) / 2 + cx, y: p.y - (bb.y1 + bb.y2) / 2 + cy };
     });
     move(comps[0], boxes[0], 0, 0);
-    const half = (boxes[0].w || (boxes[0].x2 - boxes[0].x1)) / 2;
+    // Kleine Inseln beidseitig stapeln und dicht an die Außenkontur der Hauptkomponente schieben
+    const mainNodes = comps[0].nodes().map((n) => n.position());
     const cols = [{ h: 0, items: [], x: -1 }, { h: 0, items: [], x: 1 }];
     for (let i = 1; i < comps.length; i++) {
       const col = cols[0].h <= cols[1].h ? cols[0] : cols[1];
@@ -473,7 +712,15 @@
     for (const col of cols) {
       let y = -(col.h - GAP) / 2;
       for (const it of col.items) {
-        move(it.c, it.bb, col.x * (half + GAP + it.w / 2), y + it.h / 2);
+        const y1 = y - 40, y2 = y + it.h + 40;
+        let edge = 0, any = false;
+        for (const p of mainNodes) {
+          if (p.y < y1 || p.y > y2) continue;
+          const ext = col.x * p.x + 60;  // 60 px für Beschriftung und Knotenradius
+          if (!any || ext > edge) { edge = ext; any = true; }
+        }
+        if (!any) edge = Math.max(...mainNodes.map((p) => col.x * p.x)) * 0.6;
+        move(it.c, it.bb, col.x * (edge + GAP + it.w / 2), y + it.h / 2);
         y += it.h + GAP;
       }
     }
@@ -484,6 +731,8 @@
   }
   function highlightNode(n) {
     resetHighlight();
+    if (S.focus && n.hasClass("dim")) clearFocus(true);
+    if (S.focus) { n.select(); return; }
     const hood = n.closedNeighborhood();
     S.cy.elements().not(hood).addClass("faded");
     hood.addClass("hl");
@@ -491,10 +740,241 @@
   }
   function highlightEdge(e) {
     resetHighlight();
+    if (S.focus && e.hasClass("dim")) clearFocus(true);
+    if (S.focus) { e.select(); return; }
     const keep = e.connectedNodes().union(e);
     S.cy.elements().not(keep).addClass("faded");
     keep.addClass("hl");
     e.select();
+  }
+
+  // ---- Fokus-Modus: Antwort, Pfade und Schritte auf der Karte ----
+  function stopFlow() {
+    if (S.flow) cancelAnimationFrame(S.flow);
+    S.flow = null;
+  }
+  function startFlow() {
+    stopFlow();
+    if (!S.cy || reduced()) return;
+    const pe = S.cy.edges(".pe");
+    if (pe.empty()) return;
+    let off = 0, last = 0;
+    const step = (t) => {
+      if (!S.cy || S.cy.destroyed() || !S.focus) return;
+      if (t - last > 40) { last = t; off = (off - 1.3) % 14; pe.style("line-dash-offset", off); }
+      S.flow = requestAnimationFrame(step);
+    };
+    S.flow = requestAnimationFrame(step);
+  }
+  function markStepChips() {
+    for (const c of document.querySelectorAll(".step-chip")) c.classList.toggle("on", !!S.focus && S.focus.stepId === Number(c.dataset.step));
+  }
+  function setFocus(spec) {
+    if (!S.cy) return false;
+    clearPreview();
+    clearFocus(true);
+    let edges = S.cy.collection(), nodes = S.cy.collection(), pe = S.cy.collection();
+    for (const rid of spec.rels || []) {
+      const e = S.cy.getElementById("k" + rid);
+      if (e.nonempty() && !e.hasClass("fhide")) { edges = edges.union(e); nodes = nodes.union(e.connectedNodes()); }
+    }
+    for (const p of spec.paths || []) for (const rid of p) { const e = S.cy.getElementById("k" + rid); if (e.nonempty()) pe = pe.union(e); }
+    for (const id of spec.nodes || []) { const n = S.cy.getElementById("e" + id); if (n.nonempty() && !n.hasClass("fhide")) nodes = nodes.union(n); }
+    if (nodes.empty()) return false;
+    const keep = edges.union(nodes);
+    S.cy.batch(() => {
+      S.cy.elements().not(keep).not(".fhide").addClass("dim");
+      edges.addClass("fo"); nodes.addClass("fn"); pe.addClass("pe");
+    });
+    S.focus = Object.assign({}, spec, { nEdges: edges.length, nPaths: (spec.paths || []).length });
+    $("focus-text").textContent = spec.chipText || ((spec.title || "Antwort auf der Karte") + " · " + plural(edges.length, "Kante", "Kanten")
+      + (S.focus.nPaths ? " · " + plural(S.focus.nPaths, "Pfad", "Pfade") : ""));
+    $("focus-chip").hidden = false;
+    markStepChips();
+    // auf den Ausschnitt zoomen, aber nicht über Zoomstufe 1.5 hinaus
+    const bb = keep.boundingBox({ includeLabels: false });
+    const pad = 90, w = S.cy.width(), h = S.cy.height();
+    const z = Math.max(S.cy.minZoom(), Math.min(1.3, w / (bb.w + 2 * pad), h / (bb.h + 2 * pad)));
+    S.cy.animate({ zoom: z, center: { eles: keep } }, { duration: reduced() ? 0 : 550, easing: "ease-in-out-cubic" });
+    startFlow();
+    return true;
+  }
+  function clearFocus(silent) {
+    clearPreview();
+    if (!S.focus) return;
+    stopFlow();
+    S.focus = null;
+    if (S.cy) {
+      S.cy.elements().removeClass("dim fo fn pe");
+      S.cy.edges().removeStyle("line-dash-offset");
+    }
+    $("focus-chip").hidden = true;
+    markStepChips();
+    if (!silent && S.cy) {
+      S.cy.resize();
+      const vis = S.cy.elements().not(".fhide");
+      if (vis.nonempty()) S.cy.animate({ fit: { eles: vis, padding: 36 }, duration: reduced() ? 0 : 450, easing: "ease-in-out-cubic" });
+    }
+  }
+  function tokensOf(text) {
+    const out = [], re = /\[([KA]\d+(?:\s*[,;]\s*[KA]\d+)*)\]/g;
+    let m;
+    while ((m = re.exec(String(text || "")))) out.push(...m[1].split(/[,;]/).map((x) => x.trim()));
+    return out;
+  }
+  function relsForRefs(tokens) {
+    const K = new Set(), A = new Set();
+    for (const t of tokens) (t[0] === "K" ? K : A).add(parseInt(t.slice(1), 10));
+    const out = new Set();
+    for (const r of S.data.relations) {
+      if (K.has(r.id)) out.add(r.id);
+      else if (A.size && r.evidences.some((ev) => A.has(ev.chunk_id))) out.add(r.id);
+    }
+    return out;
+  }
+  function previewRefs(tokens) {
+    clearPreview();
+    if (!S.cy || !tokens || !tokens.length) return;
+    const rels = relsForRefs(tokens);
+    let eles = S.cy.collection();
+    for (const rid of rels) { const e = S.cy.getElementById("k" + rid); if (e.nonempty()) eles = eles.union(e).union(e.connectedNodes()); }
+    if (eles.empty()) return;
+    S.cy.batch(() => {
+      if (!S.focus) S.cy.elements().not(eles).not(".fhide").addClass("dim pvdim");
+      eles.addClass("pv");
+    });
+  }
+  function clearPreview() {
+    if (!S.cy || S.cy.destroyed()) return;
+    S.cy.batch(() => { S.cy.elements(".pvdim").removeClass("dim pvdim"); S.cy.elements(".pv").removeClass("pv"); });
+  }
+  function focusAnswer(q) {
+    if (!S.data || !S.cy) return;
+    const rels = relsForRefs(tokensOf(q.answer));
+    const paths = (q.paths || []).filter((p) => p.length && p.every((id) => relById(id)));
+    for (const p of paths) for (const id of p) rels.add(id);
+    if (!rels.size || !setFocus({ rels, paths, src: q, title: "Antwort auf der Karte" })) clearFocus(true);
+  }
+  function setAnswerFocus(q) {
+    focusAnswer(q);
+    for (const b of document.querySelectorAll("#answers .show-map")) b.setAttribute("aria-pressed", String(b._rec === q));
+  }
+  function centerEdge(relId) {
+    if (!S.cy) return;
+    const e = S.cy.getElementById("k" + relId);
+    if (e.empty()) return;
+    S.cy.elements().unselect(); e.select();
+    S.cy.animate({ center: { eles: e.connectedNodes().union(e) } }, { duration: reduced() ? 0 : 250 });
+  }
+  function centerNode(entId) {
+    if (!S.cy) return;
+    const n = S.cy.getElementById("e" + entId);
+    if (n.empty()) return;
+    S.cy.elements().unselect(); n.select();
+    S.cy.animate({ center: { eles: n } }, { duration: reduced() ? 0 : 250 });
+  }
+
+  // ---- Verbindung finden ----
+  const entName = (id) => { const e = entityById(id); return e ? e.name : "?"; };
+  function entHits(q) {
+    q = q.trim().toLowerCase();
+    if (!q || !S.data) return [];
+    const starts = (e) => (e.name.toLowerCase().startsWith(q) ? 0 : 1);
+    return S.data.entities.filter((e) => e.name.toLowerCase().includes(q) || (e.aliases || []).some((a) => String(a).toLowerCase().includes(q)))
+      .sort((a, b) => starts(a) - starts(b) || (S.deg.get(b.id) || 0) - (S.deg.get(a.id) || 0)).slice(0, 7);
+  }
+  function updateGo() {
+    $("connect-go").disabled = !($("c-from")._eid && $("c-to")._eid);
+  }
+  function setPick(inputId, ent) {
+    const inp = $(inputId);
+    inp.value = ent ? ent.name : ""; inp._eid = ent ? ent.id : null;
+    $(inputId + "-res").hidden = true;
+    updateGo();
+  }
+  function wirePicker(inputId) {
+    const inp = $(inputId), ul = $(inputId + "-res");
+    const render = () => {
+      clear(ul);
+      const hits = entHits(inp.value);
+      ul.hidden = !hits.length && !inp.value.trim();
+      hits.forEach((e, i) => ul.append(el("li", { class: i === 0 ? "on" : "", onmousedown: (ev) => { ev.preventDefault(); pick(e); } },
+        e.name, el("span", { text: (TYPE_STYLE[e.type] || { label: e.type }).label }))));
+      if (!hits.length && inp.value.trim()) ul.append(el("li", { text: "Keine Treffer" }));
+    };
+    const pick = (e) => { setPick(inputId, e); if ($("c-from")._eid && $("c-to")._eid) runConnect(); else if (inputId === "c-from") $("c-to").focus(); };
+    inp.addEventListener("input", () => { inp._eid = null; updateGo(); $("connect-msg").textContent = ""; render(); });
+    inp.addEventListener("focus", render);
+    inp.addEventListener("blur", () => { ul.hidden = true; });
+    inp.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") { ev.preventDefault(); const h = entHits(inp.value); if (h.length && !inp._eid) pick(h[0]); else runConnect(); }
+      if (ev.key === "Escape" && !ul.hidden) { ul.hidden = true; ev.stopPropagation(); }
+    });
+  }
+  function openConnect(fromId) {
+    if (!S.data) return;
+    closeFilter();
+    $("connect-bar").hidden = false;
+    setPick("c-from", fromId ? entityById(fromId) : null);
+    setPick("c-to", null);
+    $("connect-msg").textContent = "";
+    (fromId ? $("c-to") : $("c-from")).focus();
+  }
+  async function runConnect() {
+    const a = $("c-from")._eid, b = $("c-to")._eid, invId = S.id;
+    if (!a || !b) return;
+    const msg = $("connect-msg");
+    if (a === b) { msg.textContent = "Bitte zwei verschiedene Firmen wählen."; return; }
+    msg.textContent = "Suche …";
+    try {
+      const r = await api("/api/investigations/" + invId + "/path?a=" + a + "&b=" + b);
+      if (S.id !== invId) return;
+      const paths = r.paths || [];
+      renderPathPanel(a, b, paths);
+      const title = "Verbindung " + entName(a) + " bis " + entName(b);
+      if (paths.length) {
+        const rels = new Set(); paths.forEach((p) => p.forEach((st) => rels.add(st.relation_id)));
+        setFocus({ rels, paths: paths.map((p) => p.map((st) => st.relation_id)), title, src: "path" });
+        msg.textContent = plural(paths.length, "Pfad", "Pfade") + " gefunden";
+        msg.classList.remove("connect-msg-bad");
+      } else {
+        setFocus({ rels: new Set(), nodes: new Set([a, b]), paths: [], src: "path", chipText: "Keine Verbindung zwischen " + entName(a) + " und " + entName(b) });
+        msg.textContent = "Keine Verbindung gefunden";
+        msg.classList.add("connect-msg-bad");
+      }
+    } catch (e) { msg.textContent = "Fehler: " + e.message; }
+  }
+  function renderPathPanel(a, b, paths) {
+    switchTab("beleg"); openDrawer();
+    const box = $("beleg"); clear(box);
+    const A = entName(a), B = entName(b);
+    box.append(backBtn(), el("h2", { class: "triple" }, A, el("span", { class: "arrow", text: "↔" }), B));
+    if (!paths.length) {
+      box.append(el("div", { class: "path-nohit", text: "In dieser Karte gibt es keine Verbindung zwischen " + A + " und " + B
+        + ". Mit „Zur Karte hinzufügen“ kannst du gezielt weiter recherchieren." }),
+        el("button", { type: "button", class: "btn primary", text: "Zur Karte hinzufügen", disabled: !canExtend(),
+          onclick: () => { closeDrawers(); openModal("Welche Verbindungen gibt es zwischen " + A + " und " + B + "?", { extend: true }); } }));
+      return;
+    }
+    paths.forEach((p, i) => {
+      box.append(el("div", { class: "sec-title", text: (paths.length > 1 ? "Pfad " + (i + 1) + " · " : "") + plural(p.length, "Kante", "Kanten") }));
+      p.forEach((st, j) => {
+        const r = relById(st.relation_id);
+        if (!r) return;
+        const ev = r.evidences[0];
+        const arrow = st.direction === "rueckwaerts" ? "←" : "→";
+        const open = () => centerEdge(r.id);
+        box.append(el("div", { class: "path-st", tabindex: "0", role: "button", onclick: open,
+          onkeydown: (ev2) => { if (ev2.key === "Enter" || ev2.key === " ") { ev2.preventDefault(); open(); } } },
+          el("div", { class: "triple" }, el("span", { class: "no", text: String(j + 1) }), entName(st.from_id), el("span", { class: "arrow", text: arrow }),
+            el("span", { class: "chip pred", text: predLabel(st.predicate) }), el("span", { class: "arrow", text: arrow }), entName(st.to_id)),
+          ev ? el("blockquote", { class: "ev-quote", text: "„" + cut(ev.quote, 150) + "“" }) : null,
+          ev ? el("div", { class: "src" }, el("b", { text: domainOf(ev.source_url) || "Quelle" }), " ", cut(ev.source_title || "", 70)) : null,
+          el("div", { class: "foot" }, badge(r.status),
+            el("button", { type: "button", class: "btn ghost small", text: "Beleg öffnen", onclick: (ev2) => { ev2.stopPropagation(); selectEdge(r.id, true); } }))));
+        if (j < p.length - 1) box.append(el("div", { class: "path-conn", "aria-hidden": "true", text: "▼" }));
+      });
+    });
   }
 
   // ---- Zoom und Suche ----
@@ -548,6 +1028,7 @@
     const box = $("beleg"); clear(box);
     const st = STATUS[r.status] || { label: r.status, note: "" };
     box.append(
+      backBtn(),
       el("h2", { class: "triple" }, r.subject_name, el("span", { class: "arrow", text: "→" }),
         el("span", { class: "chip pred", text: predLabel(r.predicate) }), el("span", { class: "arrow", text: "→" }), r.object_name),
       el("div", { class: "status-row" }, badge(r.status), el("span", { class: "status-note", text: st.note }),
@@ -599,12 +1080,16 @@
     const rels = S.data.relations.filter((r) => r.subject_id === e.id || r.object_id === e.id);
     const aliases = e.aliases || [];
     box.append(
+      backBtn(),
       el("h2", { text: e.name }),
       el("dl", { class: "kv", style: "margin-top:12px" },
         el("dt", { text: "Typ" }), el("dd", {}, el("span", { class: "chip", style: ts ? "background:" + ts.color + "1f;color:" + ts.color : "", text: ts ? ts.label : e.type })),
         el("dt", { text: "Aliase" }), el("dd", {}, aliases.length ? el("div", { class: "chips" }, aliases.map((a) => el("span", { class: "chip", text: String(a) }))) : "-")),
-      el("button", { type: "button", class: "btn small", text: "Weiterrecherchieren",
-        title: "Öffnet „Neue Recherche“ mit vorbereiteter Frage, startet nichts", onclick: () => followUp(e) }),
+      el("div", { class: "chips" },
+        el("button", { type: "button", class: "btn small", text: "Weiterrecherchieren",
+          title: "Öffnet „Zur Karte hinzufügen“ mit vorbereiteter Frage, startet nichts", onclick: () => followUp(e) }),
+        el("button", { type: "button", class: "btn small", text: "Verbindung zu …", title: "Zeigt, wie " + e.name + " mit einer anderen Firma zusammenhängt",
+          onclick: () => { closeDrawers(); openConnect(e.id); } })),
       el("div", { class: "sec-title", text: "Kanten (" + rels.length + ")" }));
     if (!rels.length) box.append(el("p", { class: "muted", text: "Keine Kanten." }));
     for (const r of rels) {
@@ -616,7 +1101,7 @@
 
   function followUp(e) {
     closeDrawers();
-    openModal("Welche Beziehungen hat " + e.name + " zu Unternehmen, Marken, Produkten oder Technologien?");
+    openModal("Welche Beziehungen hat " + e.name + " zu Unternehmen, Marken, Produkten oder Technologien?", { extend: true });
   }
 
   async function getChunk(id) {
@@ -674,6 +1159,49 @@
   const HEAD_RE = /^\s*(?:\d+[.)]\s+)?\*\*(Kurzantwort|Belege|Nicht belegt):?\*\*:?\s*(.*)$/i;
   const GAP_RE = /nicht belegt|keine direkte beziehung gefunden/i;
   const hasGap = (text) => GAP_RE.test(String(text || ""));
+  function hoverRefs(node, text) {
+    const toks = tokensOf(text);
+    if (!toks.length) return;
+    node.classList.add("has-refs");
+    node.addEventListener("mouseenter", () => previewRefs(toks));
+    node.addEventListener("mouseleave", clearPreview);
+  }
+  // Pfadkette: Stationen in Laufrichtung, Pfeil zeigt die Richtung der Kante
+  function chainOf(rids) {
+    const rels = rids.map(relById);
+    if (!rels.length || rels.some((r) => !r)) return null;
+    let cur = rels[0].subject_id;
+    if (rels.length > 1) {
+      const sh = [rels[1].subject_id, rels[1].object_id];
+      const st = [rels[0].subject_id, rels[0].object_id].find((n) => !sh.includes(n));
+      if (st !== undefined) cur = st;
+    }
+    const nodes = [cur], steps = [];
+    for (const r of rels) {
+      const fwd = r.subject_id === cur;
+      cur = fwd ? r.object_id : r.subject_id;
+      steps.push({ r, fwd }); nodes.push(cur);
+    }
+    return { nodes, steps };
+  }
+  function pathChains(paths) {
+    const list = (paths || []).slice(0, 3).map(chainOf).filter(Boolean);
+    if (!list.length) return null;
+    const box = el("div", { class: "pchains" });
+    list.forEach((c, i) => {
+      const row = el("div", { class: "pchain" }, el("div", { class: "pchain-label", text: list.length > 1 ? "Pfad " + (i + 1) : "Verbindung" }));
+      c.nodes.forEach((id, j) => {
+        row.append(el("button", { type: "button", class: "pnode", text: entName(id), title: "Knoten zentrieren", onclick: () => centerNode(id) }));
+        if (j < c.steps.length) {
+          const st = c.steps[j];
+          row.append(el("button", { type: "button", class: "parrow", title: st.r.subject_name + " → " + predLabel(st.r.predicate) + " → " + st.r.object_name,
+            onclick: () => centerEdge(st.r.id) }, el("b", { text: st.fwd ? "→" : "←" }), el("small", { text: predLabel(st.r.predicate) })));
+        }
+      });
+      box.append(row);
+    });
+    return box;
+  }
   function renderAnswerText(text) {
     const box = el("div", { class: "atext" });
     let list = null, section = null;
@@ -691,24 +1219,24 @@
         section.append(body);
         box.append(section);
         section = body;
-        if (hm[2].trim()) { const p = el("p"); renderInline(hm[2], p); body.append(p); }
+        if (hm[2].trim()) { const p = el("p"); renderInline(hm[2], p); hoverRefs(p, hm[2]); body.append(p); }
         continue;
       }
       const m = /^\s*[-*]\s+(.*)$/.exec(line);
       if (m) {
         if (!list) { list = el("ul"); target().append(list); }
-        const li = el("li"); renderInline(m[1], li); list.append(li);
+        const li = el("li"); renderInline(m[1], li); hoverRefs(li, m[1]); list.append(li);
       } else {
         list = null;
         if (!line.trim()) continue;
-        const p = el("p"); renderInline(line, p); target().append(p);
+        const p = el("p"); renderInline(line, p); hoverRefs(p, line); target().append(p);
       }
     }
     return box;
   }
   function renewButton(question) {
     return el("div", { class: "renew" }, el("button", { type: "button", class: "btn renew-btn", text: "Dazu neu recherchieren",
-      title: "Öffnet Neue Recherche mit dieser Frage, startet nichts automatisch.", onclick: () => { closeDrawers(); openModal(question); } }));
+      title: "Öffnet Neue Recherche mit dieser Frage, startet nichts automatisch.", onclick: () => { closeDrawers(); openModal(question, { extend: true }); } }));
   }
   function renderScope() {
     const box = $("ask-scope"); clear(box);
@@ -721,9 +1249,15 @@
     opts = opts || {};
     const ids = q.context_ids || [];
     const mode = MODE_LABEL[q.mode] || "RAG";
+    let showBtn = null;
+    if (opts.head) {
+      showBtn = el("button", { type: "button", class: "btn small show-map", "aria-pressed": "false", text: "Auf Karte zeigen",
+        title: "Hebt die Belege dieser Antwort auf der Karte hervor", onclick: () => setAnswerFocus(q) });
+      showBtn._rec = q;
+    }
     return el("div", { class: "answer" },
-      opts.head ? el("div", { class: "answer-head", text: mode }) : null,
-      el("div", { class: "answer-body" }, opts.question ? el("div", { class: "qline", text: q.question }) : null, renderAnswerText(q.answer)),
+      opts.head ? el("div", { class: "answer-head" }, mode, showBtn) : null,
+      el("div", { class: "answer-body" }, opts.question ? el("div", { class: "qline", text: q.question }) : null, pathChains(q.paths), renderAnswerText(q.answer)),
       el("div", { class: "info", text: [mode, ids.length + " Kontexte", (q.tokens_in || 0) + " / " + (q.tokens_out || 0) + " Tokens", cents(q.cost_usd),
         (q.latency_s !== null && q.latency_s !== undefined ? Number(q.latency_s).toFixed(1) : "-") + " s"].join(" · ") }));
   }
@@ -735,9 +1269,10 @@
     const d = el("details", { class: "hist", ontoggle: () => { h.dataset.open = d.open ? "1" : "0"; } }, el("summary", { text: "Frühere Fragen (" + qs.length + ")" }));
     if (wasOpen) d.open = true;
     for (const q of qs.slice().reverse()) {
-      d.append(el("details", { class: "hist-item" },
+      const item = el("details", { class: "hist-item", ontoggle: () => { if (item.open) focusAnswer(q); else if (S.focus && S.focus.src === q) clearFocus(false); } },
         el("summary", {}, el("span", { class: "hq", text: q.question }), el("span", { class: "chip", text: MODE_LABEL[q.mode] || "RAG" })),
-        answerCard(q, {}), hasGap(q.answer) ? renewButton(q.question) : null));
+        answerCard(q, {}), hasGap(q.answer) ? renewButton(q.question) : null);
+      d.append(item);
     }
     h.append(d);
   }
@@ -764,16 +1299,20 @@
           const r = await post("/api/investigations/" + invId + "/ask", { question, mode: m });
           if (S.id !== invId) break;
           const rec = { question, mode: m, answer: r.answer, context_ids: r.context_ids, tokens_in: r.tokens_in,
-            tokens_out: r.tokens_out, cost_usd: r.cost_usd, latency_s: r.latency_s };
+            tokens_out: r.tokens_out, cost_usd: r.cost_usd, latency_s: r.latency_s, paths: r.paths || [] };
           data.questions.push(rec); S.latest.push(rec);
           slots[i].replaceWith(answerCard(rec, { head: modes.length > 1 }));
+          if (modes.length === 1 || m === "graph") setAnswerFocus(rec);
           if (hasGap(rec.answer) && !out.querySelector(".renew")) out.append(renewButton(question));
         } catch (e) {
           if (S.id !== invId) break;
           slots[i].replaceWith(el("div", { class: "answer err", text: MODE_LABEL[m] + ": " + e.message }));
         }
       }
-      if (S.id === invId) { $("ask-status").textContent = ""; renderHistory(); }
+      if (S.id === invId) {
+        $("ask-status").textContent = ""; renderHistory();
+        if (modes.length > 1 && S.latest.length && !S.latest.some((x) => x.mode === "graph")) setAnswerFocus(S.latest[0]);
+      }
       loadList();
     } finally {
       S.busyAsk = false; $("ask-btn").disabled = false; $("ask-btn").classList.remove("loading");
@@ -804,7 +1343,14 @@
   // ---- Start ----
   function init() {
     $("new-form").addEventListener("submit", startNew);
+    for (const b of document.querySelectorAll("#modal-mode .seg-btn")) b.addEventListener("click", () => setModalMode(b.dataset.mm));
+    $("connect-btn").addEventListener("click", () => { if ($("connect-bar").hidden) openConnect(null); else $("connect-bar").hidden = true; });
+    $("connect-close").addEventListener("click", () => { $("connect-bar").hidden = true; });
+    $("connect-go").addEventListener("click", runConnect);
+    wirePicker("c-from"); wirePicker("c-to");
+    $("focus-clear").addEventListener("click", () => clearFocus(false));
     $("new-btn").addEventListener("click", () => { closeDrawers(); openModal(); });
+    $("modal-mode").hidden = true;
     $("modal-close").addEventListener("click", closeModal);
     $("modal-cancel").addEventListener("click", closeModal);
     $("modal").addEventListener("mousedown", (ev) => { if (ev.target === $("modal")) closeModal(); });
@@ -822,9 +1368,13 @@
     document.addEventListener("mousedown", (ev) => { if (!$("filter-pop").hidden && !$("filter-wrap").contains(ev.target)) closeFilter(); });
     document.addEventListener("keydown", (ev) => {
       if (ev.key !== "Escape") return;
-      if (!$("modal").hidden) closeModal(); else if (!$("filter-pop").hidden) closeFilter(); else closeDrawers();
+      if (!$("modal").hidden) closeModal(); else if (!$("filter-pop").hidden) closeFilter();
+      else if (!$("connect-bar").hidden) $("connect-bar").hidden = true; else closeDrawers();
     });
-    for (const t of document.querySelectorAll(".tab")) t.addEventListener("click", () => switchTab(t.dataset.tab));
+    for (const t of document.querySelectorAll(".tab")) t.addEventListener("click", () => {
+      if (t.dataset.tab === "beleg" && t.classList.contains("active")) resetBeleg();
+      switchTab(t.dataset.tab);
+    });
     for (const b of document.querySelectorAll(".seg-btn")) b.addEventListener("click", () => setMode(b.dataset.mode));
     setMode("rag");
     $("ask-form").addEventListener("submit", (ev) => { ev.preventDefault(); doAsk(S.mode === "both" ? ["rag", "graph"] : [S.mode]); });
