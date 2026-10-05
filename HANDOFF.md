@@ -34,6 +34,8 @@ Stand: 2026-10-05 nachmittags | Zuletzt: Claude Code (Opus als Planer, Arbeit ü
 - Phase B: Antwort auf der Karte (Fokus-Modus mit Pfaden), Verbindung finden, Zur Karte hinzufügen, Kachel Vernetzung, zentrale Akteure, Hub-Namen immer sichtbar.
 - Phase C: `docs/eval_v2.md` (Graph 4 korrekt / 2 teilweise / 0 falsch, RAG 3/2/1; indirekte Verbindung BMW–VW nur im Graph), Präsentationsmaterial und Screenshots `docs/screenshots/01..07`.
 - Messung Vernetzung Batterie: vorher 72,7 % im größten Netz (9 Inseln), jetzt 91 % (3 Inseln) bei gleichen Quellen. Vorfilter 5 statt 3 Abschnitte verworfen.
+- Politur 05.10. abends: Reiter „Quellen“ (Belege je Quelle, Klick hebt Kanten hervor), Bericht als Markdown (`/report`), Kurzhilfe, Leerzustand mit Beispielfragen, Tastenkürzel (/, Esc, N), 8 Extraktions-Worker (ca. 11 % schneller). Lückenprüfung gemessen (+62 % Kosten, Karte zerstückelter), Standard aus (`GAP_CHECK=0`).
+- Tests: 168 Unit-Tests, 19 E2E-Schritte grün. Ein E2E-Lauf hing einmal (vermutlich echter OpenAI-Aufruf in test_05), Wiederholung grün.
 - **Stand: lokal committet, noch NICHT deployt** (wartet auf Dorians Freigabe). Beim ersten Deploy führt der Server alle vorhandenen Untersuchungen einmalig zusammen (je ca. 0,1 Cent).
 
 ## Lokal starten
