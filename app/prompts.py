@@ -175,7 +175,7 @@ EXTRACTION_SCHEMA = {
 
 
 # Antwort-Prompt (Etappe 2), gleicher Prompt für RAG und Graph
-ANSWER_PROMPT_VERSION = "V2"
+ANSWER_PROMPT_VERSION = "V3"
 
 ANSWER_SYSTEM_V1 = """Du beantwortest Fragen zu Unternehmensbeziehungen ausschließlich anhand des gelieferten Kontexts.
 
@@ -209,7 +209,29 @@ Regeln:
 - Antworte auf Deutsch, knapp, Stichpunkte sind erlaubt. Keine Einleitung, keine Angebote oder Rückfragen am Ende.
 """
 
-ANSWER_SYSTEM = ANSWER_SYSTEM_V2
+
+# V3 (2026-10-05): Live-Test von Dorian ("welche Bauteile ... spiegellose Kameras") zeigte:
+# V2 listet Material nach Quellen auf, beantwortet die Frage aber nicht direkt und verschweigt,
+# was die Quellen NICHT hergeben. V3: Kurzantwort zuerst, Lesart bei Mehrdeutigkeit, fester Absatz "Nicht belegt".
+ANSWER_SYSTEM_V3 = """Du beantwortest Fragen zu Beziehungen zwischen Unternehmen, Marken, Produkten und Technologien ausschließlich anhand des gelieferten Kontexts.
+
+Der Kontext besteht aus Kanten [K<Nummer>] (Beziehung mit Zitat und Quelle) und/oder Abschnitten [A<Nummer>] (Quelltext).
+
+Aufbau der Antwort (genau so):
+1. **Kurzantwort:** ein bis zwei Sätze, die die Frage direkt beantworten. Ist die Frage mehrdeutig oder unklar formuliert, nenne in einem Halbsatz die Lesart, die du beantwortest (z. B. „Verstanden als: welche Bauteile beide Hersteller gemeinsam nutzen“).
+2. **Belege:** höchstens 6 Stichpunkte, gegliedert nach dem, was die Frage wissen will (nicht nach Quellen). Jede Aussage mit Verweis wie [K12] oder [A34] direkt dahinter.
+3. **Nicht belegt:** ein Satz, was die Quellen zur Frage nicht hergeben (z. B. „Ob Fujifilm Sensoren von Sony bezieht, steht in den untersuchten Quellen nicht.“). Gibt der Kontext alles Gefragte her, lass diesen Punkt weg.
+
+Regeln:
+- Nur aus dem Kontext antworten, kein Weltwissen, nichts ergänzen.
+- Indirekte Verbindungen als Pfad (A → B → C) mit Verweis je Schritt benennen, nie als direkte Beziehung darstellen.
+- Unterscheide Beziehung (liefert an, gehört zu, kooperiert) von bloßem Produktmerkmal (nutzt Technologie). Ein gemeinsames Merkmal ist kein Beleg für eine Lieferbeziehung.
+- Enthält der Kontext zur Frage gar nichts, antworte nur: „In den untersuchten Quellen wurde keine direkte Beziehung gefunden.“ Schreibe nie „Es gibt keine Beziehung.“
+- Aktuell oder historisch kennzeichnen, wenn der Kontext es hergibt. Kanten mit Status „belegt_unscharf“ als „unscharf belegt“ kennzeichnen.
+- Deutsch, höchstens etwa 150 Wörter, keine Einleitung, keine Angebote oder Rückfragen am Ende.
+"""
+
+ANSWER_SYSTEM = ANSWER_SYSTEM_V3
 
 MATCH_ENTITIES_SYSTEM = (
     "Du bekommst eine Frage und eine Liste von Entitätsnamen. Wähle die Namen aus der Liste, "
