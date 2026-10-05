@@ -15,6 +15,7 @@ if str(ROOT) not in sys.path:
 from app import db  # noqa: E402
 from app.answer import answer_question  # noqa: E402
 from app.config import get_settings  # noqa: E402
+from app.retrieval import _path_line  # noqa: E402
 
 QUESTIONS: list[tuple[str, str]] = [
     ("Direkte Beziehung", "Welche Zellhersteller beliefern BMW?"),
@@ -38,6 +39,7 @@ def main(inv_id: int, questions=None, out=None) -> None:
     data = db.load_investigation(inv_id)
     inv = data["investigation"]
     st = inv.get("stats") or {}
+    by_id = {r["id"]: r for r in data["relations"]}
     results = []
     for i, (typ, frage) in enumerate(questions, 1):
         row = {}
@@ -64,17 +66,20 @@ def main(inv_id: int, questions=None, out=None) -> None:
             L += [f"### {mode.upper() if mode == 'rag' else 'Graph'}", "", quote(r["answer"]), "",
                   f"- Kontexte: {len(r['context_ids'])}",
                   f"- context_ids: {', '.join(r['context_ids']) or 'keine'}",
+                  f"- Pfade: {len(r.get('paths') or [])}",
                   f"- Tokens ein/aus: {r['tokens_in']} / {r['tokens_out']}",
                   f"- Kosten: {r['cost_usd']*100:.3f} Cent",
                   f"- Latenz: {r['latency_s']:.1f} s", ""]
+            for n, p in enumerate(r.get("paths") or [], 1):
+                L.insert(len(L) - 1, f"  - {_path_line(n, p, by_id, None)}")
     L += ["## Übersicht", "",
-          "| Nr | Typ | Modus | #Kontexte | Tokens ein/aus | Cent | Latenz s | Korrekt? (Dorian) |",
-          "|---|---|---|---|---|---|---|---|"]
+          "| Nr | Typ | Modus | #Kontexte | #Pfade | Tokens ein/aus | Cent | Latenz s | Korrekt? (Dorian) |",
+          "|---|---|---|---|---|---|---|---|---|"]
     tot = {m: [0, 0, 0, 0.0, 0.0] for m in MODES}
     for i, typ, frage, row in results:
         for mode in MODES:
             r = row[mode]
-            L.append(f"| {i} | {typ} | {mode} | {len(r['context_ids'])} | {r['tokens_in']}/{r['tokens_out']} | "
+            L.append(f"| {i} | {typ} | {mode} | {len(r['context_ids'])} | {len(r.get('paths') or [])} | {r['tokens_in']}/{r['tokens_out']} | "
                      f"{r['cost_usd']*100:.3f} | {r['latency_s']:.1f} | |")
             t = tot[mode]
             t[0] += len(r["context_ids"]); t[1] += r["tokens_in"]; t[2] += r["tokens_out"]

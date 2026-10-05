@@ -252,7 +252,7 @@ Regeln:
 - Sonst indirekte Verbindungen als Pfad (A → B → C) mit Verweis je Schritt benennen, nie als direkte Beziehung darstellen.
 - Unterscheide Beziehung (liefert an, gehört zu, kooperiert) von bloßem Produktmerkmal (nutzt Technologie). Ein gemeinsames Merkmal ist kein Beleg für eine Lieferbeziehung.
 - Enthält der Kontext zur Frage gar nichts, antworte nur: „In den untersuchten Quellen wurde keine direkte Beziehung gefunden.“ Schreibe nie „Es gibt keine Beziehung.“
-- Aktuell oder historisch kennzeichnen, wenn der Kontext es hergibt. Kanten mit Status „belegt_unscharf“ als „unscharf belegt“ kennzeichnen.
+- Aktuell oder historisch kennzeichnen, wenn der Kontext es hergibt. Kanten mit Status „belegt_unscharf“ als „unscharf belegt“ kennzeichnen. „Zeitbezug: unklar“ heißt nur, dass der Zeitpunkt offen ist, und ist kein Hinweis auf die Belegqualität.
 - Deutsch, höchstens etwa 130 Wörter (mit Pfad bis etwa 170), keine Einleitung, keine Angebote oder Rückfragen am Ende.
 """
 

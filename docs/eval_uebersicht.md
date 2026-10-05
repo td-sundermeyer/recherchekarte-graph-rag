@@ -82,3 +82,15 @@ Antwort nur aus diesen 30 Antworten (3 Themen, 5 Fragetypen, 2 Modi):
 - Die Fragen wurden von derselben KI passend zu den Daten formuliert, das begünstigt Fragen, die in den Daten beantwortbar sind.
 - Die Themen unterscheiden sich stark in der Datenlage (Kamera ohne Apple und Google Kanten, Batterie mit Rauschkanten), das Ergebnis hängt von den Daten mindestens so stark ab wie vom Modus.
 - Kosten sind die gespeicherten Kosten je Frage, die Streuung ist nicht erklärt.
+
+## Nachtrag 05.10.: Pfadsuche
+
+Neue Auswertung `docs/eval_v2.md` (Untersuchung 28, Batterie, erweitert, 112 Kanten; Antwort-Prompt A-V4 mit Pfadblock; 6 Fragen je Modus, je ein Fragetyp; 8,3 Cent). Skript und Fragen: `scripts/eval.py` (gibt jetzt Anzahl und Kette der Pfade aus), `scripts/questions_batterie_v2.json`.
+
+Kernergebnis, ehrlich getrennt:
+- **Was sich geändert hat:** Bei der Frage „Wie hängen BMW und Volkswagen zusammen?“ sagt RAG „keine direkte Beziehung“, der Graph nennt zwei belegte Umwege (BMW ← CATL → Volkswagen, BMW ← Samsung SDI → Volkswagen). Das war im Stand ohne Pfade (oben, „Mehrere Stationen“: keine einzige Antwort mit Pfad) nicht möglich. Bei der Bestandsfrage zu Beteiligungen fand der Graph mehr gedeckte Kanten (ProLogium, Xpeng), RAG dafür das Stellantis-CATL-Gemeinschaftsunternehmen, das dem Graph fehlte.
+- **Was gleich geblieben ist:** Einzelfakten und der Fehlt-Fall (Tesla und GM) sind in beiden Modi gleich gut, der Graph kostet dort rund das 1,3- bis 1,6-Fache bei dreifachem Kontext. Mittelwerte V2: RAG 0,54 Cent, Graph 0,85 Cent.
+- **Was nicht besser wurde:** „Früher gegen heute“ (Tesla) beide Modi mit Fehlern in der Zeitzuordnung, weil in dieser Untersuchung keine `historisch`-Kante zu Tesla existiert. Pfade, die nicht zur Frage passen (Beteiligung an einem Lade-Gemeinschaftsunternehmen, 6 Pfade bei Frage 6), kosten Kontext und müssen vom Modell ignoriert werden.
+- **Grenze:** Ein Pfad existiert nur, wenn die Extraktion alle Kanten fand. Tesla und GM sind im Text über CATL verbunden (A570), in der Karte nicht. Tesla und EVE Energy: RAG fand den direkten Vertrag, der Graph nicht (`docs/prompts.md`, A-V4).
+- Selbstbewertung der KI, 6 Fragen je Modus: RAG 3 korrekt, 2 teilweise, 1 falsch. Graph 4 korrekt, 2 teilweise, 0 falsch. Das stützt die frühere Aussage („Graph hilft bei Beziehungen über mehrere Einträge“) und ergänzt sie um Pfade, bleibt aber ein Hinweis und kein Beweis.
+

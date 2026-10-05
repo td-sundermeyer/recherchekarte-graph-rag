@@ -69,7 +69,7 @@ def test_build_context_graph_and_fallback():
     ctx = build_context("graph", relations, [1], [11, 12], ["a", "b"], m, q, info)
     assert ctx["graph_used"] and ctx["context_ids"][0] == "K7"
     assert set(ctx["context_ids"]) == {"K7", "A11", "A12"} and len(ctx["context_ids"]) == 3
-    assert "[K7] CATL —liefert_an→ BMW (belegt, aktuell)" in ctx["text"]
+    assert "[K7] CATL —liefert_an→ BMW (Status: belegt; Zeitbezug: aktuell)" in ctx["text"]
     ctx = build_context("graph", relations, [], [11, 12], ["a", "b"], m, q, info)
     assert not ctx["graph_used"] and all(c.startswith("A") for c in ctx["context_ids"])
     ctx = build_context("rag", relations, [], [11, 12], ["a", "b"], m, q, info)

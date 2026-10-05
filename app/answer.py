@@ -36,13 +36,14 @@ def answer_question(investigation_id: int, question: str, mode: str, settings: S
     qvec = llm.embed(tracker, settings.embed_model, [question], "answer_embed")[0]
 
     seeds: list[int] = []
+    explicit: list[int] = []
     if mode == "graph":
         ents = data["entities"]
-        seeds = match_entities(question, ents)
+        seeds = explicit = match_entities(question, ents)
         if not seeds:
             seeds = match_entities_llm(tracker, settings, question, ents)
     ctx = build_context(mode, data["relations"], seeds, chunk_ids, chunk_texts, matrix, qvec,
-                        db.chunk_sources(investigation_id))
+                        db.chunk_sources(investigation_id), path_seed_ids=explicit)
     user = f"Kontext:\n{ctx['text']}\n\nFrage: {question}"
     out, call = llm.text(tracker, settings.answer_model, ANSWER_SYSTEM, user,
                          settings.answer_reasoning_effort, f"answer_{mode}")

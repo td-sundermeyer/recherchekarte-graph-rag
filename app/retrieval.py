@@ -240,7 +240,7 @@ def _chunk_label(cid: int, text: str, info: dict) -> str:
 
 def build_context(mode: str, relations: list[dict], seed_ids: list[int], chunk_ids: list[int],
                   chunk_texts: list[str], matrix: np.ndarray, query_vec, chunk_info: dict[int, tuple[str, str]],
-                  ) -> dict:
+                  path_seed_ids: list[int] | None = None) -> dict:
     """Liefert {"text", "context_ids", "graph_used", "paths"}.
 
     relations: Relationen mit subject_name, object_name und evidences (wie load_investigation).
@@ -258,7 +258,10 @@ def build_context(mode: str, relations: list[dict], seed_ids: list[int], chunk_i
     graph_used = bool(seed_ids)
     by_id = {r["id"]: r for r in relations}
     # Pfade zwischen mehreren gefragten Entitäten haben Vorrang vor der übrigen Nachbarschaft (Deckel bleibt 20)
-    paths = find_paths(seed_ids[:5], relations) if len(seed_ids) >= 2 else []
+    # Pfade nur zwischen ausdrücklich genannten Entitäten (2 bis 3). Bei allgemeinen Fragen lieferten
+    # Pfade zwischen geratenen Startpunkten nur Rauschen (Auswertung V2, Frage 6, 05.10.)
+    ps = seed_ids if path_seed_ids is None else path_seed_ids
+    paths = find_paths(ps, relations) if 2 <= len(ps) <= 3 else []
     path_edges = list(dict.fromkeys(rid for p in paths for rid in p))[:MAX_CONTEXT_EDGES]
     edge_ids = list(path_edges)
     if graph_used:
@@ -279,7 +282,7 @@ def build_context(mode: str, relations: list[dict], seed_ids: list[int], chunk_i
                 ev_chunks.append(evs[0]["chunk_id"])
         edge_parts.append(
             f'[K{rid}] {r["subject_name"]} —{r["predicate"]}→ {r["object_name"]} '
-            f'({r["status"]}, {r["zeitbezug"]}): "{quote}" {src}'
+            f'(Status: {r["status"]}; Zeitbezug: {r["zeitbezug"]}): "{quote}" {src}'
         )
         ctx_ids.append(f"K{rid}")
     chunk_parts: list[str] = []

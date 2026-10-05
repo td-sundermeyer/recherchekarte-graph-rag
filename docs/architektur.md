@@ -1,6 +1,6 @@
 # Architektur
 
-Zwei Abläufe: die Recherche-Pipeline (einmal je Untersuchung) und die Folgefrage (beliebig oft je Untersuchung). Beide sind feste Pipelines, keine Agenten.
+Zwei Abläufe: die Recherche-Pipeline (einmal je Untersuchung, bei „Zur Karte hinzufügen“ erneut auf die vorhandene Karte) und die Folgefrage (beliebig oft je Untersuchung). Beide sind feste Pipelines, keine Agenten. Live unter https://recherche.td-sundermeyer.de (Basic Auth, Coolify, Volume `/data`).
 
 ## Recherche-Pipeline
 
@@ -18,13 +18,15 @@ flowchart TD
     I -- "ja" --> K
     I -- "nein" --> J["Eskalation mini: gleicher Abschnitt, besseres Ergebnis zählt"]
     J --> K["Evidenz-Gate je Beziehung: belegt, belegt_unscharf, unbelegt"]
-    K --> L["Normalisierung und Zusammenführung: Entitäten über Schlüssel, Beziehungen über Subjekt, Prädikat, Objekt"]
-    L --> M[("SQLite")]
+    K --> L["Normalisierung: Entitäten über Schlüssel, Beziehungen über Subjekt, Prädikat, Objekt"]
+    L --> R["Entitäten zusammenführen: Regeln, dann nano für Kürzel und Sprachvarianten"]
+    R --> M[("SQLite")]
 
     Z["Kostenbremse: 0,25 USD je Untersuchung, globales Limit in llm_calls"] -.-> B
     Z -.-> F
     Z -.-> H
     Z -.-> J
+    Z -.-> R
 ```
 
 Hinweise zum Code:
@@ -33,6 +35,8 @@ Hinweise zum Code:
 - Das Gate läuft bereits in der Extraktion (Quote für die Eskalation) und bestimmt den Status, der in SQLite landet.
 - Bei Erreichen der Kostenbremse werden restliche Abschnitte übersprungen, der Lauf endet mit Vermerk.
 - Extraktion läuft parallel (4 Threads).
+- Entitäten zusammenführen (`app/resolve.py`): zuerst deterministisch (Schlüssel, Alias, Klammer-Abkürzung wie „X (BMW)“), danach ein Aufruf an nano, der Namen derselben Organisation gruppiert (nicht Mutter und Tochter, nicht Produkte). Kanten werden umgehängt, Selbstschleifen gelöscht, doppelte Kanten mit ihren Belegen zusammengelegt, alles in einer Transaktion. Das Ergebnis läuft nach Recherche, Erweiterung und Import und beim Serverstart für ältere Untersuchungen (`AUTO_RESOLVE=0` schaltet den Start ab). Kosten ca. 0,1 Cent je Untersuchung.
+- Erweitern (`extend`, `POST /api/investigations/{id}/extend`): dieselbe Pipeline mit neuer Frage, Quellen, Knoten und Kanten werden an die Karte angehängt (Tabelle `research_steps`, Schritt-Chips in der Oberfläche), danach läuft die Zusammenführung erneut. Bei Fehlern bleibt der bisherige Stand erhalten.
 
 ## Folgefrage
 
@@ -48,25 +52,31 @@ flowchart TD
     G1 --> G2{"Treffer?"}
     G2 -- "nein" --> G3["Rückfall nano: bis zu 5 Entitäten aus Liste wählen"]
     G2 -- "ja" --> G4
-    G3 --> G4["Kanten-Nachbarschaft: bis 2 Stationen, höchstens 30 Kanten, verworfene ausgeschlossen"]
-    G4 --> G5["Evidenz-Abschnitte der Kanten, höchstens 12"]
-    G5 --> G6["Kontext: Kanten mit Verweis K, Abschnitte mit Verweis A, plus Top 5 der Vektorsuche"]
+    G3 --> G4["Kanten-Nachbarschaft: bis 2 Stationen, höchstens 20 Kanten im Kontext, verworfene ausgeschlossen"]
+    G4 --> GP{"Mindestens zwei Startknoten?"}
+    GP -- "ja" --> G7["Pfadsuche: kürzeste Wege zwischen den Firmen, bis 4 Stationen, höchstens 6 Pfade"]
+    GP -- "nein" --> G5
+    G7 --> G5["Evidenz-Abschnitte der Kanten, gedeckelt"]
+    G5 --> G6["Kontext: Pfade, Kanten mit Verweis K, Abschnitte mit Verweis A, plus Top 5 der Vektorsuche"]
 
-    R2 --> P["Antwortmodell mini mit gleichem Antwortprompt V2"]
+    R2 --> P["Antwortmodell mini mit gleichem Antwortprompt A-V4"]
     G6 --> P
-    P --> GR["Guardrails im Prompt: nur Kontext, Verweis hinter jeder Aussage, Pfade statt direkter Beziehung, fester Fehlt-Satz, unscharf belegt kennzeichnen"]
+    P --> GR["Guardrails im Prompt: nur Kontext, Verweis hinter jeder Aussage, Pfade als indirekte Verbindung, fester Fehlt-Satz, unscharf belegt kennzeichnen"]
     GR --> S[("SQLite: questions und llm_calls")]
-    GR --> ANT["Antwort mit Verweisen"]
+    GR --> ANT["Antwort mit Verweisen und Pfadketten, auf der Karte hervorhebbar"]
 
     Z["Kostenbremse: 0,05 USD je Frage, globales Limit"] -.-> QE
     Z -.-> P
 ```
+
+Zur Oberfläche: `GET /api/investigations/{id}/path?a=<entity_id>&b=<entity_id>` liefert bis zu 3 Pfade (bis 6 Stationen) für „Verbindung finden“. Der Pfeil in der Antwortkette ist nur Leserichtung, die Beziehungsrichtung steht an jeder Kante.
 
 ## SQLite-Tabellen
 
 | Tabelle | Zweck |
 |---|---|
 | `investigations` | Eine Untersuchung: Frage, Status, Fortschritt, Kosten, Laufzeit, Prompt-Version, Statistik |
+| `research_steps` | Schritte einer Untersuchung (Start und Erweiterungen) mit Frage und Zählung, Grundlage der Schritt-Chips |
 | `sources` | Geladene Quellen mit URL, Titel, Ladefehler und Volltext |
 | `chunks` | Abschnitte je Quelle mit Embedding (BLOB) und Markierung, ob extrahiert |
 | `entities` | Normalisierte Entitäten mit Schlüssel, Name und Typ, eindeutig je Untersuchung |
@@ -81,9 +91,10 @@ flowchart TD
 | Datei | Aufgabe |
 |---|---|
 | `app/main.py` | FastAPI: Oberfläche, JSON-API, Basic Auth, `/healthz`, Hintergrundlauf der Untersuchung |
-| `app/cli.py` | Kommandozeile: run, ask, list, costs, export, import |
+| `app/cli.py` | Kommandozeile: run, ask, list, costs, export, import, resolve, extend |
 | `app/config.py` | Einstellungen aus Umgebungsvariablen, Key-Nachladen unter Windows |
-| `app/pipeline.py` | Ablaufsteuerung der Recherche, Zusammenführung, Statistik, Speichern |
+| `app/pipeline.py` | Ablaufsteuerung der Recherche und der Erweiterung, Statistik, Speichern |
+| `app/resolve.py` | Entitäten zusammenführen (Regeln plus Modell), Kanten umhängen |
 | `app/search.py` | SearXNG-Abfrage, Domain-Limit, Rückfall-Suchanfrage |
 | `app/fetch.py` | Seiten laden (httpx), Text mit trafilatura, Wiederholung bei 403 mit Bot-Kennung |
 | `app/chunking.py` | Text in überlappende Abschnitte teilen |
@@ -92,7 +103,7 @@ flowchart TD
 | `app/gate.py` | Evidenz-Gate als reine Funktion |
 | `app/normalize.py` | Normalisierung von Text und Entitätsnamen |
 | `app/prompts.py` | Prompts und JSON-Schemas mit Versionen |
-| `app/retrieval.py` | Vektorsuche, Entitätserkennung, Kanten-Nachbarschaft, Kontextaufbau |
+| `app/retrieval.py` | Vektorsuche, Entitätserkennung, Kanten-Nachbarschaft, Pfadsuche (`find_paths`, `orient_path`), Kontextaufbau |
 | `app/answer.py` | Folgefrage: Budgetprüfung, Kontext je Modus, Antwortmodell, Speichern |
 | `app/db.py` | SQLite-Schema und Zugriffe, Export und Import |
 | `app/pricing.py` | Preise je Modell und Kostenberechnung |
