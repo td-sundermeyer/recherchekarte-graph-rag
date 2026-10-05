@@ -97,3 +97,25 @@ Format: Datum, Symptom, Ursache, Lösung.
 
 - **Entscheidung:** Default `GAP_CHECK=0`. Kosten +62 % (Grenze war +30 %), und die Karte zerfiel stärker (mehr Randkanten, mehr Entitäten). Ehrlich eingeordnet: Je ein Lauf, die Extraktion ist nicht deterministisch, der Unterschied zwischen 32 und 33 enthält also auch Rauschen (Untersuchung 30 hatte 110 Kanten, 3 Komponenten). Ob die gesuchten Kanten (z. B. CATL liefert an Tesla und GM) fehlen oder jetzt da sind, wurde nicht einzeln geprüft. Einschaltbar mit `GAP_CHECK=1`.
 - **Kosten dieser Messung:** 12,3 Cent echte OpenAI-Aufrufe (Läufe 32 und 33), protokolliert in `llm_calls`.
+
+## 2026-10-05: Mindestähnlichkeit im Vorfilter (R1, PREFILTER_MIN_SIM)
+- **Anlass:** Der Vorfilter nahm je Quelle die Top 3 Abschnitte, auch wenn die ganze Quelle kaum zur Frage passte. Das erzeugt fachfremde Inseln.
+- **Messung (rückblickend, lokale Datenbank, Frage = investigations.question, Kosinus der extrahierten Abschnitte; Insel = Kante außerhalb der größten Komponente; verloren = alle Belege der Kante liegen unter der Schwelle):**
+
+| Schwelle | verlorene Hauptkanten (28 / 29 / 30) | verlorene Inselkanten (28 / 29 / 30) |
+|---|---|---|
+| 0,30 | 0 / 0 / 0 | 1 / 0 / 0 |
+| 0,35 | 0 / 0 / 0 | 1 / 3 / 0 |
+| 0,40 | 4 / 0 / 0 | 1 / 3 / 0 |
+| 0,45 | 13 / 6 / 9 | 3 / 3 / 0 |
+| 0,50 | 36 / 11 / 30 | 12 / 4 / 5 |
+
+  Basis: 28 hat 98 Haupt- und 13 Inselkanten, 29 hat 55 und 5, 30 hat 103 und 5. Ähnlichkeit der extrahierten Abschnitte: Median 0,49 bis 0,56, Minimum 0,20 (28), 0,30 (29), 0,37 (30).
+- **Echter Lauf (Untersuchung 34, `PREFILTER_MIN_SIM=0.35`, gleiche 15 Quellen wie 32):** 44 Abschnitte, 32 extrahiert (wie bei 30 und 32). Die Schwelle hat auf diesen Quellen **keinen Abschnitt ausgeschlossen**, die 15 Quellen sind alle themennah. Unterschiede zu 32 sind Rauschen der Extraktion: 104 Kanten (wie 32), 4 Komponenten (32: 2, 30: 3), größte Komponente 87,5 % (32: 96,2 %, 30: 91,1 %), 3,77 Cent (32: 4,70, 30: 4,81).
+- **Entscheidung:** Default 0,35. Begründung nur aus der Rückrechnung (0 Hauptkanten verloren, 4 von 23 Inselkanten entfallen, 0,40 kostet bereits 4 Hauptkanten). Ehrlich: Auf den Messquellen ist die Schwelle wirkungslos, der Nutzen zeigt sich erst bei breiten Suchen mit fachfremden Treffern und ist hier nur indirekt belegt. Kosten einer Messung: ca. 3,8 Cent (Lauf 34) plus Fragen-Embeddings (unter 0,001 Cent). Quellen ohne Abschnitt über der Schwelle erscheinen als Hinweis in `stats.notes` („N Quellen ohne Bezug zur Frage übersprungen“). Abschalten mit `PREFILTER_MIN_SIM=0`.
+
+## 2026-10-05: E2E-Klicktest hing oder Browser-Tab stürzte ab
+- **Symptom:** Der Klicktest blieb an wechselnden Stellen stehen (Test 03, 07, 20), einmal meldete Edge „Target crashed“. Speicher nach einem Kanten-Klick: 2,7 GB.
+- **Ursache:** Kein Fehler der App. Die Tests riefen `page.evaluate("…emit('tap')")` auf; `emit` gibt das Cytoscape-Objekt zurück, Playwright versuchte, dieses riesige, zirkuläre Objekt in den Test zu kopieren (CPU-Profil: `serialize`/`innerSerialize`). Je nach Kartengröße Hänger oder Absturz.
+- **Lösung:** Alle Aufrufe geben danach `null` zurück (`…emit('tap'), null`). Außerdem: Fragen-Embeddings werden beim Öffnen einer Untersuchung nur mit 8 s Grenze und ohne Wiederholung nachgerechnet (`RELEVANCE_LAZY_EMBED=0` schaltet es im Test ab), damit eine langsame API nie das Laden blockiert. Danach 25 von 25 E2E-Schritten in zwei Läufen grün (42 bis 57 s).
+- **Lehre:** Bei einem Hänger erst messen (Profiler), dann erst den eigenen Code verdächtigen.

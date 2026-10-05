@@ -32,7 +32,7 @@ def answer_question(investigation_id: int, question: str, mode: str, settings: S
     chunk_ids, chunk_texts, matrix = db.load_chunks(investigation_id)
     if not chunk_ids:
         raise ValueError("Die Untersuchung hat keine Abschnitte mit Embedding.")
-    data = db.load_investigation(investigation_id)
+    data = db.load_investigation(investigation_id, with_relevance=False)
     qvec = llm.embed(tracker, settings.embed_model, [question], "answer_embed")[0]
 
     seeds: list[int] = []

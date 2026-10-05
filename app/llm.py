@@ -154,7 +154,8 @@ def text(tracker, model, system, user, reasoning_effort, purpose):
     return out or "", call
 
 
-def embed(tracker, model, texts, purpose) -> np.ndarray:
+def embed(tracker, model, texts, purpose, timeout: float | None = None) -> np.ndarray:
+    """timeout gesetzt: kurzer Einzelversuch ohne Wiederholung (für Aufrufe in Seitenanfragen, 05.10.)."""
     vecs: list[list[float]] = []
     for i in range(0, len(texts), 100):
         tracker.check()
@@ -162,7 +163,8 @@ def embed(tracker, model, texts, purpose) -> np.ndarray:
         call = LLMCall(purpose=purpose, model=model)
         t0 = time.time()
         try:
-            resp = get_client().embeddings.create(model=model, input=batch)
+            client = get_client() if timeout is None else get_client().with_options(timeout=timeout, max_retries=0)
+            resp = client.embeddings.create(model=model, input=batch)
             vecs.extend(d.embedding for d in resp.data)
             call.input_tokens = getattr(getattr(resp, "usage", None), "prompt_tokens", 0) or 0
             call.cost_usd = _price(model, call.input_tokens, 0, 0, call)

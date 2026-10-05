@@ -32,11 +32,28 @@
   };
   const MODE_LABEL = { rag: "RAG", graph: "Graph" };
   const DECISION_LABEL = { bestaetigt: "bestätigt", verworfen: "verworfen" };
+  // Ausformulierte Prädikate: Subjekt, Verb, Objekt
+  const PRED_VERB = {
+    gehoert_zu: "gehört zu", besitzt_beteiligung: "ist beteiligt an", liefert_an: "liefert an", kooperiert_mit: "kooperiert mit",
+    nutzt_technologie: "nutzt", produziert: "produziert", konkurriert_mit: "konkurriert mit", sonstiges: "steht in Beziehung zu",
+  };
+  const PLUR_TYPE = { unternehmen: "Firmen", marke: "Marken", produkt: "Produkte", technologie: "Technologien", organisation: "Organisationen", person_sonstiges: "Sonstige" };
+  const GROUP_LABEL = {
+    bezieht_von: "Bezieht von", liefert_an: "Liefert an", beteiligt_an: "Beteiligt an", beteiligte: "Beteiligte", gehoert_zu: "Gehört zu",
+    toechter: "Töchter", kooperiert_mit: "Kooperiert mit", konkurrenten: "Konkurrenten", nutzt: "Nutzt", produziert: "Produziert",
+    hergestellt_von: "Hergestellt von", genutzt_von: "Genutzt von", sonstiges: "Weitere Verbindungen",
+  };
+  const GROUP_ORDER = ["bezieht_von", "liefert_an", "beteiligt_an", "beteiligte", "gehoert_zu", "toechter", "kooperiert_mit", "konkurrenten", "nutzt",
+    "produziert", "hergestellt_von", "genutzt_von", "sonstiges"];
+  const TIME_LABEL = { aktuell: "aktuell", historisch: "früher" };
+  const LEGEND_KEY = "rk_legend_open";
 
   // ---- Zustand ----
   const S = { id: null, data: null, cy: null, mode: "rag", poll: null, busyAsk: false, latest: [], chunks: new Map(),
     hidden: { type: new Set(), pred: new Set(), status: new Set() }, hideRej: false, hideIso: true,
-    focus: null, extending: null, mm: "new", flow: null, deg: new Map(), extIds: new Set(), pulseT: null };
+    focus: null, extending: null, mm: "new", flow: null, deg: new Map(), extIds: new Set(), pulseT: null,
+    core: true, revealed: new Set(), openB: new Set(), comps: [], compOf: new Map(), bundles: new Map(), bundleOf: new Map(), inq: new Set(),
+    entRel: new Map(), beleg: "overview", sugg: null, suggFor: null };
   const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
 
@@ -250,7 +267,7 @@
   // ---- Karte erweitern ----
   function capturePositions() {
     const pos = {};
-    if (S.cy) S.cy.nodes().forEach((n) => { pos[n.id().slice(1)] = { x: n.position().x, y: n.position().y }; });
+    if (S.cy) S.cy.nodes("[type]").forEach((n) => { pos[n.id().slice(1)] = { x: n.position().x, y: n.position().y }; });
     return pos;
   }
   function beginExtend(id) {
@@ -292,6 +309,7 @@
       if (S.id !== id) return;
       S.data = data;
       $("progress").hidden = true;
+      prepareGraph(); loadSuggestions(id);
       renderHead(); renderFilters(); renderMap({ prev: ext }); renderHistory(); renderScope(); resetBeleg();
       const nE = data.entities.filter((e) => !ext.ents.has(e.id)).length, nR = data.relations.filter((r) => !ext.rels.has(r.id)).length;
       toast("+" + nE + " Knoten, +" + nR + " Kanten hinzugefügt", "ok");
@@ -302,10 +320,189 @@
   function placeholder(icon, title, text) {
     return el("div", { class: "placeholder" }, svgIcon(icon, 40), el("strong", { text: title }), el("span", { class: "small-text", text }));
   }
+  // ---- Graphanalyse: Komponenten, Kernnetz, Bündel ----
+  const isNum = (x) => typeof x === "number" && !isNaN(x);
+  const opOf = (rel) => (isNum(rel) ? Math.max(0.35, Math.min(1, 0.35 + 0.65 * rel)) : 1);
+  function prepareGraph() {
+    const { entities, relations } = S.data;
+    const deg = new Map(), nb = new Map();
+    const link = (a, b) => { if (!nb.has(a)) nb.set(a, new Set()); nb.get(a).add(b); };
+    for (const r of relations) {
+      deg.set(r.subject_id, (deg.get(r.subject_id) || 0) + 1); deg.set(r.object_id, (deg.get(r.object_id) || 0) + 1);
+      link(r.subject_id, r.object_id); link(r.object_id, r.subject_id);
+    }
+    S.deg = deg;
+    S.entRel = new Map(entities.map((e) => [e.id, isNum(e.relevance) ? e.relevance : null]));
+    // in der Frage genannt: Feld des Servers, sonst Namensabgleich
+    const hasFlag = entities.some((e) => typeof e.in_question === "boolean");
+    const q = String(S.data.investigation.question || "").toLowerCase();
+    const inQ = (e) => {
+      if (hasFlag) return e.in_question === true;
+      return [e.name, ...(e.aliases || [])].some((n) => {
+        n = String(n || "").toLowerCase().trim();
+        if (n.length < 4) return false;
+        const i = q.indexOf(n);
+        return i >= 0 && !/[a-zäöüß0-9]/.test(q[i - 1] || " ") && !/[a-zäöüß0-9]/.test(q[i + n.length] || " ");
+      });
+    };
+    S.inq = new Set(entities.filter(inQ).map((e) => e.id));
+    // Zusammenhangskomponenten
+    const parent = new Map(entities.map((e) => [e.id, e.id]));
+    const find = (x) => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
+    for (const r of relations) if (parent.has(r.subject_id) && parent.has(r.object_id)) parent.set(find(r.subject_id), find(r.object_id));
+    const groups = new Map();
+    for (const e of entities) { const k = find(e.id); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e.id); }
+    const list = [...groups.values()].map((ids) => ({ ids, size: ids.length, core: false, shown: false, top: [] })).sort((x, y) => y.size - x.size);
+    const prevShown = S.revealed;
+    S.compOf = new Map();
+    list.forEach((c, i) => {
+      c.idx = i;
+      c.core = c.size < 2 || i === 0 || c.ids.some((id) => S.inq.has(id));  // Einzelknoten regelt „Knoten ohne Kante“
+      c.shown = c.ids.some((id) => prevShown.has(id));
+      c.top = c.ids.slice().sort((x, y) => (deg.get(y) || 0) - (deg.get(x) || 0)).slice(0, 3).map((id) => entityById(id).name);
+      for (const id of c.ids) S.compOf.set(id, c);
+    });
+    S.comps = list;
+    // Blätter bündeln: Grad 1, gleiche Firma und gleicher Typ, ab 6 Stück, nie bei Frage oder hoher Relevanz
+    const leaves = new Map();
+    for (const e of entities) {
+      if ((deg.get(e.id) || 0) !== 1 || S.inq.has(e.id) || (isNum(S.entRel.get(e.id)) && S.entRel.get(e.id) >= 0.6)) continue;
+      const hub = [...(nb.get(e.id) || [])][0];
+      if (hub === undefined || hub === e.id || (deg.get(hub) || 0) <= 1) continue;
+      const key = hub + ":" + e.type;
+      if (!leaves.has(key)) leaves.set(key, { key, hub, type: e.type, ids: [], open: S.openB.has(key) });
+      leaves.get(key).ids.push(e.id);
+    }
+    S.bundles = new Map(); S.bundleOf = new Map();
+    for (const [k, b] of leaves) {
+      if (b.ids.length < 6) continue;
+      S.bundles.set(k, b);
+      for (const id of b.ids) S.bundleOf.set(id, b);
+    }
+    for (const k of [...S.openB]) if (!S.bundles.has(k)) S.openB.delete(k);
+  }
+  const compVisible = (id) => { const c = S.compOf.get(id); return !S.core || !c || c.core || c.shown; };
+  const bundleLabel = (b, n) => (b.open ? "einklappen" : "+" + n + " " + (PLUR_TYPE[b.type] || "Knoten"));
+  function updateCoreRow() {
+    const row = $("core-row");
+    const islands = S.comps.filter((c) => !c.core);
+    row.hidden = !S.data || !islands.length;
+    if (row.hidden) return;
+    clear(row);
+    const nVis = S.comps.filter((c) => c.size >= 2 && (!S.core || c.core || c.shown)).reduce((a, c) => a + c.size, 0);
+    const nHid = islands.filter((c) => !c.shown).length;
+    row.append(el("span", { class: "core-dot", "aria-hidden": "true" }),
+      el("span", { class: "core-text", id: "core-text", text: S.core
+        ? "Kernnetz · " + nVis + " Firmen · " + (nHid ? plural(nHid, "Insel", "Inseln") + " ausgeblendet" : "alle Inseln eingeblendet")
+        : "Gesamtes Netz · " + nVis + " Firmen · " + plural(islands.length, "Insel", "Inseln") }),
+      el("button", { type: "button", id: "core-toggle", class: "btn small", text: S.core ? "Alle zeigen" : "Nur Kernnetz",
+        title: S.core ? "Blendet auch die kleinen, getrennten Netze ein" : "Zeigt nur das Hauptnetz und die Netze mit Firmen aus der Frage",
+        onclick: () => setCore(!S.core) }));
+  }
+  function setCore(v) {
+    S.core = v;
+    renderFilters(); applyFilters(true); updateCoreRow(); refreshOverview();
+  }
+  function refreshOverview() { if (S.beleg === "overview") resetBeleg(); }
+  // Macht Entitäten sichtbar, die in Inseln oder Bündeln stecken. Gibt true zurück, wenn sich etwas geändert hat.
+  function reveal(ids, noApply) {
+    let changed = false;
+    for (const id of ids) {
+      const c = S.compOf.get(id);
+      if (S.core && c && !c.core && !c.shown) { c.shown = true; S.revealed.add(c.ids[0]); changed = true; }
+      const b = S.bundleOf.get(id);
+      if (b && !b.open) { setBundle(b, true, true); changed = true; }
+    }
+    if (changed && !noApply) { applyFilters(); updateCoreRow(); refreshOverview(); }
+    return changed;
+  }
+  function setBundle(b, open, noApply) {
+    b.open = open;
+    if (open) S.openB.add(b.key); else S.openB.delete(b.key);
+    if (!S.cy) return;
+    const bn = S.cy.getElementById("b" + b.key);
+    if (open && bn.nonempty()) {
+      const hub = S.cy.getElementById("e" + b.hub).position(), bp = bn.position();
+      const base = Math.atan2(bp.y - hub.y, bp.x - hub.x) || 0;
+      const targets = [];
+      let ring = 0, placed = 0;
+      while (placed < b.ids.length) {
+        const R = 64 + ring * 36, cap = Math.max(3, Math.floor((R * 3.84) / 34));
+        const take = Math.min(cap, b.ids.length - placed);
+        for (let i = 0; i < take; i++) {
+          const ang = base + (take === 1 ? 0 : (i / (take - 1) - 0.5) * 3.84);
+          targets.push({ x: bp.x + R * Math.cos(ang), y: bp.y + R * Math.sin(ang) });
+        }
+        placed += take; ring++;
+      }
+      b.ids.forEach((id, i) => {
+        const n = S.cy.getElementById("e" + id);
+        n.position({ x: bp.x, y: bp.y });
+        if (reduced()) n.position(targets[i]); else n.animate({ position: targets[i] }, { duration: 380, easing: "ease-out-cubic" });
+      });
+    }
+    if (!noApply) { applyFilters(); updateCoreRow(); }
+  }
+  function revealIsland(c) {
+    c.shown = true; S.revealed.add(c.ids[0]);
+    applyFilters(); updateCoreRow(); refreshOverview();
+    if (S.cy) zoomToEles(S.cy.nodes("[type]").filter((n) => c.ids.includes(Number(n.id().slice(1))) && !n.hasClass("fhide")), 70, 1.1);
+  }
+  function zoomToEles(eles, pad, maxZ) {
+    if (!S.cy || !eles || eles.empty()) return;
+    const bb = eles.boundingBox({ includeLabels: false }), w = S.cy.width(), h = S.cy.height();
+    const z = Math.max(S.cy.minZoom(), Math.min(maxZ || 1.3, w / (bb.w + 2 * pad), h / (bb.h + 2 * pad)));
+    S.cy.animate({ zoom: z, center: { eles } }, { duration: reduced() ? 0 : 550, easing: "ease-in-out-cubic" });
+  }
+
+  // ---- Texte: Sätze, Plaketten, Zusammenfassung ----
+  function nameLink(id, name) {
+    return el("button", { type: "button", class: "nm-link", title: "Firma öffnen", onclick: () => focusEntity(id) }, name);
+  }
+  function verbOf(p) { return PRED_VERB[p] || "steht in Beziehung zu"; }
+  function sentenceText(r) { return r.subject_name + " " + verbOf(r.predicate) + " " + r.object_name; }
+  function sentenceEl(r) {
+    return el("span", { class: "sent" }, nameLink(r.subject_id, r.subject_name), " ", el("span", { class: "verb", text: verbOf(r.predicate) }), " ", nameLink(r.object_id, r.object_name));
+  }
+  function statusPlain(r) {
+    const nSrc = new Set((r.evidences || []).map((e) => e.source_url)).size;
+    if (r.status === "belegt") return "Wörtlich belegt in " + plural(nSrc || 1, "Quelle", "Quellen");
+    if (r.status === "belegt_unscharf") return "Sinngemäß belegt";
+    return "Nicht belegt";
+  }
+  function computeSummary(id) {
+    const out = {};
+    const add = (key, other, name, status) => {
+      const arr = out[key] || (out[key] = []);
+      const ex = arr.find((x) => x.id === other);
+      if (ex) { if (status === "belegt") ex.status = status; return; }
+      arr.push({ id: other, name, status });
+    };
+    for (const r of S.data.relations) {
+      const fwd = r.subject_id === id;
+      if (!fwd && r.object_id !== id) continue;
+      const o = fwd ? r.object_id : r.subject_id, nm = fwd ? r.object_name : r.subject_name;
+      const map = {
+        liefert_an: fwd ? "liefert_an" : "bezieht_von", gehoert_zu: fwd ? "gehoert_zu" : "toechter",
+        besitzt_beteiligung: fwd ? "beteiligt_an" : "beteiligte", kooperiert_mit: "kooperiert_mit", konkurriert_mit: "konkurrenten",
+        nutzt_technologie: fwd ? "nutzt" : "genutzt_von", produziert: fwd ? "produziert" : "hergestellt_von", sonstiges: "sonstiges",
+      };
+      add(map[r.predicate] || "sonstiges", o, nm, r.status);
+    }
+    return out;
+  }
+  function summaryOf(e) {
+    const s = e.summary && typeof e.summary === "object" ? e.summary : null;
+    if (s && Object.values(s).some((v) => Array.isArray(v) && v.length)) return s;
+    return computeSummary(e.id);
+  }
+
   function resetBeleg() {
+    S.beleg = "overview";
     const box = $("beleg"); clear(box);
     const actors = S.data ? centralActors() : [];
-    if (!actors.length) {
+    const islands = S.data ? S.comps.filter((c) => !c.core) : [];
+    if (!actors.length && !islands.length) {
       box.append(placeholder(["M10 36 24 12l14 24", "M16 28h16"], "Nichts ausgewählt", "Klicke auf eine Kante oder einen Knoten der Karte, um die Belege zu sehen."));
       return;
     }
@@ -317,13 +514,25 @@
         el("i", { class: "dot", style: "background:" + ts.color + ";border-radius:" + (ts.shape === "ellipse" ? "50%" : "2px") }),
         el("span", { class: "nm", text: a.name }), el("span", { class: "ct", text: plural(a.deg, "Verbindung", "Verbindungen") })));
     }
+    if (islands.length) {
+      const d = el("details", { class: "islands", id: "islands" }, el("summary", {}, "Weitere Inseln ", el("span", { class: "count-pill", text: String(islands.length) })));
+      d.append(el("p", { class: "muted small-text", style: "margin:4px 0 6px", text: "Kleine Netze, die mit dem Hauptnetz nicht verbunden sind. Ein Klick blendet die Insel ein und zoomt hin." }));
+      for (const c of islands.slice().sort((x, y) => y.size - x.size)) {
+        d.append(el("button", { type: "button", class: "island-row" + (S.core && !c.shown ? "" : " on"), onclick: () => revealIsland(c),
+          title: c.shown || !S.core ? "Zur Insel zoomen" : "Insel einblenden" },
+          el("span", { class: "isl-names", text: c.top.join(", ") }), el("span", { class: "ct", text: plural(c.size, "Firma", "Firmen") })));
+      }
+      if (S.openIslands) d.open = true;
+      d.addEventListener("toggle", () => { S.openIslands = d.open; });
+      box.append(d);
+    }
     box.append(el("div", { class: "tipp" }, "Tipp: Zwei Firmen verbinden mit ",
       el("a", { href: "#", class: "scope-link", text: "Verbindung finden", onclick: (ev) => { ev.preventDefault(); openConnect(null); } }), "."));
   }
   function centralActors() {
     if (!S.cy) return [];
-    const nodes = S.cy.nodes().not(".fhide");
-    const edges = S.cy.edges('[status != "unbelegt"]').not(".fhide").not(".rejected");
+    const nodes = S.cy.nodes("[type]").not(".fhide");
+    const edges = S.cy.edges('[status != "unbelegt"]').not(".bedge").not(".fhide").not(".rejected");
     if (edges.empty()) return [];
     const els = nodes.union(edges);
     const bc = els.betweennessCentrality({ directed: false });
@@ -338,11 +547,14 @@
       const data = await api("/api/investigations/" + id);
       S.id = id; S.data = data; S.latest = []; S.extending = null; $("connect-bar").hidden = true;
       S.hidden = { type: new Set(), pred: new Set(), status: new Set() }; S.hideRej = false; S.hideIso = true;
+      S.core = true; S.revealed = new Set(); S.openB = new Set(); S.openIslands = false; S.sugg = null; S.suggFor = null;
       $("progress").hidden = true;
       if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
+      prepareGraph();
       renderHead(); renderFilters(); renderMap(); renderHistory(); renderScope();
-      clear($("answers")); $("ask-status").textContent = "";
+      clear($("answers")); clear($("followups")); $("ask-status").textContent = "";
       resetBeleg();
+      loadSuggestions(id);
       for (const li of $("inv-list").children) li.classList.remove("active");
       loadList();
     } catch (e) { toast("Laden fehlgeschlagen: " + e.message); }
@@ -413,7 +625,12 @@
     const iso = el("input", { type: "checkbox" });
     iso.checked = S.hideIso;
     iso.addEventListener("change", () => { S.hideIso = iso.checked; applyFilters(true); });
-    f.append(grp("Anzeige", [el("label", {}, rej, "verworfene ausblenden"), el("label", {}, iso, "Knoten ohne Kante ausblenden")], true));
+    const core = el("input", { type: "checkbox", id: "f-core" });
+    core.checked = S.core;
+    core.addEventListener("change", () => setCore(core.checked));
+    const anz = [el("label", {}, rej, "verworfene ausblenden"), el("label", {}, iso, "Knoten ohne Kante ausblenden")];
+    if (S.comps.some((c) => !c.core)) anz.unshift(el("label", { title: "Blendet kleine, getrennte Netze aus" }, core, "Nur Kernnetz"));
+    f.append(grp("Anzeige", anz, true));
     updateFilterCount();
   }
   function updateFilterCount() {
@@ -423,18 +640,31 @@
   }
   function applyFilters(fit) {
     if (!S.cy) return;
-    S.cy.batch(() => {
-      S.cy.nodes().forEach((n) => n.toggleClass("fhide", S.hidden.type.has(n.data("type"))));
+    const cy = S.cy;
+    cy.batch(() => {
+      cy.nodes("[type]").forEach((n) => {
+        const id = Number(n.id().slice(1)), b = S.bundleOf.get(id);
+        n.toggleClass("fhide", S.hidden.type.has(n.data("type")) || !compVisible(id) || !!(b && !b.open));
+      });
       for (const r of S.data.relations) {
-        const e = S.cy.getElementById("k" + r.id);
+        const e = cy.getElementById("k" + r.id);
         if (e.empty()) continue;
         const hide = S.hidden.pred.has(r.predicate) || S.hidden.status.has(r.status)
           || (S.hideRej && r.user_decision === "verworfen")
           || e.source().hasClass("fhide") || e.target().hasClass("fhide");
         e.toggleClass("fhide", hide);
       }
+      // Bündelknoten: sichtbar, solange die Firma sichtbar ist (aufgeklappt als kleiner Griff zum Einklappen)
+      for (const b of S.bundles.values()) {
+        const bn = cy.getElementById("b" + b.key), be = cy.getElementById("bk" + b.key);
+        if (bn.empty()) continue;
+        const nVis = b.ids.filter((id) => { const n = cy.getElementById("e" + id); return n.nonempty() && !S.hidden.type.has(n.data("type")); }).length;
+        const hide = cy.getElementById("e" + b.hub).hasClass("fhide") || nVis === 0;
+        bn.toggleClass("fhide", hide).toggleClass("open", b.open).data("name", bundleLabel(b, nVis));
+        be.toggleClass("fhide", hide);
+      }
       if (S.hideIso) {
-        S.cy.nodes().forEach((n) => {
+        cy.nodes("[type]").forEach((n) => {
           if (!n.hasClass("fhide") && n.connectedEdges().filter((e) => !e.hasClass("fhide")).empty()) n.addClass("fhide");
         });
       }
@@ -480,19 +710,67 @@
       tile("Kosten", cents(inv.cost_usd), "", "", "Laufzeit " + (inv.runtime_s !== null && inv.runtime_s !== undefined ? Math.round(inv.runtime_s) + " s" : "-")
         + (inv.prompt_version ? " · Prompt " + inv.prompt_version : "")),
       ...(nConf ? [tile("Widersprüche", nConf, "warn", "", "Mögliche Widersprüche zwischen Kanten")] : []));
-    const lg = $("legend"); clear(lg);
-    for (const t of Object.values(TYPE_STYLE)) {
-      lg.append(el("span", {}, el("i", { class: "dot", style: "background:" + t.color + ";border-radius:" + (t.shape === "ellipse" ? "50%" : "2px") }), t.label));
-    }
-    for (const k of ["belegt", "belegt_unscharf", "unbelegt"]) {
-      const s = STATUS[k];
-      lg.append(el("span", {}, el("i", { class: "line", style: "border-top-color:" + s.edge + ";border-top-style:" + (s.dashed ? "dashed" : "solid") }), s.label));
-    }
-    lg.append(el("span", {}, el("i", { class: "pathline" }), "Antwort / Pfad"));
-    if ((S.data.steps || []).some((x) => x.kind === "extend")) lg.append(el("span", {}, el("i", { class: "new-ring" }), "neu hinzugefügt"));
-    // Gegen Automation Bias: Qualitätsprobe 05.10. zeigte, dass ein gefundenes Zitat die Aussage nicht immer trägt
-    lg.append(el("span", { class: "note", text: "„belegt“ heißt: Zitat steht wörtlich in der Quelle. Ob es die Beziehung trägt, bitte im Beleg prüfen." }));
+    buildLegend();
+    updateCoreRow();
     renderSources();
+  }
+
+  // ---- Legende ----
+  const SVGNS = "http://www.w3.org/2000/svg";
+  function svgEl(tag, attrs, ...kids) {
+    const n = document.createElementNS(SVGNS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v);
+    for (const k of kids) n.append(k);
+    return n;
+  }
+  function legendSvg(w, h, ...kids) {
+    return svgEl("svg", { viewBox: "0 0 " + w + " " + h, width: w, height: h, "aria-hidden": "true", class: "lg-ico" }, ...kids);
+  }
+  function shapeIcon(shape, color) {
+    const c = 9, r = 6.6;
+    const pts = (n, rot) => Array.from({ length: n }, (_, i) => { const a = rot + (i / n) * Math.PI * 2; return (c + r * Math.cos(a)).toFixed(1) + "," + (7 + r * Math.sin(a)).toFixed(1); }).join(" ");
+    let f;
+    if (shape === "ellipse") f = svgEl("circle", { cx: c, cy: 7, r: r - 0.5, fill: color });
+    else if (shape === "diamond") f = svgEl("polygon", { points: pts(4, 0), fill: color });
+    else if (shape === "round-rectangle") f = svgEl("rect", { x: c - 6, y: 1.8, width: 12, height: 10.4, rx: 3, fill: color });
+    else if (shape === "hexagon") f = svgEl("polygon", { points: pts(6, 0), fill: color });
+    else if (shape === "octagon") f = svgEl("polygon", { points: pts(8, Math.PI / 8), fill: color });
+    else f = svgEl("polygon", { points: pts(3, -Math.PI / 2), fill: color });
+    return legendSvg(18, 14, f);
+  }
+  function lineIcon(color, dashed, w, arrow) {
+    const kids = [svgEl("line", { x1: 1, y1: 7, x2: arrow === false ? 25 : 20, y2: 7, stroke: color, "stroke-width": w || 2, "stroke-linecap": "round", "stroke-dasharray": dashed ? "4 3" : "none" })];
+    if (arrow !== false) kids.push(svgEl("polygon", { points: "19,3 26,7 19,11", fill: color }));
+    return legendSvg(28, 14, ...kids);
+  }
+  function buildLegend() {
+    const lg = $("legend"); clear(lg);
+    const item = (ico, text, title) => el("span", { class: "lg-item", title }, ico, text);
+    const row = (label, ...items) => el("div", { class: "lg-row", "data-row": label }, ...items);
+    lg.append(
+      row("Knoten", ...Object.values(TYPE_STYLE).map((t) => item(shapeIcon(t.shape, t.color), t.label))),
+      row("Linien",
+        item(lineIcon(STATUS.belegt.edge, false), "belegt", "Zitat steht wörtlich in der Quelle"),
+        item(lineIcon(STATUS.belegt_unscharf.edge, false), "unscharf", "Zitat nur sinngemäß in der Quelle gefunden"),
+        item(lineIcon(STATUS.unbelegt.edge, true), "unbelegt", "Kein passendes Zitat in der Quelle"),
+        item(lineIcon("#4f46e5", true, 3), "Antwort / Pfad"),
+        el("span", { class: "lg-item lg-dir", title: "Der Pfeil zeigt vom Subjekt zum Objekt der Beziehung" }, el("b", { text: "A → B" }), "Richtung")),
+      row("Zeichen",
+        item(legendSvg(32, 16, svgEl("circle", { cx: 6, cy: 8, r: 3.5, fill: "#6b7280" }), svgEl("circle", { cx: 21, cy: 8, r: 7, fill: "#6b7280" })), "Größe = Verbindungen"),
+        item(legendSvg(18, 16, svgEl("circle", { cx: 9, cy: 8, r: 5, fill: "#6b7280", stroke: "#d97706", "stroke-width": 2.6 })), "neu hinzugefügt"),
+        item(legendSvg(20, 16, svgEl("circle", { cx: 10, cy: 8, r: 8, fill: "#4f46e5", "fill-opacity": ".25" }), svgEl("circle", { cx: 10, cy: 8, r: 4.5, fill: "#6b7280" })), "in der Frage genannt"),
+        item(legendSvg(22, 16, svgEl("circle", { cx: 11, cy: 8, r: 6.5, fill: "#a3aab7", stroke: "#6b7280", "stroke-width": 1.4, "stroke-dasharray": "3 2" })), "+N gebündelt", "Mehrere gleichartige Einzelknoten an einer Firma. Klick klappt auf und zu.")),
+      el("div", { class: "lg-note" }, el("b", { text: "belegt" }), " = das Zitat steht wörtlich in der Quelle. Ob es die Beziehung wirklich trägt, prüfst du im Beleg."));
+    let open = true;
+    try { const v = localStorage.getItem(LEGEND_KEY); if (v !== null) open = v === "1"; } catch (_) { /* privater Modus */ }
+    setLegendOpen(open, true);
+  }
+  function setLegendOpen(open, noSave) {
+    $("legend-box").classList.toggle("collapsed", !open);
+    $("legend-toggle").setAttribute("aria-expanded", String(open));
+    $("legend-toggle").title = open ? "Legende einklappen" : "Legende ausklappen";
+    if (!noSave) { try { localStorage.setItem(LEGEND_KEY, open ? "1" : "0"); } catch (_) { /* egal */ } }
+    if (S.cy) setTimeout(() => { if (S.cy && !S.cy.destroyed()) { S.cy.resize(); if (!S.focus && !noSave) fitView(); } }, 30);
   }
 
   // ---- Reiter Quellen ----
@@ -593,7 +871,7 @@
   function renderMap(opts) {
     opts = opts || {};
     const prev = opts.prev || null;
-    stopFlow(); S.focus = null; $("focus-chip").hidden = true;
+    stopFlow(); S.focus = null; $("focus-chip").hidden = true; hideTip();
     clearTimeout(S.pulseT);
     const { entities, relations } = S.data;
     $("empty").hidden = entities.length > 0;
@@ -602,12 +880,7 @@
       clear($("empty"));
       $("empty").append(el("p", { text: "Diese Untersuchung hat keine Entitäten." })); $("empty").hidden = false; return;
     }
-    const deg = new Map();
-    for (const r of relations) {
-      deg.set(r.subject_id, (deg.get(r.subject_id) || 0) + 1);
-      deg.set(r.object_id, (deg.get(r.object_id) || 0) + 1);
-    }
-    S.deg = deg;
+    const deg = S.deg;
     const extSteps = (S.data.steps || []).filter((x) => x.kind === "extend");
     S.extIds = new Set(extSteps.map((x) => x.id));
     const latest = extSteps.length ? Math.max(...extSteps.map((x) => x.id)) : null;
@@ -616,14 +889,20 @@
     // Die 12 am stärksten vernetzten Knoten zeigen ihren Namen immer, auch weit herausgezoomt (Beamer, 1366 px)
     const hubIds = new Set([...deg.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).filter((x) => x[1] >= 3).map((x) => x[0]));
     for (const e of entities) {
-      const cls = [newCls(e.step_id), hubIds.has(e.id) ? "hub" : ""].filter(Boolean).join(" ");
-      const n = { data: { id: "e" + e.id, name: e.name, type: e.type, size: 26 + Math.min(deg.get(e.id) || 0, 12) * 3.2 }, classes: cls };
+      const inq = S.inq.has(e.id), rel = S.entRel.get(e.id);
+      const cls = [newCls(e.step_id), hubIds.has(e.id) || inq ? "hub" : "", inq ? "inq" : ""].filter(Boolean).join(" ");
+      const f = isNum(rel) ? 0.82 + 0.28 * rel : 1;
+      const n = { data: { id: "e" + e.id, name: e.name, type: e.type, size: (26 + Math.min(deg.get(e.id) || 0, 12) * 3.2) * f, op: inq ? 1 : opOf(rel) }, classes: cls };
       if (prev && prev.pos[e.id]) n.position = { x: prev.pos[e.id].x, y: prev.pos[e.id].y };
       els.push(n);
     }
     for (const r of relations) {
       els.push({ data: { id: "k" + r.id, source: "e" + r.subject_id, target: "e" + r.object_id, status: r.status,
-        label: edgeLabel(r) }, classes: (edgeClasses(r) + " " + newCls(r.step_id)).trim() });
+        label: edgeLabel(r), eop: opOf(r.relevance) }, classes: (edgeClasses(r) + " " + newCls(r.step_id)).trim() });
+    }
+    for (const b of S.bundles.values()) {
+      els.push({ data: { id: "b" + b.key, name: bundleLabel(b, b.ids.length), bundle: true, size: 38 + Math.min(b.ids.length, 30) * 0.8 }, classes: "bundle" + (b.open ? " open" : "") });
+      els.push({ data: { id: "bk" + b.key, source: "e" + b.hub, target: "b" + b.key }, classes: "bedge" });
     }
     const nodeStyles = Object.entries(TYPE_STYLE).map(([t, s]) => ({
       selector: 'node[type = "' + t + '"]', style: { "background-color": s.color, shape: s.shape } }));
@@ -632,30 +911,35 @@
       style: [
         { selector: "node", style: { label: "data(name)", "font-size": 13, "font-weight": 500, color: "#1f2430", "text-valign": "bottom", "text-margin-y": 5,
           "min-zoomed-font-size": 6, "text-wrap": "wrap", "text-max-width": 100, width: "data(size)", height: "data(size)", "background-color": "#6b7280",
-          "border-width": 2, "border-color": "#ffffff", "text-outline-color": "#f4f5f8", "text-outline-width": 3, "text-outline-opacity": 1 } },
+          "border-width": 2, "border-color": "#ffffff", "text-outline-color": "#f4f5f8", "text-outline-width": 3, "text-outline-opacity": 1, opacity: "data(op)" } },
         ...nodeStyles,
         { selector: "edge", style: { width: 1.8, "curve-style": "bezier", "target-arrow-shape": "triangle", "arrow-scale": 0.8,
           label: "data(label)", "font-size": 10, color: "#374151", "text-rotation": "autorotate", "text-background-color": "#ffffff",
           "text-background-opacity": 0.95, "text-background-padding": 2, "text-background-shape": "roundrectangle", "text-opacity": 0, "min-zoomed-font-size": 7,
-          "line-color": STATUS.belegt.edge, "target-arrow-color": STATUS.belegt.edge } },
+          "line-color": STATUS.belegt.edge, "target-arrow-color": STATUS.belegt.edge, opacity: "data(eop)" } },
         { selector: 'edge[status = "belegt_unscharf"]', style: { "line-color": STATUS.belegt_unscharf.edge, "target-arrow-color": STATUS.belegt_unscharf.edge } },
         { selector: 'edge[status = "unbelegt"]', style: { "line-style": "dashed", "line-color": STATUS.unbelegt.edge, "target-arrow-color": STATUS.unbelegt.edge, width: 1.5 } },
         { selector: "node, edge", style: { "transition-property": "underlay-opacity, underlay-padding, opacity", "transition-duration": "300ms" } },
         { selector: "edge.confirmed", style: { width: 3.6 } },
         { selector: "edge.conflict", style: { "underlay-color": "#d92d20", "underlay-opacity": 0.3, "underlay-padding": 5, color: "#b42318" } },
         { selector: "edge.rejected", style: { opacity: 0.25 } },
-        { selector: ".faded", style: { opacity: 0.12 } },
         { selector: "node.hub", style: { "min-zoomed-font-size": 0, "font-size": 15, "font-weight": 600, "text-outline-width": 4 } },
+        { selector: "node.inq", style: { "underlay-color": "#4f46e5", "underlay-opacity": 0.22, "underlay-padding": 6, "underlay-shape": "ellipse" } },
+        { selector: "node.bundle", style: { "background-color": "#aab1bd", "border-color": "#6b7280", "border-width": 1.6, "border-style": "dashed", label: "data(name)", "font-size": 12,
+          "font-weight": 600, color: "#4b5563", "min-zoomed-font-size": 0, opacity: 1, "text-outline-width": 3 } },
+        { selector: "node.bundle.open", style: { width: 16, height: 16, "background-color": "#e5e7eb", "font-size": 11, "font-weight": 500 } },
+        { selector: "edge.bedge", style: { width: 1.3, "line-color": "#b8beca", "target-arrow-shape": "none", "line-style": "dotted", label: "", opacity: 1 } },
         { selector: "node.newer", style: { "border-color": "#d97706", "border-width": 4 } },
         { selector: "node.newold", style: { "border-color": "#f0b45a", "border-width": 3 } },
         { selector: "edge.newer", style: { "underlay-color": "#f59e0b", "underlay-opacity": 0.14, "underlay-padding": 2 } },
-        { selector: ".pulse", style: { "underlay-color": "#f59e0b", "underlay-opacity": 0.75, "underlay-padding": 14 } },
+        { selector: ".pulse", style: { "underlay-shape": "ellipse", "underlay-color": "#f59e0b", "underlay-opacity": 0.75, "underlay-padding": 14 } },
+        { selector: ".faded", style: { opacity: 0.12, "underlay-opacity": 0.03 } },
         { selector: ".dim", style: { opacity: 0.07, "text-opacity": 0, "underlay-opacity": 0 } },
         { selector: "edge.fo", style: { opacity: 1, width: 3.4, "text-opacity": 1, "z-index": 20, "underlay-color": "#4f46e5", "underlay-opacity": 0.14, "underlay-padding": 5 } },
-        { selector: "node.fn", style: { opacity: 1, "border-color": "#4f46e5", "border-width": 3.5, "z-index": 20 } },
+        { selector: "node.fn", style: { opacity: 1, "border-color": "#4f46e5", "border-width": 3.5, "z-index": 20, "min-zoomed-font-size": 0 } },
         { selector: "edge.pe", style: { width: 5, "line-color": "#4f46e5", "target-arrow-color": "#4f46e5", "line-style": "dashed", "line-dash-pattern": [9, 5],
           "arrow-scale": 1.1, "z-index": 30, opacity: 1, "text-opacity": 1 } },
-        { selector: ".pv", style: { "underlay-color": "#f59e0b", "underlay-opacity": 0.6, "underlay-padding": 9, "z-index": 40, opacity: 1 } },
+        { selector: ".pv", style: { "underlay-shape": "ellipse", "underlay-color": "#f59e0b", "underlay-opacity": 0.6, "underlay-padding": 9, "z-index": 40, opacity: 1 } },
         { selector: ".fhide", style: { display: "none" } },
         { selector: "node:selected, edge:selected", style: { "overlay-color": "#4f46e5", "overlay-opacity": 0.16, "overlay-padding": 6 } },
         { selector: ".hl", style: { opacity: 1 } },
@@ -669,31 +953,84 @@
     });
     window.__cy = S.cy; // Debug-Referenz für den E2E-Test
     // Hub-Namen wachsen beim Herauszoomen mit, damit sie lesbar bleiben (Bildschirmgröße ca. 11 px)
-    const hubFont = () => { const z = S.cy.zoom(); S.cy.style().selector("node.hub").style("font-size", Math.max(13, Math.min(42, 11 / z))).update(); };
+    const hubFont = () => {
+      const z = S.cy.zoom(), fs = Math.max(13, Math.min(42, 11 / z));
+      S.cy.style().selector("node.hub").style("font-size", fs).selector("node.bundle").style("font-size", Math.max(12, Math.min(38, 10.5 / z))).update();
+    };
     S.cy.on("zoom", hubFont); hubFont();
-    S.cy.on("mouseover", "edge", (ev) => ev.target.addClass("hover"));
-    S.cy.on("mouseout", "edge", (ev) => ev.target.removeClass("hover"));
-    S.cy.on("tap", "node", (ev) => { highlightNode(ev.target); showNode(ev.target.data("id").slice(1)); });
-    S.cy.on("tap", "edge", (ev) => { selectEdge(parseInt(ev.target.id().slice(1), 10), false); });
+    S.cy.on("mouseover", "edge[status]", (ev) => { ev.target.addClass("hover"); showTip(ev, edgeTip(ev.target)); });
+    S.cy.on("mouseout", "edge[status]", (ev) => { ev.target.removeClass("hover"); hideTip(); });
+    S.cy.on("mouseover", "node", (ev) => showTip(ev, nodeTip(ev.target)));
+    S.cy.on("mouseout", "node", hideTip);
+    S.cy.on("mousemove", "node, edge[status]", (ev) => moveTip(ev));
+    S.cy.on("zoom pan drag", hideTip);
+    S.cy.on("tap", "node[type]", (ev) => { highlightNode(ev.target); showNode(ev.target.data("id").slice(1)); });
+    S.cy.on("tap", "node.bundle", (ev) => { hideTip(); const b = S.bundles.get(ev.target.id().slice(1)); if (b) setBundle(b, !b.open); });
+    S.cy.on("tap", "edge[status]", (ev) => { selectEdge(parseInt(ev.target.id().slice(1), 10), false); });
     S.cy.on("tap", (ev) => { if (ev.target === S.cy) resetHighlight(); });
-    applyFilters();
     S.cy.resize();
-    // Layout nur über sichtbare Elemente, damit ausgeblendete Einzelknoten keinen Platz belegen
     if (prev && Object.keys(prev.pos).length) {
+      // Bündelknoten in den Schwerpunkt ihrer Blätter setzen, bestehende Knoten bleiben stehen
+      for (const b of S.bundles.values()) {
+        const ps = b.ids.map((id) => prev.pos[id]).filter(Boolean), hp = prev.pos[b.hub];
+        const bn = S.cy.getElementById("b" + b.key);
+        if (ps.length) bn.position({ x: ps.reduce((a, p) => a + p.x, 0) / ps.length, y: ps.reduce((a, p) => a + p.y, 0) / ps.length });
+        else if (hp) bn.position({ x: hp.x + 80, y: hp.y + 30 });
+      }
+      applyFilters();
       const fresh = entities.filter((e) => !prev.pos[e.id]).map((e) => e.id);
       placeNewNodes(fresh, prev.pos);
       S.cy.resize();
       const vis = S.cy.elements().not(".fhide");
       if (vis.nonempty()) S.cy.animate({ fit: { eles: vis, padding: 36 }, duration: reduced() ? 0 : 600, easing: "ease-in-out-cubic" });
-      const fe = S.cy.nodes().filter((n) => !prev.ents.has(Number(n.id().slice(1))))
-        .union(S.cy.edges().filter((e) => !prev.rels.has(Number(e.id().slice(1)))));
+      const fe = S.cy.nodes("[type]").filter((n) => !prev.ents.has(Number(n.id().slice(1))))
+        .union(S.cy.edges("[status]").filter((e) => !prev.rels.has(Number(e.id().slice(1)))));
       pulseNew(fe);
     } else {
+      // Layout über alle Netze (auch die ausgeblendeten Inseln), damit sie beim Einblenden schon an ihrem Platz stehen
+      const core = S.core; S.core = false; applyFilters();
       layoutComponents();
+      S.core = core; applyFilters();
       fitView();
       setTimeout(fitView, 60);
     }
+    updateCoreRow();
   }
+  // ---- Tooltip auf der Karte ----
+  function ensureTip() {
+    let t = $("tip");
+    if (!t) { t = el("div", { id: "tip", class: "map-tip", role: "tooltip", hidden: true }); $("map-wrap").append(t); }
+    return t;
+  }
+  function nodeTip(n) {
+    if (n.hasClass("bundle")) {
+      const b = S.bundles.get(n.id().slice(1));
+      return b ? [el("strong", { text: b.ids.length + " " + (PLUR_TYPE[b.type] || "Knoten") + " an " + entName(b.hub) }), el("span", { text: b.open ? "Klick klappt wieder zu" : "Klick klappt auf" })] : null;
+    }
+    const id = Number(n.id().slice(1)), e = entityById(id);
+    if (!e) return null;
+    const ts = TYPE_STYLE[e.type];
+    return [el("strong", { text: e.name }), el("span", { text: (ts ? ts.label : e.type) + " · " + plural(S.deg.get(id) || 0, "Verbindung", "Verbindungen") })];
+  }
+  function edgeTip(e) {
+    const r = relById(parseInt(e.id().slice(1), 10));
+    if (!r) return null;
+    return [el("strong", { text: sentenceText(r) }), el("span", { text: statusPlain(r) })];
+  }
+  function showTip(ev, kids) {
+    if (!kids) return;
+    const t = ensureTip(); clear(t); t.append(...kids); t.hidden = false; moveTip(ev);
+  }
+  function moveTip(ev) {
+    const t = $("tip");
+    if (!t || t.hidden || !ev.renderedPosition) return;
+    const w = $("map-wrap").clientWidth, h = $("map-wrap").clientHeight;
+    let x = ev.renderedPosition.x + 14, y = ev.renderedPosition.y + 16;
+    if (x + t.offsetWidth > w - 8) x = ev.renderedPosition.x - t.offsetWidth - 14;
+    if (y + t.offsetHeight > h - 8) y = ev.renderedPosition.y - t.offsetHeight - 12;
+    t.style.left = Math.max(6, x) + "px"; t.style.top = Math.max(6, y) + "px";
+  }
+  function hideTip() { const t = $("tip"); if (t) t.hidden = true; }
   // Neue Knoten um ihre Nachbarn setzen, bestehende bleiben stehen
   function placeNewNodes(newIds, pos) {
     const P = new Map();
@@ -839,6 +1176,10 @@
     if (!S.cy) return false;
     clearPreview();
     clearFocus(true);
+    // Betroffene Elemente aus Inseln und Bündeln holen
+    const need = new Set(spec.nodes || []);
+    for (const rid of [...(spec.rels || []), ...(spec.paths || []).flat()]) { const r = relById(rid); if (r) { need.add(r.subject_id); need.add(r.object_id); } }
+    reveal(need);
     let edges = S.cy.collection(), nodes = S.cy.collection(), pe = S.cy.collection();
     for (const rid of spec.rels || []) {
       const e = S.cy.getElementById("k" + rid);
@@ -857,11 +1198,12 @@
       + (S.focus.nPaths ? " · " + plural(S.focus.nPaths, "Pfad", "Pfade") : ""));
     $("focus-chip").hidden = false;
     markStepChips();
-    // auf den Ausschnitt zoomen, aber nicht über Zoomstufe 1.5 hinaus
-    const bb = keep.boundingBox({ includeLabels: false });
-    const pad = 90, w = S.cy.width(), h = S.cy.height();
-    const z = Math.max(S.cy.minZoom(), Math.min(1.3, w / (bb.w + 2 * pad), h / (bb.h + 2 * pad)));
-    S.cy.animate({ zoom: z, center: { eles: keep } }, { duration: reduced() ? 0 : 550, easing: "ease-in-out-cubic" });
+    if (spec.noZoom) {
+      // zwei weit entfernte Knoten: nicht hinzoomen, sondern die ganze Karte zeigen
+      S.cy.resize();
+      const vis = S.cy.elements().not(".fhide");
+      if (vis.nonempty()) S.cy.animate({ fit: { eles: vis, padding: 40 }, duration: reduced() ? 0 : 550, easing: "ease-in-out-cubic" });
+    } else zoomToEles(keep, 90, 1.3);  // nicht über Zoomstufe 1.3 hinaus
     startFlow();
     return true;
   }
@@ -927,6 +1269,8 @@
   }
   function centerEdge(relId) {
     if (!S.cy) return;
+    const r0 = relById(relId);
+    if (r0) reveal([r0.subject_id, r0.object_id]);
     const e = S.cy.getElementById("k" + relId);
     if (e.empty()) return;
     S.cy.elements().unselect(); e.select();
@@ -934,6 +1278,7 @@
   }
   function centerNode(entId) {
     if (!S.cy) return;
+    reveal([Number(entId)]);
     const n = S.cy.getElementById("e" + entId);
     if (n.empty()) return;
     S.cy.elements().unselect(); n.select();
@@ -1004,13 +1349,14 @@
         msg.textContent = plural(paths.length, "Pfad", "Pfade") + " gefunden";
         msg.classList.remove("connect-msg-bad");
       } else {
-        setFocus({ rels: new Set(), nodes: new Set([a, b]), paths: [], src: "path", chipText: "Keine Verbindung zwischen " + entName(a) + " und " + entName(b) });
+        setFocus({ rels: new Set(), nodes: new Set([a, b]), paths: [], src: "path", noZoom: true, chipText: "Keine Verbindung zwischen " + entName(a) + " und " + entName(b) });
         msg.textContent = "Keine Verbindung gefunden";
         msg.classList.add("connect-msg-bad");
       }
     } catch (e) { msg.textContent = "Fehler: " + e.message; }
   }
   function renderPathPanel(a, b, paths) {
+    S.beleg = "detail";
     switchTab("beleg"); openDrawer();
     const box = $("beleg"); clear(box);
     const A = entName(a), B = entName(b);
@@ -1054,11 +1400,12 @@
     if (!q || !S.cy) return [];
     return S.data.entities.filter((e) => {
       const n = S.cy.getElementById("e" + e.id);
-      if (n.empty() || n.hasClass("fhide")) return false;
+      if (n.empty() || S.hidden.type.has(e.type) || (S.hideIso && !(S.deg.get(e.id) || 0))) return false;
       return e.name.toLowerCase().includes(q) || (e.aliases || []).some((a) => String(a).toLowerCase().includes(q));
     }).slice(0, 7);
   }
   function focusEntity(id) {
+    if (S.cy) reveal([Number(id)]);
     const n = S.cy && S.cy.getElementById("e" + id);
     if (!n || n.empty()) return;
     highlightNode(n); showNode(id);
@@ -1087,46 +1434,90 @@
   function entityById(id) { return S.data.entities.find((e) => e.id === Number(id)); }
   function relById(id) { return S.data.relations.find((r) => r.id === Number(id)); }
 
+  // Zitat mit hervorgehobenen Firmennamen, sicher per Textknoten aufgeteilt
+  function markNames(text, names, parent) {
+    const list = [...new Set(names.map((n) => String(n || "").trim()).filter((n) => n.length >= 2))].sort((a, b) => b.length - a.length);
+    if (!list.length) { parent.append(document.createTextNode(text)); return parent; }
+    const re = new RegExp("(" + list.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "gi");
+    text.split(re).forEach((part, i) => {
+      if (!part) return;
+      parent.append(i % 2 ? el("mark", { class: "nm-hl", text: part }) : document.createTextNode(part));
+    });
+    return parent;
+  }
+  function evidenceCard(ev, names, opts) {
+    const okUrl = ev.source_url && /^https?:\/\//i.test(ev.source_url);
+    const dom = domainOf(ev.source_url) || "Quelle";
+    const q = el("blockquote", { class: "quote" });
+    q.append("„"); markNames(ev.quote || "", names, q); q.append("“");
+    return el("div", { class: "ev-card" + (opts && opts.best ? " best" : "") },
+      q,
+      el("div", { class: "src-card" },
+        avatar(dom),
+        el("div", { class: "src-card-txt" },
+          el("div", { class: "src-card-dom", text: dom }),
+          el("div", { class: "src-card-title", text: cut(ev.source_title || "(ohne Titel)", 90) }),
+          el("div", { class: "src-card-meta" }, ev.source_fetched_at ? "Abgerufen " + fmtDate(ev.source_fetched_at, false) + " · " : "",
+            el("button", { type: "button", class: "link-btn", title: "Ganzen Textabschnitt lesen", text: "Abschnitt A" + ev.chunk_id, onclick: () => showChunk(ev.chunk_id) }))),
+        okUrl ? el("a", { class: "src-open", href: ev.source_url, target: "_blank", rel: "noopener noreferrer", text: "Quelle öffnen ↗" }) : null));
+  }
+  function infoTip(text) {
+    const tip = el("span", { class: "info-tip", role: "tooltip", text });
+    const b = el("button", { type: "button", class: "info-i", "aria-label": "Was heißt das?", title: "Was heißt das?" }, "i");
+    return el("span", { class: "info-wrap" }, b, tip);
+  }
+
   function selectEdge(relId, fromRef) {
     const r = relById(relId);
     if (!r) { toast("Kante K" + relId + " ist in dieser Untersuchung nicht vorhanden."); return; }
-    if (S.cy) { const e = S.cy.getElementById("k" + relId); if (e.nonempty()) { highlightEdge(e); if (fromRef) S.cy.animate({ center: { eles: e }, duration: 200 }); } }
+    S.beleg = "detail";
+    if (S.cy) {
+      reveal([r.subject_id, r.object_id]);
+      const e = S.cy.getElementById("k" + relId);
+      if (e.nonempty()) { highlightEdge(e); if (fromRef) S.cy.animate({ center: { eles: e }, duration: 200 }); }
+    }
     switchTab("beleg"); openDrawer();
     const box = $("beleg"); clear(box);
-    const st = STATUS[r.status] || { label: r.status, note: "" };
-    box.append(
+    const names = [r.subject_name, r.object_name];
+    for (const id of [r.subject_id, r.object_id]) { const en = entityById(id); if (en) names.push(...(en.aliases || [])); }
+    const rank = { belegt: 0, belegt_unscharf: 1 };
+    const evs = (r.evidences || []).slice().sort((a, b) => (rank[a.gate_status] ?? 2) - (rank[b.gate_status] ?? 2));
+    const time = TIME_LABEL[r.zeitbezug] || "Zeitpunkt offen";
+    const panel = el("div", { class: "edge-panel" });
+    panel.append(
       backBtn(),
-      el("h2", { class: "triple" }, r.subject_name, el("span", { class: "arrow", text: "→" }),
-        el("span", { class: "chip pred", text: predLabel(r.predicate) }), el("span", { class: "arrow", text: "→" }), r.object_name),
-      el("div", { class: "status-row" }, badge(r.status), el("span", { class: "status-note", text: st.note }),
-        r.zeitbezug ? el("span", { class: "chip" + (r.zeitbezug === "historisch" ? " hist" : ""), text: "Zeitbezug: " + r.zeitbezug }) : null),
-      el("dl", { class: "kv" },
-        el("dt", { text: "Kante" }), el("dd", { text: "K" + r.id }),
-        el("dt", { text: "Prüfung" }), el("dd", {}, r.user_decision === "verworfen"
-          ? el("span", { class: "tag-rej", text: "verworfen" }) : (DECISION_LABEL[r.user_decision] || "offen"))),
-      el("div", { class: "dec-row", role: "group", "aria-label": "Prüfung" },
-        el("button", { type: "button", class: "btn small" + (r.user_decision === "bestaetigt" ? " dec-on" : ""), text: "Bestätigen",
-          onclick: () => decide(r.id, "bestaetigt") }),
-        el("button", { type: "button", class: "btn small" + (r.user_decision === "verworfen" ? " dec-on" : ""), text: "Verwerfen",
-          onclick: () => decide(r.id, "verworfen") }),
-        el("button", { type: "button", class: "btn small", text: "Zurücksetzen", disabled: !r.user_decision, onclick: () => decide(r.id, null) })));
+      el("h2", { class: "sentence" }, sentenceEl(r)),
+      el("div", { class: "plaques" },
+        el("span", { class: "badge " + r.status, text: statusPlain(r) }),
+        el("span", { class: "chip time" + (r.zeitbezug === "historisch" ? " hist" : ""), text: time }),
+        r.user_decision ? el("span", { class: "chip decided " + r.user_decision, text: r.user_decision === "verworfen" ? "von dir verworfen" : "von dir bestätigt" }) : null,
+        infoTip("Wörtlich belegt heißt: Das Zitat steht Wort für Wort in der Quelle. Sinngemäß belegt heißt: Es wurde nur ähnlich gefunden. Ob das Zitat die Beziehung wirklich trägt, prüfst du selbst.")));
     for (const c of conflictsOf(r.id)) {
-      box.append(el("div", { class: "warn-box" }, "Möglicher Widerspruch mit ",
+      panel.append(el("div", { class: "warn-box" }, "Möglicher Widerspruch mit ",
         el("button", { type: "button", class: "ref", title: "Kante öffnen", text: "Kante " + c.other, "data-ref": "K" + c.other,
           onclick: () => selectEdge(c.other, true) }), ": " + c.grund));
     }
-    box.append(el("div", { class: "sec-title", text: "Belege (" + r.evidences.length + ")" }));
-    if (!r.evidences.length) box.append(el("p", { class: "muted", text: "Keine Evidenz gespeichert." }));
-    for (const ev of r.evidences) {
-      const okUrl = ev.source_url && /^https?:\/\//i.test(ev.source_url);
-      box.append(el("div", { class: "ev" },
-        el("blockquote", { text: "„" + ev.quote + "“" }),
-        el("div", { class: "src" }, el("b", { text: domainOf(ev.source_url) || "Quelle" }), " ", el("span", { text: ev.source_title || "(ohne Titel)" })),
-        el("div", { class: "foot" },
-          el("span", { text: "Abgerufen " + fmtDate(ev.source_fetched_at) + " · Abschnitt A" + ev.chunk_id }),
-          badge(ev.gate_status)),
-        okUrl ? el("div", { class: "foot" }, el("a", { href: ev.source_url, target: "_blank", rel: "noopener noreferrer", text: "Quelle öffnen ↗" })) : null));
+    if (!evs.length) panel.append(el("p", { class: "muted", style: "margin:14px 0", text: "Keine Evidenz gespeichert." }));
+    else {
+      panel.append(el("div", { class: "sec-title", text: "Beleg" }), evidenceCard(evs[0], names, { best: true }));
+      if (evs.length > 1) {
+        const more = el("details", { class: "more-ev" }, el("summary", { text: plural(evs.length - 1, "weiterer Beleg", "weitere Belege") }));
+        for (const ev of evs.slice(1)) more.append(evidenceCard(ev, names));
+        panel.append(more);
+      }
     }
+    panel.append(
+      el("div", { class: "dec-bar" },
+        el("span", { class: "dec-label", text: "Deine Prüfung" }),
+        el("div", { class: "dec-row", role: "group", "aria-label": "Prüfung" },
+          el("button", { type: "button", class: "btn small" + (r.user_decision === "bestaetigt" ? " dec-on" : ""), text: "Bestätigen", onclick: () => decide(r.id, "bestaetigt") }),
+          el("button", { type: "button", class: "btn small" + (r.user_decision === "verworfen" ? " dec-on" : ""), text: "Verwerfen", onclick: () => decide(r.id, "verworfen") }),
+          el("button", { type: "button", class: "btn small", text: "Zurücksetzen", disabled: !r.user_decision, onclick: () => decide(r.id, null) }))),
+      el("dl", { class: "kv mini" },
+        el("dt", { text: "Kante" }), el("dd", { text: "K" + r.id }),
+        el("dt", { text: "Prüfung" }), el("dd", {}, r.user_decision === "verworfen"
+          ? el("span", { class: "tag-rej", text: "verworfen" }) : (DECISION_LABEL[r.user_decision] || "offen"))));
+    box.append(panel);
   }
 
   async function decide(relId, decision) {
@@ -1141,29 +1532,56 @@
   function showNode(entId) {
     const e = entityById(entId);
     if (!e) return;
+    S.beleg = "detail";
     switchTab("beleg"); openDrawer();
     const box = $("beleg"); clear(box);
     const ts = TYPE_STYLE[e.type];
     const rels = S.data.relations.filter((r) => r.subject_id === e.id || r.object_id === e.id);
     const aliases = e.aliases || [];
-    box.append(
+    const sum = summaryOf(e);
+    const keys = [...GROUP_ORDER, ...Object.keys(sum).filter((k) => !GROUP_ORDER.includes(k))].filter((k) => Array.isArray(sum[k]) && sum[k].length);
+    const panel = el("div", { class: "node-panel" });
+    panel.append(
       backBtn(),
-      el("h2", { text: e.name }),
-      el("dl", { class: "kv", style: "margin-top:12px" },
-        el("dt", { text: "Typ" }), el("dd", {}, el("span", { class: "chip", style: ts ? "background:" + ts.color + "1f;color:" + ts.color : "", text: ts ? ts.label : e.type })),
-        el("dt", { text: "Aliase" }), el("dd", {}, aliases.length ? el("div", { class: "chips" }, aliases.map((a) => el("span", { class: "chip", text: String(a) }))) : "-")),
-      el("div", { class: "chips" },
-        el("button", { type: "button", class: "btn small", text: "Weiterrecherchieren",
-          title: "Öffnet „Zur Karte hinzufügen“ mit vorbereiteter Frage, startet nichts", onclick: () => followUp(e) }),
-        el("button", { type: "button", class: "btn small", text: "Verbindung zu …", title: "Zeigt, wie " + e.name + " mit einer anderen Firma zusammenhängt",
-          onclick: () => { closeDrawers(); openConnect(e.id); } })),
-      el("div", { class: "sec-title", text: "Kanten (" + rels.length + ")" }));
-    if (!rels.length) box.append(el("p", { class: "muted", text: "Keine Kanten." }));
-    for (const r of rels) {
-      box.append(el("button", { type: "button", class: "edge-link", onclick: () => selectEdge(r.id, true) },
-        r.subject_name + " → " + predLabel(r.predicate) + " → " + r.object_name,
-        el("span", { class: "st", text: (STATUS[r.status] || { label: r.status }).label })));
+      el("h2", { class: "node-name", text: e.name }),
+      el("div", { class: "node-meta" },
+        el("span", { class: "chip type-chip", style: ts ? "background:" + ts.color + "1f;color:" + ts.color : "", text: ts ? ts.label : e.type }),
+        el("span", { class: "node-count", text: plural(S.deg.get(e.id) || rels.length, "Verbindung", "Verbindungen") }),
+        S.inq.has(e.id) ? el("span", { class: "chip inq-chip", text: "in der Frage genannt" }) : null));
+    const sumBox = el("div", { class: "sum" });
+    for (const k of keys) {
+      const items = sum[k].slice().sort((a, b) => (a.status === "belegt" ? 0 : 1) - (b.status === "belegt" ? 0 : 1));
+      const vbox = el("div", { class: "sum-v" });
+      const chip = (x) => el("button", { type: "button", class: "ent-chip", title: (STATUS[x.status] || { label: x.status }).label + ". Firma öffnen", onclick: () => focusEntity(x.id) },
+        el("i", { class: "st-dot " + x.status, "aria-hidden": "true" }), x.name);
+      items.slice(0, 8).forEach((x) => vbox.append(chip(x)));
+      if (items.length > 8) {
+        const rest = items.slice(8);
+        const more = el("button", { type: "button", class: "ent-chip more", text: "+" + rest.length + " weitere", onclick: () => { more.remove(); rest.forEach((x) => vbox.append(chip(x))); } });
+        vbox.append(more);
+      }
+      sumBox.append(el("div", { class: "sum-row" }, el("div", { class: "sum-k", text: GROUP_LABEL[k] || (k[0].toUpperCase() + k.slice(1).replace(/_/g, " ")) }), vbox));
     }
+    if (!keys.length) sumBox.append(el("p", { class: "muted", text: "Keine Verbindungen." }));
+    panel.append(sumBox,
+      el("div", { class: "node-actions" },
+        el("button", { type: "button", class: "btn small", text: "Verbindung zu …", title: "Zeigt, wie " + e.name + " mit einer anderen Firma zusammenhängt",
+          onclick: () => { closeDrawers(); openConnect(e.id); } }),
+        el("button", { type: "button", class: "btn small", text: "Zur Karte hinzufügen",
+          title: "Öffnet „Zur Karte hinzufügen“ mit vorbereiteter Frage, startet nichts", onclick: () => followUp(e) })));
+    if (aliases.length) {
+      panel.append(el("details", { class: "fold" }, el("summary", { text: "Aliase (" + aliases.length + ")" }),
+        el("div", { class: "chips", style: "margin-top:6px" }, aliases.map((a) => el("span", { class: "chip", text: String(a) })))));
+    }
+    if (rels.length) {
+      const d = el("details", { class: "fold" }, el("summary", { text: "Alle " + rels.length + " Kanten mit Belegen" }));
+      for (const r of rels) {
+        d.append(el("button", { type: "button", class: "edge-link", onclick: () => selectEdge(r.id, true) },
+          sentenceText(r), el("span", { class: "st", text: statusPlain(r) })));
+      }
+      panel.append(d);
+    }
+    box.append(panel);
   }
 
   function followUp(e) {
@@ -1178,6 +1596,7 @@
     return c;
   }
   async function showChunk(chunkId) {
+    S.beleg = "detail";
     switchTab("beleg"); openDrawer();
     const box = $("beleg"); clear(box);
     box.append(el("h2", { text: "Abschnitt A" + chunkId }), el("p", { class: "muted", text: "Lädt…" }));
@@ -1200,7 +1619,7 @@
     if (isK) {
       const r = relById(num);
       if (r) {
-        const q = r.evidences && r.evidences[0] ? " – „" + cut(r.evidences[0].quote, 110) + "“" : "";
+        const q = r.evidences && r.evidences[0] ? ": „" + cut(r.evidences[0].quote, 110) + "“" : "";
         b.title = r.subject_name + " → " + predLabel(r.predicate) + " → " + r.object_name + q;
       }
     } else {
@@ -1269,9 +1688,17 @@
     });
     return box;
   }
-  function renderAnswerText(text) {
+  // Quelle (Domain) zu einem Verweis: Kanten sofort, Abschnitte über den Chunk
+  function srcMini(token, host) {
+    const num = parseInt(token.slice(1), 10);
+    const put = (url) => { const d = domainOf(url); if (d && ![...host.children].some((c) => c.textContent === d)) host.append(el("span", { class: "src-mini", text: d })); };
+    if (token[0] === "K") { const r = relById(num); if (r && r.evidences && r.evidences[0]) put(r.evidences[0].source_url); }
+    else getChunk(num).then((c) => put(c.source_url)).catch(() => { /* Quelle bleibt leer */ });
+  }
+  const REF_RE = /\s*\[[KA]\d+(?:\s*[,;]\s*[KA]\d+)*\]/g;
+  function renderAnswerText(text, inject) {
     const box = el("div", { class: "atext" });
-    let list = null, section = null;
+    let list = null, section = null, curKey = "", shortSec = null;
     const target = () => section || box;
     for (const raw of String(text || "").split(/\r?\n/)) {
       const line = raw.trimEnd();
@@ -1279,9 +1706,11 @@
       if (hm) {
         list = null;
         const key = hm[1].toLowerCase().replace(" ", "-");
+        curKey = key;
         const lab = hm[1][0].toUpperCase() + hm[1].slice(1).toLowerCase();
         section = el("div", { class: "asec " + key });
         if (key === "nicht-belegt") section.append(el("span", { class: "asec-ico", text: "i", "aria-hidden": "true" }));
+        if (key === "kurzantwort" && !shortSec) shortSec = section;
         const body = el("div", { class: "asec-body" }, el("div", { class: "asec-title", text: lab }));
         section.append(body);
         box.append(section);
@@ -1291,14 +1720,26 @@
       }
       const m = /^\s*[-*]\s+(.*)$/.exec(line);
       if (m) {
-        if (!list) { list = el("ul"); target().append(list); }
-        const li = el("li"); renderInline(m[1], li); hoverRefs(li, m[1]); list.append(li);
+        if (!list) { list = el("ul", { class: curKey === "belege" ? "bel-list" : "" }); target().append(list); }
+        let li;
+        if (curKey === "belege") {
+          // Stichpunkt links, Verweis-Chips rechts, bei Hover die Quelle als Mini-Chip
+          const toks = [...new Set(tokensOf(m[1]))];
+          const clean = m[1].replace(REF_RE, "").trim();
+          const txt = el("span", { class: "bel-txt" }); renderInline(clean, txt);
+          const refs = el("span", { class: "bel-refs" }, toks.map((t) => refChip(t)));
+          const src = el("span", { class: "bel-src" });
+          li = el("li", { class: "bel" }, txt, refs, src);
+          toks.forEach((t) => srcMini(t, src));
+        } else { li = el("li"); renderInline(m[1], li); }
+        hoverRefs(li, m[1]); list.append(li);
       } else {
         list = null;
         if (!line.trim()) continue;
         const p = el("p"); renderInline(line, p); hoverRefs(p, line); target().append(p);
       }
     }
+    if (inject) { if (shortSec) shortSec.after(inject); else box.prepend(inject); }
     return box;
   }
   function renewButton(question) {
@@ -1322,11 +1763,12 @@
         title: "Hebt die Belege dieser Antwort auf der Karte hervor", onclick: () => setAnswerFocus(q) });
       showBtn._rec = q;
     }
+    const meta = [mode, ids.length + " Kontexte", (q.tokens_in || 0) + " / " + (q.tokens_out || 0) + " Tokens", cents(q.cost_usd),
+      (q.latency_s !== null && q.latency_s !== undefined ? Number(q.latency_s).toFixed(1) : "-") + " s"];
     return el("div", { class: "answer" },
       opts.head ? el("div", { class: "answer-head" }, mode, showBtn) : null,
-      el("div", { class: "answer-body" }, opts.question ? el("div", { class: "qline", text: q.question }) : null, pathChains(q.paths), renderAnswerText(q.answer)),
-      el("div", { class: "info", text: [mode, ids.length + " Kontexte", (q.tokens_in || 0) + " / " + (q.tokens_out || 0) + " Tokens", cents(q.cost_usd),
-        (q.latency_s !== null && q.latency_s !== undefined ? Number(q.latency_s).toFixed(1) : "-") + " s"].join(" · ") }));
+      el("div", { class: "answer-body" }, opts.question ? el("div", { class: "qline", text: q.question }) : null, renderAnswerText(q.answer, pathChains(q.paths))),
+      el("details", { class: "meta-det" }, el("summary", { text: "Details: Modus, Kontexte, Kosten, Dauer" }), el("div", { class: "info", text: meta.join(" · ") })));
   }
   function renderHistory() {
     const h = $("history"); clear(h);
@@ -1343,8 +1785,60 @@
     }
     h.append(d);
   }
+  const SKEL_STEPS = ["Kontext sammeln", "Belege prüfen", "Antwort formulieren"];
   function skeleton(label) {
-    return el("div", { class: "skel", "aria-hidden": "true" }, label ? el("div", { class: "small-text muted", text: label }) : null, el("i"), el("i"), el("i"));
+    const steps = el("ol", { class: "skel-steps" }, SKEL_STEPS.map((t, i) => el("li", { class: i === 0 ? "active" : "", text: t })));
+    const card = el("div", { class: "skel", role: "status", "aria-live": "polite" },
+      label ? el("div", { class: "skel-mode", text: label }) : null, steps,
+      el("div", { class: "skel-bars", "aria-hidden": "true" }, el("i", { class: "lg" }), el("i", { class: "lg" }), el("i"), el("i", { class: "sm" })));
+    [1800, 4800].forEach((ms, k) => setTimeout(() => {
+      if (!card.isConnected) return;
+      [...steps.children].forEach((li, i) => { li.className = i <= k ? "done" : i === k + 1 ? "active" : ""; });
+    }, ms));
+    return card;
+  }
+
+  // ---- Vorschläge ----
+  async function loadSuggestions(id) {
+    let list = null;
+    try {
+      const r = await api("/api/investigations/" + id + "/suggestions");
+      list = (r.suggestions || []).filter((x) => x && x.text);
+    } catch (_) { list = null; }  // alter Server: Vorschläge aus dem Graphen bauen
+    if (S.id !== id) return;
+    S.sugg = list; S.suggFor = id;
+    renderFollowups();
+  }
+  function fallbackSuggestions() {
+    const out = [];
+    if (!S.data || !S.cy) return out;
+    const rels = S.data.relations;
+    const direct = (a, b) => rels.some((r) => (r.subject_id === a && r.object_id === b) || (r.subject_id === b && r.object_id === a));
+    const actors = centralActors();
+    const pairs = [];
+    for (let i = 0; i < actors.length && pairs.length < 2; i++) {
+      for (let j = i + 1; j < actors.length && pairs.length < 2; j++) if (!direct(actors[i].id, actors[j].id)) pairs.push([actors[i], actors[j]]);
+    }
+    for (const [a, b] of pairs) out.push({ text: "Wie hängen " + a.name + " und " + b.name + " zusammen?", kind: "pfad" });
+    const sup = new Map();
+    for (const r of rels) if (r.predicate === "liefert_an") sup.set(r.subject_id, (sup.get(r.subject_id) || 0) + 1);
+    const best = [...sup.entries()].sort((x, y) => y[1] - x[1])[0];
+    if (best) { const e = entityById(best[0]); if (e) out.push({ text: "Wen beliefert " + e.name + "?", kind: "lieferant" }); }
+    return out;
+  }
+  const modesNow = () => (S.mode === "both" ? ["rag", "graph"] : [S.mode]);
+  function renderFollowups() {
+    const box = $("followups"); if (!box) return;
+    clear(box);
+    if (!S.data || S.busyAsk) return;
+    let list = S.sugg && S.sugg.length ? S.sugg : fallbackSuggestions();
+    const lastQ = S.latest.length ? S.latest[S.latest.length - 1].question : null;
+    list = list.filter((x) => x.text !== lastQ).slice(0, 4);
+    if (!list.length) return;
+    const cost = S.mode === "both" ? "Stellt die Frage in beiden Modi. Kostet doppelt, je unter 1 Cent." : "Stellt die Frage im Modus " + MODE_LABEL[S.mode] + ". Kostet unter 1 Cent.";
+    box.append(el("div", { class: "sec-title", text: S.latest.length ? "Weiterfragen" : "Vorschläge zu dieser Karte" }),
+      el("div", { class: "sugg" }, list.map((x) => el("button", { type: "button", class: "sugg-chip", title: cost, text: x.text,
+        onclick: () => { $("aq").value = x.text; doAsk(modesNow()); } }))));
   }
   async function doAsk(modes) {
     if (S.id === null) { toast("Erst eine Untersuchung öffnen."); return; }
@@ -1355,7 +1849,7 @@
     const data = S.data;
     S.busyAsk = true; $("ask-btn").disabled = true; $("ask-btn").classList.add("loading");
     const out = $("answers"); clear(out);
-    S.latest = []; renderHistory();
+    S.latest = []; renderHistory(); renderFollowups();
     const slots = modes.map((m) => { const s = skeleton(modes.length > 1 ? MODE_LABEL[m] : ""); out.append(s); return s; });
     try {
       for (let i = 0; i < modes.length; i++) {
@@ -1383,12 +1877,14 @@
       loadList();
     } finally {
       S.busyAsk = false; $("ask-btn").disabled = false; $("ask-btn").classList.remove("loading");
+      renderFollowups();
     }
   }
   function setMode(mode) {
     S.mode = mode;
     for (const x of document.querySelectorAll(".seg-btn")) x.classList.toggle("active", x.dataset.mode === mode);
     $("mode-hint").textContent = MODE_HINT[mode];
+    if (S.data) renderFollowups();
   }
 
   // ---- Export / Import ----
@@ -1537,7 +2033,7 @@
       if (ev.key === "Enter") { const h = searchHits($("search").value); if (h.length) { ev.preventDefault(); pickSearch(h[0].id); } }
       if (ev.key === "Escape") { $("search").value = ""; $("search-res").hidden = true; $("search").blur(); ev.stopPropagation(); }
     });
-    $("legend-box").open = false; // eingeklappt, damit die Karte frei bleibt
+    $("legend-toggle").addEventListener("click", () => setLegendOpen($("legend-box").classList.contains("collapsed")));
     resetBeleg();
     window.addEventListener("resize", onResize);
     loadList();

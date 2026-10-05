@@ -28,6 +28,9 @@ class Settings:
     chunk_overlap: int = 100
     max_chunks_per_source: int = 8
     prefilter_top_n: int = 3
+    # Kosinus-Untergrenze im Vorfilter (2026-10-05, R1): Abschnitte darunter werden nicht extrahiert, auch wenn
+    # sie zu den Top-N ihrer Quelle gehören. Default 0.35 (Messung 3 Untersuchungen: 0 Hauptkanten verloren). 0 = aus. Messung siehe docs/fehler.md.
+    prefilter_min_sim: float = 0.35
     extract_workers: int = 8  # parallele Extraktionsaufrufe (2026-10-05, vorher fest 4)
     # Lückenprüfung nach der Extraktion. Default AUS (2026-10-05): Messung +62 % Kosten (4,7 auf 7,6 Cent),
     # mehr Kanten (+16), aber Karte zerfiel stärker (9 statt 2 Komponenten). Einschalten mit GAP_CHECK=1.
@@ -61,6 +64,7 @@ class Settings:
             chunk_overlap=int(_env("CHUNK_OVERLAP", str(d.chunk_overlap))),
             max_chunks_per_source=int(_env("MAX_CHUNKS_PER_SOURCE", str(d.max_chunks_per_source))),
             prefilter_top_n=int(_env("PREFILTER_TOP_N", str(d.prefilter_top_n))),
+            prefilter_min_sim=float(_env("PREFILTER_MIN_SIM", str(d.prefilter_min_sim))),
             extract_workers=max(1, int(_env("EXTRACT_WORKERS", str(d.extract_workers)))),
             gap_check=_env("GAP_CHECK", "1" if d.gap_check else "0").lower() in ("1", "true", "yes", "on"),
             basic_auth_user=_env("BASIC_AUTH_USER", ""),

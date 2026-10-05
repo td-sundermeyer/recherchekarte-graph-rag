@@ -39,7 +39,6 @@
         <div class="head-title">
           <h2 id="head-q">Keine Untersuchung geöffnet</h2>
           <div id="head-sub" class="head-sub"></div>
-          <div id="head-steps" class="head-steps" aria-label="Rechercheschritte" hidden></div>
           <div id="extend-err" class="warn-bar" role="alert" hidden></div>
         </div>
         <div class="head-actions">
@@ -69,6 +68,10 @@
           <button type="button" id="panel-btn" class="btn narrow-only" aria-label="Seitenpanel öffnen">Panel</button>
         </div>
       </div>
+      <div class="head-chips">
+        <div id="head-steps" class="head-steps" aria-label="Rechercheschritte" hidden></div>
+        <div id="core-row" class="core-row" hidden></div>
+      </div>
       <div id="metrics" class="metrics" hidden></div>
     </header>
 
@@ -94,10 +97,6 @@
         <div class="connect-foot"><span id="connect-msg" class="small-text muted" aria-live="polite"></span>
           <button type="button" id="connect-go" class="btn primary small" disabled>Verbindung suchen</button></div>
       </div>
-      <details class="float legend" id="legend-box" hidden>
-        <summary>Legende</summary>
-        <div id="legend" class="legend-body"></div>
-      </details>
       <div class="float zoom" id="zoom-box" hidden>
         <button type="button" id="zoom-in" class="btn icon" aria-label="Vergrößern">+</button>
         <button type="button" id="zoom-out" class="btn icon" aria-label="Verkleinern">−</button>
@@ -107,6 +106,13 @@
       </div>
       <div id="progress" class="progress-view" hidden></div>
     </div>
+    <section id="legend-box" class="legend-bar" aria-label="Legende" hidden>
+      <button type="button" id="legend-toggle" class="legend-toggle" aria-expanded="true" aria-controls="legend">
+        <span>Legende</span>
+        <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="m5 8 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div id="legend" class="legend-body"></div>
+    </section>
   </main>
 
   <aside id="right" aria-label="Details">
@@ -138,6 +144,7 @@
       </form>
       <div id="ask-status" class="muted small-text" aria-live="polite"></div>
       <div id="answers"></div>
+      <div id="followups"></div>
       <div id="history"></div>
     </div>
   </aside>

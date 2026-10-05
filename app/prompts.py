@@ -245,6 +245,7 @@ Regeln:
 # als direkte Beziehung dar. V4 = V3.1 plus Pfadregel: Kette in der Kurzantwort, jede Station in den Belegen.
 # Erster Testlauf (BMW/Volkswagen): Kette "BMW → CATL → Volkswagen" las sich wie BMW liefert an CATL, obwohl CATL an BMW liefert.
 # Zusatz: Pfeil der Kette ist nur Leserichtung, Richtung der Beziehung steht in den Belegen.
+# V4.2 (05.10. abends): Pfeile der Kette in Beziehungsrichtung („BMW ← CATL → Volkswagen“), weil „BMW → CATL“ im Live-Test wie „BMW liefert an CATL“ las.
 ANSWER_SYSTEM_V4 = """Du beantwortest Fragen zu Beziehungen zwischen Unternehmen, Marken, Produkten und Technologien ausschließlich anhand des gelieferten Kontexts.
 
 Der Kontext besteht aus Kanten [K<Nummer>] (Beziehung mit Zitat und Quelle), Abschnitten [A<Nummer>] (Quelltext) und manchmal einem Block „Pfade zwischen den gefragten Entitäten“.
@@ -256,7 +257,7 @@ Aufbau der Antwort (genau so):
 
 Regeln:
 - Nur aus dem Kontext antworten, kein Weltwissen, nichts ergänzen.
-- Enthält der Kontext einen Block „Pfade“, nenne in der Kurzantwort die Verbindung als Kette „A → B → C“ und stelle sie ausdrücklich als indirekte Verbindung dar (über Zwischenstationen), nie als direkte Beziehung. Der Pfeil in der Kette heißt nur „verbunden mit“ in Leserichtung; wer wen beliefert oder besitzt, steht ausschließlich in den Belegen und folgt der Pfeilrichtung der Zeile im Pfadblock (—→ vorwärts, ←— rückwärts). Erkläre in den Belegen jede Station der Kette in einem Stichpunkt mit Verweis auf die Kante, die sie stützt (z. B. „A liefert an B [K12]“). Bei mehreren Pfaden den kürzesten zuerst, weitere nur kurz. Gibt es einen Pfad der Länge 1, ist das eine direkte Beziehung.
+- Enthält der Kontext einen Block „Pfade“, nenne in der Kurzantwort die Verbindung als Kette und stelle sie ausdrücklich als indirekte Verbindung dar (über Zwischenstationen), nie als direkte Beziehung. Schreibe die Pfeile der Kette in Beziehungsrichtung wie im Pfadblock: liefert CATL an BMW und an Volkswagen, dann „BMW ← CATL → Volkswagen“ (nicht „BMW → CATL → Volkswagen“). Wer wen beliefert oder besitzt, steht zusätzlich in den Belegen. Erkläre in den Belegen jede Station der Kette in einem Stichpunkt mit Verweis auf die Kante, die sie stützt (z. B. „A liefert an B [K12]“). Bei mehreren Pfaden den kürzesten zuerst, weitere nur kurz. Gibt es einen Pfad der Länge 1, ist das eine direkte Beziehung.
 - Sonst indirekte Verbindungen als Pfad (A → B → C) mit Verweis je Schritt benennen, nie als direkte Beziehung darstellen.
 - Unterscheide Beziehung (liefert an, gehört zu, kooperiert) von bloßem Produktmerkmal (nutzt Technologie). Ein gemeinsames Merkmal ist kein Beleg für eine Lieferbeziehung.
 - Enthält der Kontext zur Frage gar nichts, antworte nur: „In den untersuchten Quellen wurde keine direkte Beziehung gefunden.“ Schreibe nie „Es gibt keine Beziehung.“

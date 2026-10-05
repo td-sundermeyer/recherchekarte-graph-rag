@@ -187,11 +187,19 @@ def run_investigation(
             by_source: dict[int, list[int]] = {}
             for gi, c in enumerate(res.chunks):
                 by_source.setdefault(c.source_idx, []).append(gi)
+            n_irrelevant = 0
             for gis in by_source.values():
                 sims = [(float(res.chunks[g].embedding @ qv), g) for g in gis]
                 sims.sort(reverse=True)
-                selected.extend(g for _, g in sims[: settings.prefilter_top_n])
+                top = sims[: settings.prefilter_top_n]
+                # 2026-10-05 (R1): Mindestähnlichkeit, Quellen ohne passenden Abschnitt entfallen ganz
+                keep = [g for s_, g in top if s_ >= settings.prefilter_min_sim]
+                if not keep:
+                    n_irrelevant += 1
+                selected.extend(keep)
             selected.sort()
+            if settings.prefilter_min_sim > 0 and n_irrelevant:
+                res.notes.append(f"{n_irrelevant} Quellen ohne Bezug zur Frage übersprungen")
         except llm.BudgetExceeded as e:
             budget_hit = True
             res.notes.append(f"Budget beim Embedding erreicht: {e}")

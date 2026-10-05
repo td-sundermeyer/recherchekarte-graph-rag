@@ -31,6 +31,8 @@ Neue Ideen nur unter „Später“ in `HANDOFF.md`.
 - Sichern und laden: `.venv\Scripts\python -m app.cli export <id> datei.json` und `... import datei.json`
 - E2E-Klicktest (Edge, nur dev, `requirements-dev.txt`, startet Server auf Port 8014, ein Frage-Aufruf unter 1 ct, arbeitet auf einer Kopie der Datenbank): `$env:E2E=1; .venv\Scripts\python -m pytest tests/e2e -q`
 - Tempo und Lückenprüfung: `EXTRACT_WORKERS` (parallele Extraktionsaufrufe, Default 8). `GAP_CHECK=1` schaltet die Lückenprüfung ein (Default aus, Messung siehe `docs/fehler.md`). Bericht als Markdown: `GET /api/investigations/{id}/report`.
+- Vorfilter: `PREFILTER_MIN_SIM` (Default 0.35, Kosinus-Untergrenze für Abschnitte, 0 = aus, Messung in `docs/fehler.md`).
+- Karten-Daten (`GET /api/investigations/{id}`): je Entität `relevance`, `in_question`, `summary` (Nachbarn nach Rolle), je Kante `relevance` (Fragen-Embeddings in `research_steps.question_embedding`, beim ersten Laden nachgerechnet, ohne Key `null`). Folgefragen ohne LLM: `GET /api/investigations/{id}/suggestions`.
 - Globale Kostenbremse `MAX_TOTAL_COST_USD` (Default 5.0), je Frage 0,05 USD.
 - Server: `.venv\Scripts\python -m uvicorn app.main:app --reload --port 8000`, Oberfläche unter http://127.0.0.1:8000
   (Basic Auth nur aktiv, wenn `BASIC_AUTH_USER` und `BASIC_AUTH_PASS` gesetzt sind; `/healthz` immer offen).

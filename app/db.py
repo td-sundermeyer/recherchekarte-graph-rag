@@ -66,7 +66,9 @@ _NEW_COLUMNS = (
     ("entities", "step_id", "INTEGER"),
     ("relations", "step_id", "INTEGER"),
     ("questions", "paths_json", "TEXT"),
+    ("research_steps", "question_embedding", "BLOB"),  # 2026-10-05 (R2): Embedding der Frage je Schritt
 )
+STEP_COLS = "id, investigation_id, question, created_at, n_sources_ok, n_new_relations, cost_usd, kind"
 _STEPS_MISSING = "SELECT 1 FROM investigations i WHERE NOT EXISTS (SELECT 1 FROM research_steps s WHERE s.investigation_id=i.id) LIMIT 1"
 
 
@@ -277,7 +279,72 @@ def list_investigations(db_path: str | None = None) -> list[dict]:
         con.close()
 
 
-def load_investigation(inv_id: int, db_path: str | None = None) -> dict:
+_EMBED_FAIL: dict[tuple[str, int], float] = {}  # (Datenbank, Untersuchung) -> Zeit des letzten Fehlschlags
+_EMBED_RETRY_S = 60.0
+
+
+def _step_vectors(con: sqlite3.Connection, inv_id: int, db_key: str) -> list[np.ndarray]:
+    """Embeddings der Fragen aller Rechercheschritte. Fehlende werden einmal berechnet (ein Aufruf, ca. 0,0001 USD),
+    gespeichert und als Aufruf `question_embed` protokolliert. Ohne Key oder bei Fehler: nur die vorhandenen,
+    nie eine Ausnahme (Fehlschlag wird 60 s lang nicht wiederholt)."""
+    import time
+
+    rows = con.execute("SELECT id, question, question_embedding FROM research_steps WHERE investigation_id=? "
+                       "ORDER BY id", (inv_id,)).fetchall()
+    vecs = [_blob_to_vec(r["question_embedding"]) for r in rows if r["question_embedding"]]
+    missing = [r for r in rows if not r["question_embedding"] and (r["question"] or "").strip()]
+    key = (db_key, inv_id)
+    # RELEVANCE_LAZY_EMBED=0 schaltet das Nachrechnen ab (E2E-Tests); sonst kurzer Versuch mit 8 s Grenze,
+    # damit das Öffnen einer Untersuchung nie minutenlang an einem langsamen API-Aufruf hängt (05.10.)
+    import os
+    if os.environ.get("RELEVANCE_LAZY_EMBED", "1") == "0":
+        return vecs
+    if missing and time.time() - _EMBED_FAIL.get(key, 0.0) > _EMBED_RETRY_S:
+        try:
+            from . import llm
+
+            tracker = llm.CostTracker(0.02, on_call=lambda c: log_calls([c], investigation_id=inv_id, con=con))
+            new = llm.embed(tracker, get_settings().embed_model, [r["question"] for r in missing], "question_embed",
+                            timeout=8)
+            for r, v in zip(missing, new):
+                con.execute("UPDATE research_steps SET question_embedding=? WHERE id=?", (_vec_to_blob(v), r["id"]))
+                vecs.append(np.asarray(v, dtype=np.float32))
+            con.commit()
+            _EMBED_FAIL.pop(key, None)
+        except Exception:  # Relevanz ist optional: ohne Key, Netz oder Budget bleibt sie leer
+            _EMBED_FAIL[key] = time.time()
+            try:
+                con.commit()
+            except sqlite3.Error:
+                pass
+    return vecs
+
+
+def _add_graph_info(con: sqlite3.Connection, inv_id: int, db_key: str, inv_question: str, entities: list[dict],
+                    relations: list[dict], steps: list[dict], with_relevance: bool) -> None:
+    """Ergänzt in_question, relevance (R2) und summary (R4) an Entitäten und Relationen (in place)."""
+    from . import graphinfo
+
+    texts = [inv_question, *(st.get("question") for st in steps)]
+    inq = graphinfo.entity_in_question([t for t in texts if t], entities)
+    qvecs = _step_vectors(con, inv_id, db_key) if with_relevance and relations else []
+    chunk_vecs: dict[int, np.ndarray] = {}
+    if qvecs:
+        for r in con.execute("SELECT DISTINCT c.id, c.embedding FROM evidence ev JOIN chunks c ON c.id=ev.chunk_id "
+                             "JOIN relations r ON r.id=ev.relation_id WHERE r.investigation_id=? "
+                             "AND c.embedding IS NOT NULL", (inv_id,)):
+            chunk_vecs[r["id"]] = _blob_to_vec(r["embedding"])
+    for r in relations:
+        r["relevance"] = graphinfo.relation_relevance([ev["chunk_id"] for ev in r["evidences"]], chunk_vecs, qvecs)             if qvecs else None
+    summaries = graphinfo.entity_summaries(entities, relations)
+    for e in entities:
+        e["in_question"] = e["id"] in inq
+        e["relevance"] = graphinfo.entity_relevance(e["id"], relations, e["in_question"])
+        e["summary"] = summaries.get(e["id"], {})
+
+
+def load_investigation(inv_id: int, db_path: str | None = None, with_relevance: bool = True) -> dict:
+    """with_relevance=False: keine Fragen-Embeddings berechnen (kein API-Aufruf), relevance bleibt None."""
     con = _open(db_path)
     try:
         inv = con.execute("SELECT * FROM investigations WHERE id=?", (inv_id,)).fetchone()
@@ -324,7 +391,9 @@ def load_investigation(inv_id: int, db_path: str | None = None) -> dict:
             d["paths"] = json.loads(d.pop("paths_json", None) or "[]")
             questions.append(d)
         steps = [dict(r) for r in con.execute(
-            "SELECT * FROM research_steps WHERE investigation_id=? ORDER BY id", (inv_id,))]
+            f"SELECT {STEP_COLS} FROM research_steps WHERE investigation_id=? ORDER BY id", (inv_id,))]
+        _add_graph_info(con, inv_id, str(db_path or get_settings().db_path), inv_d["question"], entities, relations,
+                        steps, with_relevance)
         from .conflicts import find_conflicts
         conflicts = [{"a": a, "b": b, "grund": g} for a, b, g in find_conflicts(relations)]
         return {"investigation": inv_d, "sources": sources, "entities": entities,
@@ -424,7 +493,8 @@ def export_investigation(inv_id: int, db_path: str | None = None) -> dict:
             "aliases": _rows(con, "SELECT a.* FROM aliases a JOIN entities e ON e.id=a.entity_id "
                                   "WHERE e.investigation_id=? ORDER BY a.id", (inv_id,)),
             "relations": _rows(con, "SELECT * FROM relations WHERE investigation_id=? ORDER BY id", (inv_id,)),
-            "steps": _rows(con, "SELECT * FROM research_steps WHERE investigation_id=? ORDER BY id", (inv_id,)),
+            "steps": _rows(con, f"SELECT {STEP_COLS} FROM research_steps WHERE investigation_id=? ORDER BY id",
+                           (inv_id,)),
             "evidence": _rows(con, "SELECT ev.* FROM evidence ev JOIN relations r ON r.id=ev.relation_id "
                                    "WHERE r.investigation_id=? ORDER BY ev.id", (inv_id,)),
             "questions": _rows(con, "SELECT * FROM questions WHERE investigation_id=? ORDER BY id", (inv_id,)),

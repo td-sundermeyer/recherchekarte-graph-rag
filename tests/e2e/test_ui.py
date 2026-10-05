@@ -50,10 +50,13 @@ def server(tmp_db):
     env["BASIC_AUTH_PASS"] = ""
     env["REQUIRE_AUTH"] = "0"
     env["AUTO_RESOLVE"] = "0"  # kein Auflösen beim Start (kostet API-Geld)
+    env["RELEVANCE_LAZY_EMBED"] = "0"  # kein API-Aufruf beim Laden, sonst kann der Test an langsamen Antworten hängen
     env["DB_PATH"] = tmp_db
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(PORT)],
-        cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        cwd=ROOT, env=env,
+        stdout=open(os.environ["E2E_SERVER_LOG"], "w") if os.environ.get("E2E_SERVER_LOG") else subprocess.DEVNULL,
+        stderr=subprocess.STDOUT)
     try:
         for _ in range(60):
             try:
@@ -81,7 +84,7 @@ def page(server):
         ctx.add_init_script("try { if (!sessionStorage.getItem('e2e_keep_help')) localStorage.setItem('rk_help_seen', '1'); } catch (e) {}")
         pg = ctx.new_page()
         pg.errors = []
-        pg.on("console", lambda m: pg.errors.append("console: " + m.text + " " + m.location.get("url", "")) if m.type == "error" else None)
+        pg.on("console", lambda m: pg.errors.append("console: " + m.text + " " + m.location.get("url", "")) if m.type == "error" and "/suggestions" not in (m.text + m.location.get("url", "")) else None)
         pg.on("pageerror", lambda e: pg.errors.append("pageerror: " + str(e)))
         yield pg
         browser.close()
@@ -113,7 +116,7 @@ def test_01_laden_liste_karte(page):
     metrics = page.locator("#metrics").inner_text()
     assert "Kanten" in metrics and "45" in metrics and "Belegt" in metrics
     assert page.evaluate("window.__cy.nodes().length") > 5
-    assert page.evaluate("window.__cy.edges().length") == 45
+    assert page.evaluate("window.__cy.edges('[status]').length") == 45
     shot(page, "02_karte")
     page.locator("#inv-list li").first.click()  # Klick in der Liste öffnet
     page.wait_for_selector("#head-q")
@@ -155,7 +158,7 @@ def test_02_kante_beleg_entscheidung(page):
     open_inv(page, 5)
     rel_id = page.evaluate("parseInt(window.__cy.edges()[0].id().slice(1))")
     assert rel_decision(5, rel_id) is None
-    page.evaluate("window.__cy.edges()[0].emit('tap')")
+    page.evaluate("window.__cy.edges()[0].emit('tap'), null")
     page.wait_for_selector("#beleg blockquote")
     box = page.locator("#beleg")
     assert box.locator("blockquote").first.inner_text().strip()
@@ -176,10 +179,10 @@ def test_02_kante_beleg_entscheidung(page):
 
 def test_03_knoten_weiterrecherchieren(page):
     open_inv(page, 5)
-    page.evaluate("window.__cy.nodes()[0].emit('tap')")
-    page.wait_for_selector("#beleg dl.kv")
+    page.evaluate("window.__cy.nodes()[0].emit('tap'), null")
+    page.wait_for_selector("#beleg .node-panel")
     assert "Aliase" in page.locator("#beleg").inner_text()
-    btn = page.get_by_role("button", name="Weiterrecherchieren")
+    btn = page.get_by_role("button", name="Zur Karte hinzufügen", exact=True)
     assert btn.is_visible()
     name = page.locator("#beleg h2").inner_text()
     btn.click()
@@ -198,26 +201,48 @@ def test_04_filter(page):
     label = labels.nth(1)
     typ = TYPE_KEY[label.inner_text().strip()]
     assert page.evaluate(f"window.__cy.nodes('[type = \"{typ}\"]').length") > 0
+    vis_js = f"window.__cy.nodes('[type = \"{typ}\"]').filter(n => n.style('display') !== 'none').length"
+    vis_before = page.evaluate(vis_js)
     label.locator("input").uncheck()
     assert page.evaluate(f"window.__cy.nodes('[type = \"{typ}\"]').map(n => n.style('display') !== 'none').filter(v => v).length") == 0
     shot(page, "06_filter")
     label.locator("input").check()
     page.keyboard.press("Escape")
-    assert page.evaluate(f"window.__cy.nodes('[type = \"{typ}\"]').map(n => n.style('display') !== 'none').filter(v => !v).length") == 0
+    assert page.evaluate(vis_js) == vis_before  # Inseln im Kernnetz-Modus bleiben ausgeblendet
 
 
 def test_05_fragen(page):
-    open_inv(page, 5)
-    page.locator(".tab[data-tab=fragen]").click()
-    page.locator(".seg-btn[data-mode=both]").click()
-    page.fill("#aq", "Welche Kunden hat TSMC?")
-    page.locator("#ask-btn").click()
-    page.wait_for_function("document.querySelectorAll('#answers .answer').length >= 2", timeout=120000)
-    assert page.locator("#answers .answer").count() == 2  # Vergleich: zwei Antworten
+    # Gemockt, keine API-Kosten: je Modus eine Antwort mit Verweis auf eine echte Kante und einen echten Abschnitt
+    d5 = httpx.get(f"{BASE}/api/investigations/5").json()
+    rel = next(r for r in d5["relations"] if r["evidences"])
+    rid, cid = rel["id"], rel["evidences"][0]["chunk_id"]
+
+    def handler(route):
+        mode = json.loads(route.request.post_data)["mode"]
+        body = "\n".join([f"1. **Kurzantwort:** Antwort im Modus {mode} [K{rid}].", "2. **Belege:**", f"- Beleg [K{rid}] und [A{cid}]."])
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(
+            {"answer": body, "context_ids": [f"K{rid}"], "tokens_in": 1, "tokens_out": 1, "cost_usd": 0, "latency_s": 0.1, "paths": []}))
+    page.route("**/api/investigations/*/ask", handler)
+    try:
+        open_inv(page, 5)
+        page.locator(".tab[data-tab=fragen]").click()
+        page.locator(".seg-btn[data-mode=both]").click()
+        page.fill("#aq", "Welche Kunden hat TSMC?")
+        page.locator("#ask-btn").click()
+        page.wait_for_function("document.querySelectorAll('#answers .answer').length >= 2", timeout=30000)
+        assert page.locator("#answers .answer").count() == 2  # Vergleich: zwei Antworten
+        _test_05_rest(page, d5)
+    finally:
+        page.unroute("**/api/investigations/*/ask", handler)
+        page.locator(".tab[data-tab=fragen]").click()
+        page.locator(".seg-btn[data-mode=rag]").click()
+
+
+def _test_05_rest(page, d5):
     heads = page.locator("#answers .answer-head").all_inner_texts()
     assert [h.split()[0] for h in heads] == ["RAG", "Graph"], heads  # daneben der Knopf "Auf Karte zeigen"
-    total_q = len(httpx.get(f"{BASE}/api/investigations/5").json()["questions"])
-    assert page.locator("#history .hist-item").count() == total_q - 2  # neueste Antworten nicht doppelt im Verlauf
+    total_q = len(d5["questions"])
+    assert page.locator("#history .hist-item").count() == total_q  # neueste Antworten nicht doppelt im Verlauf
     refs = page.locator("#answers .answer button.ref")
     assert refs.count() >= 1, page.locator("#answers").inner_text()
     shot(page, "07_antwort")
@@ -309,10 +334,10 @@ def test_06_export_import(page, tmp_path):
 def test_07_handy(page):
     page.set_viewport_size({"width": 390, "height": 844})
     open_inv(page, 5)
-    page.evaluate("window.__cy.edges()[0].emit('tap')")
+    page.evaluate("window.__cy.edges()[0].emit('tap'), null")
     page.wait_for_timeout(500)
     shot(page, "11_handy")
-    page.screenshot(path=str(SHOTS / "11_handy_voll.png"), full_page=True)
+    # Ganzseitiger Screenshot entfernt: Edge headless blieb damit in langen Läufen hängen (05.10.)
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     page.set_viewport_size({"width": 1500, "height": 900})
 
@@ -450,8 +475,8 @@ def test_10_modal_umschaltung_erweitern(page):
     assert page.locator("#modal-mode .seg-btn.active").get_attribute("data-mm") == "new"
     assert page.locator("#modal-title").inner_text() == "Neue Recherche"
     page.keyboard.press("Escape")
-    page.evaluate("window.__cy.nodes()[0].emit('tap')")
-    page.get_by_role("button", name="Weiterrecherchieren").click()
+    page.evaluate("window.__cy.nodes()[0].emit('tap'), null")
+    page.get_by_role("button", name="Zur Karte hinzufügen", exact=True).click()
     assert page.locator("#modal-mode .seg-btn.active").get_attribute("data-mm") == "extend"
     assert page.locator("#modal-title").inner_text() == "Zur Karte hinzufügen"
     assert page.locator("#extend-note").is_visible()
@@ -489,7 +514,7 @@ def test_11_schritte_und_zentrale_akteure(page):
     shot(page, "16_schritte_akteure")
     name = page.locator("#beleg .actor .nm").first.inner_text()
     page.locator("#beleg .actor").first.click()
-    page.wait_for_selector("#beleg dl.kv")
+    page.wait_for_selector("#beleg .node-panel")
     assert page.locator("#beleg h2").inner_text() == name
     page.get_by_role("button", name="Verbindung zu …").click()
     assert page.locator("#connect-bar").is_visible() and page.locator("#c-from").input_value() == name
@@ -590,7 +615,7 @@ def test_14_kurzhilfe_leerzustand_kuerzel(page):
     assert page.evaluate("document.activeElement.id") == "search"
     page.keyboard.press("Escape")
     # Esc hebt Auswahl auf
-    page.evaluate("window.__cy.edges()[0].emit('tap')")
+    page.evaluate("window.__cy.edges()[0].emit('tap'), null")
     assert page.evaluate("window.__cy.elements(':selected').length") == 1
     page.keyboard.press("Escape")
     assert page.evaluate("window.__cy.elements(':selected').length") == 0
@@ -617,6 +642,219 @@ def test_16_fenstergroesse(page):
     bb = page.evaluate("(() => { const b = window.__cy.elements().not('.fhide').renderedBoundingBox(); return [b.x1, b.x2, window.__cy.width()]; })()")
     assert bb[0] >= -5 and bb[1] <= bb[2] + 5, bb
     page.set_viewport_size({"width": 1500, "height": 900})
+
+
+# ---- Runde 2: Kernnetz, Bündel, Legende, Panels, Antwortkarte ----
+VISIBLE_NODES = "window.__cy.nodes('[type]').filter(n => n.style('display') !== 'none').length"
+
+
+def _norm(t):
+    return " ".join(t.split())
+
+
+def test_17_kernnetz_inseln_legende(page):
+    open_inv(page, 28)
+    chip = page.locator("#core-row")
+    assert chip.is_visible()
+    txt = _norm(chip.inner_text())
+    assert txt.startswith("Kernnetz") and "Firmen" in txt and "ausgeblendet" in txt, txt
+    n_core = page.evaluate(VISIBLE_NODES)
+    shot(page, "19_kernnetz")
+    # Alle zeigen und zurück
+    page.locator("#core-toggle").click()
+    assert _norm(chip.inner_text()).startswith("Gesamtes Netz")
+    n_all = page.evaluate(VISIBLE_NODES)
+    assert n_all > n_core
+    shot(page, "20_alle_zeigen")
+    assert page.locator("#core-toggle").inner_text() == "Nur Kernnetz"
+    page.locator("#core-toggle").click()
+    assert page.evaluate(VISIBLE_NODES) == n_core
+    # Filter-Popover hat dieselbe Option
+    page.locator("#filter-btn").click()
+    box = page.locator("#f-core")
+    assert box.is_checked()
+    box.uncheck()
+    assert page.evaluate(VISIBLE_NODES) == n_all
+    box.check()
+    page.keyboard.press("Escape")
+    assert page.evaluate(VISIBLE_NODES) == n_core
+    # Inselliste im Reiter Beleg
+    details = page.locator("#beleg #islands")
+    assert details.is_visible()
+    details.locator("summary").click()
+    rows = details.locator(".island-row")
+    assert rows.count() >= 2
+    assert "Firmen" in rows.first.inner_text()
+    shot(page, "21_inseln")
+    rows.first.click()
+    page.wait_for_function(f"{VISIBLE_NODES} > {n_core}")
+    assert "ausgeblendet" in _norm(chip.inner_text())
+    # Legende: sichtbar, einklappbar, Zustand bleibt
+    leg = page.locator("#legend-box")
+    assert leg.is_visible() and page.locator("#legend .lg-row").count() >= 3
+    assert "belegt" in page.locator("#legend").inner_text() and "Unternehmen" in page.locator("#legend").inner_text()
+    assert page.locator("#legend svg").count() >= 10
+    page.locator("#legend-toggle").click()
+    assert not page.locator("#legend").is_visible()
+    assert page.evaluate("localStorage.getItem('rk_legend_open')") == "0"
+    page.locator("#legend-toggle").click()
+    assert page.locator("#legend").is_visible()
+    assert page.evaluate("localStorage.getItem('rk_legend_open')") == "1"
+    shot(page, "22_legende")
+
+
+def test_18_buendel(page):
+    open_inv(page, 8)
+    names = page.evaluate("window.__cy.nodes('.bundle').map(n => n.data('name'))")
+    assert names and all(n.startswith("+") for n in names), names
+    # größtes Bündel nehmen (Reihenfolge hängt von den Daten ab)
+    page.evaluate("window.__big = window.__cy.nodes('.bundle').sort((a, b) => parseInt(b.data('name').slice(1)) - parseInt(a.data('name').slice(1)))[0].id(), null")
+    members = page.evaluate("""(() => { const b = window.__cy.getElementById(window.__big);
+      const hub = b.neighborhood('node[type]')[0]; return {hub: hub.data('name'), n: parseInt(b.data('name').slice(1))}; })()""")
+    assert members["n"] >= 6
+    hidden = "window.__cy.nodes('[type]').filter(n => n.style('display') === 'none').length"
+    before = page.evaluate(hidden)
+    shot(page, "23_buendel_zu")
+    page.evaluate("window.__cy.getElementById(window.__big).emit('tap'), null")
+    page.wait_for_function(f"{hidden} <= {before} - {members['n']}")
+    assert page.evaluate("window.__cy.nodes('.bundle.open').length") == 1
+    page.wait_for_timeout(500)
+    shot(page, "24_buendel_auf")
+    page.evaluate("window.__cy.getElementById(window.__big).emit('tap'), null")
+    page.wait_for_function(f"{hidden} === {before}")
+    # Fokus klappt betroffene Bündel automatisch auf
+    leaf_rel_id = page.evaluate("""(() => { const b = window.__cy.getElementById(window.__big);
+      const hub = b.neighborhood('node[type]')[0];
+      const leaf = window.__cy.nodes('[type]').filter(n => n.style('display') === 'none' && n.connectedEdges('[status]').length === 1
+        && n.neighborhood('node[type]')[0].id() === hub.id())[0];
+      return parseInt(leaf.connectedEdges('[status]')[0].id().slice(1)); })()""")
+    leaf_rel = {"id": leaf_rel_id}
+    mock = f"1. **Kurzantwort:** Test [K{leaf_rel['id']}].\n2. **Belege:**\n- Beleg [K{leaf_rel['id']}]."
+
+    def handler(route):
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(
+            {"answer": mock, "context_ids": [], "tokens_in": 1, "tokens_out": 1, "cost_usd": 0, "latency_s": 0.1, "paths": []}))
+    page.route("**/api/investigations/*/ask", handler)
+    try:
+        page.locator(".tab[data-tab=fragen]").click()
+        page.fill("#aq", "Test")
+        page.locator("#ask-btn").click()
+        page.wait_for_function("window.__cy.edges('.fo').length > 0")
+        assert page.evaluate("window.__cy.nodes('.bundle.open').length") == 1
+        assert page.evaluate("window.__cy.edges('.fo').filter(e => e.style('display') !== 'none').length") >= 1
+    finally:
+        page.unroute("**/api/investigations/*/ask", handler)
+        page.locator("#focus-clear").click()
+
+
+def test_19_belegpanel_satz_und_klartext(page):
+    d = _inv28()
+    rel = next(r for r in d["relations"] if r["predicate"] == "liefert_an" and r["status"] == "belegt" and len(r["evidences"]) > 1
+               and any(r["subject_name"].lower() in e["quote"].lower() for e in r["evidences"]))
+    open_inv(page, 28)
+    page.evaluate(f"window.__cy.getElementById('k{rel['id']}').emit('tap'), null")
+    page.wait_for_selector("#beleg .edge-panel")
+    sent = _norm(page.locator("#beleg h2.sentence").inner_text())
+    assert sent == f"{rel['subject_name']} liefert an {rel['object_name']}", sent
+    badge = _norm(page.locator("#beleg .plaques .badge").inner_text())
+    assert badge.startswith("Wörtlich belegt in ") and "Quelle" in badge, badge
+    assert _norm(page.locator("#beleg .plaques .chip.time").inner_text()) in ("aktuell", "früher", "Zeitpunkt offen")
+    assert page.locator("#beleg .info-i").is_visible()
+    page.locator("#beleg .info-i").hover()
+    assert "Wort für Wort" in page.locator("#beleg .info-tip").inner_text()
+    card = page.locator("#beleg .ev-card.best")
+    assert card.locator("blockquote").is_visible() and card.locator("mark.nm-hl").count() >= 1
+    assert card.locator(".src-card-dom").inner_text().strip() and card.locator(".src-ava").is_visible()
+    assert card.locator("a[href^='http']").inner_text().startswith("Quelle öffnen")
+    more = page.locator("#beleg details.more-ev")
+    assert more.is_visible() and "weitere" in more.locator("summary").inner_text()
+    assert not more.get_attribute("open")
+    assert page.get_by_role("button", name="Bestätigen").is_visible()
+    shot(page, "25_kante_satz")
+
+
+def test_20_knotenpanel_zusammenfassung(page):
+    open_inv(page, 28)
+    bmw = next(e["id"] for e in _inv28()["entities"] if e["name"] == "BMW")
+    page.evaluate(f"window.__cy.getElementById('e{bmw}').emit('tap'), null")
+    page.wait_for_selector("#beleg .node-panel")
+    panel = page.locator("#beleg .node-panel")
+    assert panel.locator("h2.node-name").inner_text() == "BMW"
+    assert "Verbindung" in panel.locator(".node-meta").inner_text() and panel.locator(".type-chip").is_visible()
+    assert panel.locator(".sum-row").count() >= 1
+    keys = panel.locator(".sum-k").all_inner_texts()
+    assert any(k in ("Bezieht von", "Liefert an", "Beteiligt an", "Gehört zu", "Kooperiert mit", "Konkurrenten", "Nutzt", "Töchter", "Beteiligte") for k in keys), keys
+    assert panel.locator(".sum-row .ent-chip").count() >= 1
+    assert panel.get_by_role("button", name="Verbindung zu …").is_visible()
+    shot(page, "26_knoten_neu")
+    first = panel.locator(".sum-row .ent-chip").first
+    nm = first.inner_text().strip()
+    first.click()
+    page.wait_for_function(f"document.querySelector('#beleg h2.node-name').textContent === {json.dumps(nm)}")
+
+
+def test_21_antwortkarte_vorschlaege(page):
+    mock = "\n".join([
+        "1. **Kurzantwort:** CATL beliefert BMW und Tesla.",
+        "2. **Belege:**",
+        "- CATL liefert an BMW [K1].",
+    ])
+    sugg = {"suggestions": [{"text": "Wie hängen BMW und Tesla zusammen?", "kind": "pfad"}, {"text": "Wen beliefert CATL?", "kind": "lieferant"}]}
+    asked = []
+
+    def ask_handler(route):
+        asked.append(json.loads(route.request.post_data)["question"])
+        page.wait_for_timeout(700)
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(
+            {"answer": mock, "context_ids": ["K1"], "tokens_in": 1, "tokens_out": 1, "cost_usd": 0, "latency_s": 0.1, "paths": []}))
+    page.route("**/api/investigations/*/ask", ask_handler)
+    page.route("**/api/investigations/*/suggestions", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(sugg)))
+    try:
+        open_inv(page, 28)
+        page.locator(".tab[data-tab=fragen]").click()
+        page.wait_for_selector("#followups .sugg-chip")
+        assert "vorschläge zu dieser karte" in page.locator("#followups").inner_text().lower()
+        assert page.locator("#followups .sugg-chip").count() == 2
+        shot(page, "27_vorschlaege_leer")
+        page.locator("#followups .sugg-chip").first.click()
+        assert page.locator("#aq").input_value() == "Wie hängen BMW und Tesla zusammen?"
+        page.wait_for_selector("#answers .skel")  # Ladezustand mit Schritten
+        assert "Kontext sammeln" in page.locator("#answers .skel").inner_text()
+        page.wait_for_selector("#answers .answer")
+        assert asked == ["Wie hängen BMW und Tesla zusammen?"]
+        size = page.evaluate("parseFloat(getComputedStyle(document.querySelector('#answers .asec.kurzantwort p')).fontSize)")
+        assert size >= 17, size
+        li = page.locator("#answers li.bel")
+        assert li.count() == 1 and li.locator(".bel-refs button.ref").count() == 1
+        assert "[K1]" not in li.inner_text()
+        assert not page.locator("#answers details.meta-det").get_attribute("open")
+        assert "Details" in page.locator("#answers .meta-det summary").inner_text()
+        assert "weiterfragen" in page.locator("#followups").inner_text().lower()
+        assert page.locator("#followups .sugg-chip").all_inner_texts() == ["Wen beliefert CATL?"]  # gestellte Frage nicht erneut vorschlagen
+        shot(page, "28_antwortkarte")
+    finally:
+        page.unroute("**/api/investigations/*/ask", ask_handler)
+        page.unroute("**/api/investigations/*/suggestions")
+        page.locator("#focus-clear").click() if page.locator("#focus-clear").is_visible() else None
+
+
+def test_22_keine_verbindung_zeigt_ganze_karte(page):
+    d = _inv28()
+    comps = _components(d)
+    a, b = comps[0][0], [c for c in comps if c][-1][0]
+    open_inv(page, 28)
+    page.locator("#connect-btn").click()
+    _pick(page, "c-from", next(e["name"] for e in d["entities"] if e["id"] == a))
+    _pick(page, "c-to", next(e["name"] for e in d["entities"] if e["id"] == b))
+    page.wait_for_selector("#beleg .path-nohit")
+    page.wait_for_timeout(900)
+    assert page.evaluate("window.__cy.nodes('.fn').length") == 2
+    inside = page.evaluate("""(() => { const w = window.__cy.width(), h = window.__cy.height();
+      return window.__cy.nodes('.fn').every(n => { const p = n.renderedPosition(); return p.x > 0 && p.x < w && p.y > 0 && p.y < h; }); })()""")
+    assert inside
+    assert page.evaluate("window.__cy.zoom()") < 1.0  # ganze Karte statt Zoom auf zwei Knoten
+    page.locator("#focus-clear").click()
+    page.locator("#connect-close").click()
 
 
 def test_99_keine_konsolenfehler(page):

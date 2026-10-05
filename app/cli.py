@@ -34,7 +34,7 @@ def cmd_run(a) -> int:
     except TotalBudgetExceeded as e:
         print(f"Abbruch: {e}", file=sys.stderr)
         return 2
-    data = db.load_investigation(inv_id)
+    data = db.load_investigation(inv_id, with_relevance=False)
     print(f"\n{'Status':<16}{'Subjekt':<24}{'Prädikat':<20}{'Objekt':<24}Zitat")
     for r in data["relations"]:
         q = _cut(r["evidences"][0]["quote"], 90) if r["evidences"] else ""
@@ -136,13 +136,13 @@ def cmd_extend(a) -> int:
     if step_id is None:
         print("Untersuchung nicht gefunden oder nicht fertig.", file=sys.stderr)
         return 2
-    before = db.load_investigation(a.id)
+    before = db.load_investigation(a.id, with_relevance=False)
     try:
         info = extend_and_store(a.id, step_id, a.question, n_sources=a.sources, progress=_p)
     except TotalBudgetExceeded as e:
         print(f"Abbruch: {e}", file=sys.stderr)
         return 2
-    after = db.load_investigation(a.id)
+    after = db.load_investigation(a.id, with_relevance=False)
     print(f"\nErweitert (Schritt {step_id}): {info}")
     print(f"Kanten: {len(before['relations'])} -> {len(after['relations'])}, "
           f"Entitäten: {len(before['entities'])} -> {len(after['entities'])}")

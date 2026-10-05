@@ -261,7 +261,7 @@ def entity_path(inv_id: int, a: int, b: int):
     if a == b:
         raise HTTPException(400, "a und b müssen verschiedene Entitäten sein.")
     try:
-        data = db.load_investigation(inv_id)
+        data = db.load_investigation(inv_id, with_relevance=False)
     except KeyError as e:
         raise HTTPException(404, str(e.args[0]))
     ids = {e["id"] for e in data["entities"]}
@@ -279,6 +279,17 @@ def entity_path(inv_id: int, a: int, b: int):
             st["status"] = r["status"]
         out.append(steps)
     return {"paths": out}
+
+
+@app.get("/api/investigations/{inv_id}/suggestions")
+def investigation_suggestions(inv_id: int):
+    """Bis zu 6 Folgefragen, deterministisch aus dem Graphen (kein LLM, kostenlos), 2026-10-05."""
+    from .graphinfo import suggestions
+    try:
+        data = db.load_investigation(inv_id, with_relevance=False)
+    except KeyError as e:
+        raise HTTPException(404, str(e.args[0]))
+    return {"suggestions": suggestions(data["entities"], data["relations"])}
 
 
 class DecisionBody(BaseModel):
@@ -311,7 +322,7 @@ def report(inv_id: int):
     """Bericht als Markdown-Download, rein aus der Datenbank (2026-10-05)."""
     from .report import build_report
     try:
-        data = db.load_investigation(inv_id)
+        data = db.load_investigation(inv_id, with_relevance=False)
     except KeyError as e:
         raise HTTPException(404, str(e.args[0]))
     return Response(build_report(data), media_type="text/markdown; charset=utf-8",
