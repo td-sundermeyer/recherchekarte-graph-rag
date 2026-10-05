@@ -17,8 +17,7 @@ Stand: 2026-10-05 nachts | Zuletzt: Claude Code (Opus als Planer, Arbeit über S
 - Extraktions-Prompt V3 (Zeitbezug, Richtung gehoert_zu).
 
 ## Tag 2 (05.10. früh): was dazukam
-- Dockerfile-Fehler gefunden und behoben (wörtliches `
-` im ENV-Block hätte den Build gebrochen), Test dafür.
+- Dockerfile-Fehler gefunden und behoben (wörtliches `\n` im ENV-Block hätte den Build gebrochen), Test dafür.
 - Qualitätsprobe mit KI-Richter (`docs/qualitaet.md`): „belegt“ heißt Zitat existiert, inhaltlich getragen 64 %, unscharf 0 von 11. Hinweis dazu jetzt in der Legende der Oberfläche.
 - Modellvergleich nano gegen mini, Prompt V4 gemessen und verworfen (schlechter), V3 bleibt aktiv.
 - Belastungsproben (`docs/smoke.md`), daraus: doppelt so viele Kandidaten abrufen, erste n ladbare nehmen; msn.com gefiltert (Lidar-Frage 2 → 8 Quellen).
