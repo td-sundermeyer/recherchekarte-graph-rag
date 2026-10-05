@@ -30,3 +30,9 @@ def test_strip_keeps_german_nouns():
     q = "Welche Batteriezellenhersteller beliefern Volkswagen und BMW?"
     assert strip_added_names("CATL Volkswagen Belieferung", q) == "Volkswagen Belieferung"
     assert strip_added_names("BMW Batteriezellen Hersteller", q) == "BMW Batteriezellen Hersteller"
+
+
+def test_comparison_reviews_filtered():
+    assert not is_useful_url("https://www.digitaltrends.com/photography/fujifilm-x-t4-vs-sony-a6600/")
+    assert not is_useful_url("https://www.trustedreviews.com/versus/fujifilm-x-h2-vs-sony-a7-iv-4287489")
+    assert is_useful_url("https://www.techtimes.com/articles/322329/20260730/sony-bids-tamron-deal.htm")

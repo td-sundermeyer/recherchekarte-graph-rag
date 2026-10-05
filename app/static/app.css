@@ -298,3 +298,22 @@ blockquote.chunk-text { white-space: pre-wrap; max-height: 60vh; overflow-y: aut
   .modal-card { border-radius: 14px 14px 0 0; padding: var(--s4); }
   .btn span.lbl { display: none; }
 }
+
+/* Antwortaufbau, Hinweise */
+.scope-hint { margin-top: var(--s2); color: var(--faint); text-align: center; line-height: 1.4; }
+.scope-link { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.tip { margin: 6px 0 var(--s2); line-height: 1.4; }
+.asec { margin: 8px 0; }
+.asec:first-child { margin-top: 0; }
+.asec-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); margin-bottom: 2px; }
+.asec .asec-body p { margin: 2px 0; }
+.asec.kurzantwort { border-left: 3px solid var(--accent); padding: 2px 0 2px 10px; }
+.asec.kurzantwort .asec-title { color: var(--accent); }
+.asec.kurzantwort .asec-body p { font-size: 15px; line-height: 1.45; }
+.asec.nicht-belegt { display: flex; gap: 8px; align-items: flex-start; background: var(--warn-soft); border: 1px solid var(--warn-line); border-radius: var(--r-sm); padding: 8px 10px; }
+.asec.nicht-belegt .asec-title { color: var(--warn); }
+.asec-ico { flex: none; width: 16px; height: 16px; margin-top: 1px; border-radius: 50%; background: var(--warn); color: #fff; font: italic 700 11px/16px Georgia, serif; text-align: center; }
+.asec-body { min-width: 0; flex: 1; }
+.renew { margin: calc(-1 * var(--s1)) 0 var(--s3); }
+.renew-btn { font-size: 12.5px; min-height: 28px; }
+.hist-item > .renew { margin: 0 0 var(--s3); }

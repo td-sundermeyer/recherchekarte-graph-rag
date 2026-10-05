@@ -107,6 +107,7 @@
         <div id="mode-hint" class="muted small-text hint"></div>
         <button type="submit" id="ask-btn" class="btn primary block"><span class="spin" aria-hidden="true"></span><span>Fragen</span></button>
         <div class="muted small-text kbd-hint">Strg + Enter sendet</div>
+        <div id="ask-scope" class="small-text scope-hint"></div>
       </form>
       <div id="ask-status" class="muted small-text" aria-live="polite"></div>
       <div id="answers"></div>
@@ -124,6 +125,7 @@
     <form id="new-form">
       <label for="nq" class="field-label">Frage</label>
       <textarea id="nq" rows="4" maxlength="500" placeholder="Welche Beziehungen interessieren dich? Je konkreter die Frage, desto besser die Karte."></textarea>
+      <div class="muted small-text tip">Tipp: Nach Beziehungen fragen, z. B. „Wer liefert … an …?“, „Wem gehört …?“, „Mit wem kooperiert …?“. Allgemeine Fragen finden eher Testberichte als Belege.</div>
       <div class="chips" aria-label="Beispielfragen" id="examples"></div>
       <div class="slider-row">
         <label for="nn" class="field-label">Anzahl Quellen</label>

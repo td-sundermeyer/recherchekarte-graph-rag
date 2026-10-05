@@ -21,7 +21,7 @@
   };
   const EXAMPLES = [
     "Welche Kunden hat TSMC und wer konkurriert mit TSMC in der Chipfertigung?",
-    "Welche Batteriezellenhersteller beliefern Volkswagen, BMW und Mercedes?",
+    "Welche Zulieferer liefern Bildsensoren an Sony, Canon und Nikon?",
     "Mit welchen Unternehmen kooperiert Siemens Energy?",
   ];
   const STEPS = ["Suche", "Laden", "Abschnitte", "Extraktion", "Speichern"];
@@ -239,7 +239,7 @@
       S.hidden = { type: new Set(), pred: new Set(), status: new Set() }; S.hideRej = false; S.hideIso = true;
       $("progress").hidden = true;
       if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
-      renderHead(); renderFilters(); renderMap(); renderHistory();
+      renderHead(); renderFilters(); renderMap(); renderHistory(); renderScope();
       clear($("answers")); $("ask-status").textContent = "";
       resetBeleg();
       for (const li of $("inv-list").children) li.classList.remove("active");
@@ -671,22 +671,51 @@
       } else parent.append(document.createTextNode(p));
     }
   }
+  const HEAD_RE = /^\s*(?:\d+[.)]\s+)?\*\*(Kurzantwort|Belege|Nicht belegt):?\*\*:?\s*(.*)$/i;
+  const GAP_RE = /nicht belegt|keine direkte beziehung gefunden/i;
+  const hasGap = (text) => GAP_RE.test(String(text || ""));
   function renderAnswerText(text) {
     const box = el("div", { class: "atext" });
-    let list = null;
+    let list = null, section = null;
+    const target = () => section || box;
     for (const raw of String(text || "").split(/\r?\n/)) {
       const line = raw.trimEnd();
+      const hm = HEAD_RE.exec(line);
+      if (hm) {
+        list = null;
+        const key = hm[1].toLowerCase().replace(" ", "-");
+        const lab = hm[1][0].toUpperCase() + hm[1].slice(1).toLowerCase();
+        section = el("div", { class: "asec " + key });
+        if (key === "nicht-belegt") section.append(el("span", { class: "asec-ico", text: "i", "aria-hidden": "true" }));
+        const body = el("div", { class: "asec-body" }, el("div", { class: "asec-title", text: lab }));
+        section.append(body);
+        box.append(section);
+        section = body;
+        if (hm[2].trim()) { const p = el("p"); renderInline(hm[2], p); body.append(p); }
+        continue;
+      }
       const m = /^\s*[-*]\s+(.*)$/.exec(line);
       if (m) {
-        if (!list) { list = el("ul"); box.append(list); }
+        if (!list) { list = el("ul"); target().append(list); }
         const li = el("li"); renderInline(m[1], li); list.append(li);
       } else {
         list = null;
         if (!line.trim()) continue;
-        const p = el("p"); renderInline(line, p); box.append(p);
+        const p = el("p"); renderInline(line, p); target().append(p);
       }
     }
     return box;
+  }
+  function renewButton(question) {
+    return el("div", { class: "renew" }, el("button", { type: "button", class: "btn renew-btn", text: "Dazu neu recherchieren",
+      title: "Öffnet Neue Recherche mit dieser Frage, startet nichts automatisch.", onclick: () => { closeDrawers(); openModal(question); } }));
+  }
+  function renderScope() {
+    const box = $("ask-scope"); clear(box);
+    if (!S.data) return;
+    const n = (S.data.sources || []).filter((s) => s.ok).length;
+    box.append("Durchsucht nur die " + n + " geladenen Quellen dieser Untersuchung. Für neue Quellen: ",
+      el("a", { href: "#", class: "scope-link", text: "Neue Recherche", onclick: (ev) => { ev.preventDefault(); closeDrawers(); openModal($("aq").value.trim()); } }), ".");
   }
   function answerCard(q, opts) {
     opts = opts || {};
@@ -708,7 +737,7 @@
     for (const q of qs.slice().reverse()) {
       d.append(el("details", { class: "hist-item" },
         el("summary", {}, el("span", { class: "hq", text: q.question }), el("span", { class: "chip", text: MODE_LABEL[q.mode] || "RAG" })),
-        answerCard(q, {})));
+        answerCard(q, {}), hasGap(q.answer) ? renewButton(q.question) : null));
     }
     h.append(d);
   }
@@ -738,6 +767,7 @@
             tokens_out: r.tokens_out, cost_usd: r.cost_usd, latency_s: r.latency_s };
           data.questions.push(rec); S.latest.push(rec);
           slots[i].replaceWith(answerCard(rec, { head: modes.length > 1 }));
+          if (hasGap(rec.answer) && !out.querySelector(".renew")) out.append(renewButton(question));
         } catch (e) {
           if (S.id !== invId) break;
           slots[i].replaceWith(el("div", { class: "answer err", text: MODE_LABEL[m] + ": " + e.message }));

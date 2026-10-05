@@ -237,6 +237,52 @@ def test_05_fragen(page):
     assert k is not None or a is not None
 
 
+def test_05b_hinweis_und_antwortformat(page):
+    open_inv(page, 5)
+    n_ok = sum(1 for x in httpx.get(f"{BASE}/api/investigations/5").json()["sources"] if x["ok"])
+    page.locator(".tab[data-tab=fragen]").click()
+    scope = page.locator("#ask-scope")
+    assert f"Durchsucht nur die {n_ok} geladenen Quellen" in scope.inner_text()
+    page.fill("#aq", "Welche Zulieferer liefern an Sony?")
+    scope.get_by_role("link", name="Neue Recherche").click()
+    assert page.locator("#modal").is_visible()
+    assert page.locator("#nq").input_value() == "Welche Zulieferer liefern an Sony?"
+    assert "Tipp: Nach Beziehungen fragen" in page.locator("#modal").inner_text()
+    assert not page.locator("#progress").is_visible()
+    page.keyboard.press("Escape")
+    mock = "\n".join([
+        "1. **Kurzantwort:** Sony wird nicht direkt beliefert.",
+        "2. **Belege:**",
+        "- TSMC fertigt Chips [K1].",
+        "3. **Nicht belegt:** Zulieferer von Sony sind in den Quellen nicht genannt.",
+    ])
+
+    def handler(route):
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(
+            {"answer": mock, "context_ids": ["K1"], "tokens_in": 1, "tokens_out": 1, "cost_usd": 0, "latency_s": 0.1}))
+    page.route("**/api/investigations/*/ask", handler)
+    try:
+        page.locator(".seg-btn[data-mode=rag]").click()
+        page.locator("#ask-btn").click()
+        page.wait_for_selector("#answers .answer")
+        ans = page.locator("#answers .answer")
+        assert ans.locator(".asec-title").all_text_contents() == ["Kurzantwort", "Belege", "Nicht belegt"]
+        assert "1." not in ans.locator(".asec-title").first.text_content()
+        assert ans.locator(".asec.nicht-belegt").is_visible()
+        assert ans.locator(".asec.belege li").count() == 1 and ans.locator("button.ref").count() == 1
+        btn = page.get_by_role("button", name="Dazu neu recherchieren")
+        assert btn.count() == 1
+        os.makedirs(SHOTS, exist_ok=True)
+        shot(page, "07b_antwort_format")
+        btn.click()
+        assert page.locator("#modal").is_visible()
+        assert page.locator("#nq").input_value() == "Welche Zulieferer liefern an Sony?"
+        assert not page.locator("#progress").is_visible()
+        page.keyboard.press("Escape")
+    finally:
+        page.unroute("**/api/investigations/*/ask", handler)
+
+
 def test_06_export_import(page, tmp_path):
     open_inv(page, 1)
     with page.expect_download() as dl:

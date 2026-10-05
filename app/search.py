@@ -29,6 +29,10 @@ def is_useful_url(url: str) -> bool:
     host = p.netloc.lower()
     if any(j in host for j in JUNK_DOMAINS):
         return False
+    path = (p.path or "/").lower()
+    # Vergleichstests ("x-t4-vs-a6600", "/versus/") listen Produktmerkmale, keine Beziehungen (05.10.)
+    if "-vs-" in path or "/versus/" in path:
+        return False
     # Reine Startseiten ("/", "/de/", "/en-us") enthalten fast nie belegte Beziehungen
     return not _LANG_PATH.match(p.path or "/")
 

@@ -11,7 +11,8 @@ from .normalize import normalize_entity
 from .prompts import MATCH_ENTITIES_SCHEMA, MATCH_ENTITIES_SYSTEM
 
 STATUS_RANK = {"belegt": 2, "belegt_unscharf": 1, "unbelegt": 0}
-MAX_EVIDENCE_CHUNKS = 12
+# Gedeckelt 05.10.: 42 Kontexte verwässerten die Antwort und kosteten doppelt
+MAX_EVIDENCE_CHUNKS = 8
 
 
 def vector_search(query_vec, ids: list[int], matrix: np.ndarray, k: int) -> list[tuple[int, float]]:
@@ -107,7 +108,7 @@ def _bfs(seed_ids, rels: list[dict], max_hops: int, max_edges: int) -> list[int]
 
 
 def graph_neighborhood(seed_ids: list[int], relations: list[dict], max_hops: int = 2,
-                       max_edges: int = 30) -> list[int]:
+                       max_edges: int = 20) -> list[int]:
     """Relation-IDs der Nachbarschaft (ungerichtet). Unbelegte Kanten nur, wenn sonst nichts gefunden wird."""
     usable = [r for r in relations if r.get("user_decision") != "verworfen"]
     good = [r for r in usable if r["status"] in ("belegt", "belegt_unscharf")]
