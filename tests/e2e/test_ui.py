@@ -109,13 +109,44 @@ def test_01_laden_liste_karte(page):
     open_inv(page, 5)
     assert page.locator("#head").is_visible()
     metrics = page.locator("#metrics").inner_text()
-    assert "Kanten" in metrics and "45" in metrics
+    assert "Kanten" in metrics and "45" in metrics and "Belegt" in metrics
     assert page.evaluate("window.__cy.nodes().length") > 5
     assert page.evaluate("window.__cy.edges().length") == 45
     shot(page, "02_karte")
     page.locator("#inv-list li").first.click()  # Klick in der Liste öffnet
     page.wait_for_selector("#head-q")
     assert page.locator("#head-q").inner_text().strip()
+
+
+def test_01b_modal_filter_suche(page):
+    open_inv(page, 5)
+    # Modal Neue Recherche: öffnet, Beispiel füllt nur das Feld, Esc schließt
+    page.locator("#new-btn").click()
+    assert page.locator("#modal").is_visible()
+    page.locator("#examples .chip").first.click()
+    assert page.locator("#nq").input_value().strip()
+    assert not page.locator("#progress").is_visible()
+    page.keyboard.press("Escape")
+    assert not page.locator("#modal").is_visible()
+    page.locator("#new-btn").click()
+    page.locator("#modal-close").click()
+    assert not page.locator("#modal").is_visible()
+    # Filter-Popover
+    assert not page.locator("#filter-pop").is_visible()
+    page.locator("#filter-btn").click()
+    assert page.locator("#filter-pop").is_visible()
+    assert page.locator("#filters .grp").count() >= 3
+    page.keyboard.press("Escape")
+    assert not page.locator("#filter-pop").is_visible()
+    # Suche zentriert und wählt den Knoten
+    name = page.evaluate("window.__cy.nodes().filter(n => n.style('display') !== 'none').sort((a, b) => b.degree() - a.degree())[0].data('name')")
+    page.fill("#search", name[:5])
+    page.wait_for_selector("#search-res li")
+    page.press("#search", "Enter")
+    page.wait_for_function("window.__cy.nodes(':selected').length === 1")
+    assert page.evaluate("window.__cy.nodes(':selected')[0].data('name')").lower().startswith(name[:5].lower()) or name[:5].lower() in page.evaluate("window.__cy.nodes(':selected')[0].data('name')").lower()
+    assert name[:5].lower() in page.locator("#beleg h2").inner_text().lower()
+    shot(page, "02b_suche")
 
 
 def test_02_kante_beleg_entscheidung(page):
@@ -151,12 +182,15 @@ def test_03_knoten_weiterrecherchieren(page):
     name = page.locator("#beleg h2").inner_text()
     btn.click()
     assert name in page.locator("#nq").input_value()
+    assert page.locator("#modal").is_visible()
     assert not page.locator("#progress").is_visible()  # nicht abgesendet
     shot(page, "05_knoten")
+    page.keyboard.press("Escape")
 
 
 def test_04_filter(page):
     open_inv(page, 5)
+    page.locator("#filter-btn").click()
     labels = page.locator("#filters .grp").first.locator("label")
     assert labels.count() >= 2
     label = labels.nth(1)
@@ -166,20 +200,26 @@ def test_04_filter(page):
     assert page.evaluate(f"window.__cy.nodes('[type = \"{typ}\"]').map(n => n.style('display') !== 'none').filter(v => v).length") == 0
     shot(page, "06_filter")
     label.locator("input").check()
+    page.keyboard.press("Escape")
     assert page.evaluate(f"window.__cy.nodes('[type = \"{typ}\"]').map(n => n.style('display') !== 'none').filter(v => !v).length") == 0
 
 
 def test_05_fragen(page):
     open_inv(page, 5)
     page.locator(".tab[data-tab=fragen]").click()
-    page.locator(".seg-btn[data-mode=graph]").click()
+    page.locator(".seg-btn[data-mode=both]").click()
     page.fill("#aq", "Welche Kunden hat TSMC?")
     page.locator("#ask-btn").click()
-    page.wait_for_selector("#answers .answer", timeout=90000)
+    page.wait_for_function("document.querySelectorAll('#answers .answer').length >= 2", timeout=120000)
+    assert page.locator("#answers .answer").count() == 2  # Vergleich: zwei Antworten
+    heads = page.locator("#answers .answer-head").all_inner_texts()
+    assert heads == ["RAG", "Graph"], heads
+    total_q = len(httpx.get(f"{BASE}/api/investigations/5").json()["questions"])
+    assert page.locator("#history .hist-item").count() == total_q - 2  # neueste Antworten nicht doppelt im Verlauf
     refs = page.locator("#answers .answer button.ref")
     assert refs.count() >= 1, page.locator("#answers").inner_text()
     shot(page, "07_antwort")
-    texts = [refs.nth(i).inner_text() for i in range(refs.count())]
+    texts = [refs.nth(i).get_attribute("data-ref") for i in range(refs.count())]
     k = next((i for i, t in enumerate(texts) if t.startswith("K")), None)
     if k is not None:
         num = texts[k][1:]
