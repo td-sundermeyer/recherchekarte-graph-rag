@@ -1,6 +1,6 @@
 # Übergabe Recherchekarte
 
-Stand: 2026-10-05 mittags | Zuletzt: Claude Code (Opus als Planer, Arbeit über Sonnet- und Haiku-Unteragenten)
+Stand: 2026-10-05 nachmittags | Zuletzt: Claude Code (Opus als Planer, Arbeit über Sonnet- und Haiku-Unteragenten)
 
 ## Zustand
 - Etappen 0 bis 3 fertig, alle „Kann“-Funktionen fertig (Kanten bestätigen/verwerfen, Filter inkl. „Knoten ohne Kante ausblenden“, Widersprüche, Weiterrecherche vorbefüllen).
@@ -8,7 +8,7 @@ Stand: 2026-10-05 mittags | Zuletzt: Claude Code (Opus als Planer, Arbeit über 
 - Etappe 5: Auswertung RAG gegen Graph für alle drei Demo-Themen fertig (`docs/eval_batterie.md`, `eval_tsmc.md`, `eval_kamera.md`, Übersicht und Antwort auf die Leitfrage in `docs/eval_uebersicht.md`). Dorian muss nur noch die Spalte „Dorian“ bewerten.
 - Etappe 6 vorbereitet: `README.md`, `docs/architektur.md` (Mermaid), `docs/praesentation.md` (Foliengliederung, Kennzahlen, Demo-Drehbuch, Reflexion, Vergleichsanleitung), Screenshots in `docs/screenshots/`.
 - Demo-Kandidaten in `demo/` (Batterie ID 17, TSMC ID 8, Kamera ID 14) als JSON zum Import, Übersicht in `demo/README.md`.
-- Tests: 96 Unit-Tests grün, E2E-Klicktest (Playwright mit Edge, 8 Schritte) grün, alle Tests auch unter Python 3.12.
+- Tests: 155 Unit-Tests grün, E2E 14 Schritte grün, E2E-Klicktest (Playwright mit Edge, 8 Schritte) grün, alle Tests auch unter Python 3.12.
 
 ## Nacht 04./05.10.: was dazukam
 - Klicktest der Oberfläche, Darstellung bei dichten Graphen verbessert (Kantenlabels nur bei Hover/Auswahl).
@@ -29,6 +29,13 @@ Stand: 2026-10-05 mittags | Zuletzt: Claude Code (Opus als Planer, Arbeit über 
 - Antwort-Prompt V3/V3.1 (Kurzantwort, Belege, Nicht belegt), Graph-Kontext gedeckelt, Suchprompt S-V3 (Beziehungswort und Gegenstand), Vergleichstests gefiltert.
 - Folgefragen: Hinweis „durchsucht nur geladene Quellen“, Knopf „Dazu neu recherchieren“.
 
+## 05.10. Nachmittag: zusammenhängende Karte (Planänderung durch Dorian)
+- Phase A: Entitäten zusammenführen (`app/resolve.py`, Regeln plus LLM R-V2), Untersuchung erweitern (`/extend`, Rechercheschritte, step_id), Pfadsuche im Modus Graph (`find_paths`, `/path`), Antwort-Prompt A-V4/A-V4.1.
+- Phase B: Antwort auf der Karte (Fokus-Modus mit Pfaden), Verbindung finden, Zur Karte hinzufügen, Kachel Vernetzung, zentrale Akteure, Hub-Namen immer sichtbar.
+- Phase C: `docs/eval_v2.md` (Graph 4 korrekt / 2 teilweise / 0 falsch, RAG 3/2/1; indirekte Verbindung BMW–VW nur im Graph), Präsentationsmaterial und Screenshots `docs/screenshots/01..07`.
+- Messung Vernetzung Batterie: vorher 72,7 % im größten Netz (9 Inseln), jetzt 91 % (3 Inseln) bei gleichen Quellen. Vorfilter 5 statt 3 Abschnitte verworfen.
+- **Stand: lokal committet, noch NICHT deployt** (wartet auf Dorians Freigabe). Beim ersten Deploy führt der Server alle vorhandenen Untersuchungen einmalig zusammen (je ca. 0,1 Cent).
+
 ## Lokal starten
 - `.venv\Scripts\python -m uvicorn app.main:app --port 8000`, dann http://127.0.0.1:8000
 - Direktlink: http://127.0.0.1:8000/#17 (Batterie), /#8 (TSMC), /#14 (Kamera)
@@ -36,10 +43,10 @@ Stand: 2026-10-05 mittags | Zuletzt: Claude Code (Opus als Planer, Arbeit über 
 ## Messwerte
 - Untersuchung mit 20 angefragten Quellen: 43 bis 104 Kanten, 2 bis 3,6 Cent, 28 bis 45 s.
 - Folgefrage: 0,4 bis 0,5 Cent, 2 bis 3 s.
-- OpenAI-Kosten Entwicklung gesamt laut `llm_calls`: ca. 0,63 USD (plus wenige Cent aus frühen CLI-Läufen ohne DB). Davon ca. 0,35 USD für Auswertungen und Qualitätsmessungen.
+- OpenAI-Kosten Entwicklung gesamt laut `llm_calls`: ca. 1,06 USD (Stand 05.10. nachmittags, plus wenige Cent aus frühen CLI-Läufen ohne DB).
 
 ## Prompt-Versionen
-Extraktion V3, Antwort A-V2, Suche S-V2. Siehe `docs/prompts.md`.
+Extraktion V3, Antwort A-V4.1, Suche S-V3, Zusammenführung R-V2. Siehe `docs/prompts.md`.
 
 ## Bekannte Schwächen (bewusst, Bauplan: nach dem Kurs)
 - Entitätsauflösung einfach (Abkürzungen wie TSMC und Taiwan Semiconductor Manufacturing getrennt).
