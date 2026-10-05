@@ -45,8 +45,14 @@ Neue Ideen nur unter „Später“ in `HANDOFF.md`.
 - Testserver nur über ihren Port beenden: `Get-NetTCPConnection -LocalPort <port> -State Listen | % { Stop-Process -Id $_.OwningProcess }`.
   Nie `taskkill /IM python.exe` oder alle Python-Prozesse beenden, das trifft andere Programme auf Dorians Rechner (Vorfall 04.10.).
 
+## Live-Betrieb (seit 05.10.2026)
+- Live unter https://recherche.td-sundermeyer.de (Basic Auth). Coolify-App `recherchekarte`, UUID `whxa3dhtv8gsjs8eabv6iab1`, Projekt „n8n Project“, production. Volume `recherche-data` unter `/data`.
+- **Jeder Push auf `main` löst automatisch einen Deploy aus** (GitHub-App-Webhook). Deshalb Push nur nach Dorians Freigabe.
+- Geheimnisse `OPENAI_API_KEY`, `BASIC_AUTH_USER`, `BASIC_AUTH_PASS` trägt Dorian in Coolify ein. Nach Änderung App neu starten (`control restart`).
+- Anlegen von Coolify-Apps geht nicht per MCP, nur über die REST-API mit dem Token aus `COOLIFY_MCP_TOKEN_CLAUDE` (nie ausgeben).
+
 ## Rückfrage-Pflicht
-Deploy, Push auf `main` sobald Coolify daran hängt, Löschen, DNS, Firewall, Coolify-Einstellungen,
+Deploy, Push auf `main` (= Deploy), Löschen, DNS, Firewall, Coolify-Einstellungen,
 Geheimnisse, API-Kosten über 2 €. Geheimnisse nie im Chat, nie im Repo. `.env` steht in `.gitignore`.
 
 ## Modelle und Unteragenten (Claude Code)
