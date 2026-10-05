@@ -36,6 +36,8 @@ Stand: 2026-10-05 nachmittags | Zuletzt: Claude Code (Opus als Planer, Arbeit ü
 - Messung Vernetzung Batterie: vorher 72,7 % im größten Netz (9 Inseln), jetzt 91 % (3 Inseln) bei gleichen Quellen. Vorfilter 5 statt 3 Abschnitte verworfen.
 - Politur 05.10. abends: Reiter „Quellen“ (Belege je Quelle, Klick hebt Kanten hervor), Bericht als Markdown (`/report`), Kurzhilfe, Leerzustand mit Beispielfragen, Tastenkürzel (/, Esc, N), 8 Extraktions-Worker (ca. 11 % schneller). Lückenprüfung gemessen (+62 % Kosten, Karte zerstückelter), Standard aus (`GAP_CHECK=0`).
 - Tests: 168 Unit-Tests, 19 E2E-Schritte grün. Ein E2E-Lauf hing einmal (vermutlich echter OpenAI-Aufruf in test_05), Wiederholung grün.
+- Runde 05.10. spätabends (nach Dorians Kritik „Knäuel, Antworten, Belege, Legende“): Kernnetz-Ansicht (größtes Netz plus Firmen aus der Frage, Inseln einklappbar), Bündel für viele Einzelprodukte an einer Firma, feste Legende am Kartenrand, Kante in Klartext („CATL liefert an BMW“, „Wörtlich belegt in 5 Quellen“, Zitat mit hervorgehobenen Namen), Firmen-Kurzübersicht („Bezieht von …“), Antwortkarte mit großer Kurzantwort und Vorschlagsfragen. Backend: Relevanz je Firma/Kante, `PREFILTER_MIN_SIM=0.35`, `/suggestions`, `summary`. Antwort-Prompt A-V4.2. E2E-Hänger war Test-Artefakt (Playwright serialisierte Cytoscape-Objekt), behoben. Screenshots `docs/screenshots/08..12`.
+- Tests: 178 Unit-Tests, 25 E2E-Schritte grün (zwei Läufe).
 - **Stand: lokal committet, noch NICHT deployt** (wartet auf Dorians Freigabe). Beim ersten Deploy führt der Server alle vorhandenen Untersuchungen einmalig zusammen (je ca. 0,1 Cent).
 
 ## Lokal starten
