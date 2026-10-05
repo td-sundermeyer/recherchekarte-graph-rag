@@ -5,6 +5,9 @@ ENV PYTHONUNBUFFERED=1 \
     DB_PATH=/data/recherche.db \
     REQUIRE_AUTH=1
 
+# curl für den Healthcheck von Coolify (nutzt curl im Container, das slim-Image hat keins)
+RUN apt-get update && apt-get install -y --no-install-recommends curl     && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
