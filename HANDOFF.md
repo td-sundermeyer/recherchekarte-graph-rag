@@ -1,10 +1,10 @@
 # Übergabe Recherchekarte
 
-Stand: 2026-10-05 nachts | Zuletzt: Claude Code (Opus als Planer, Arbeit über Sonnet- und Haiku-Unteragenten)
+Stand: 2026-10-05 mittags | Zuletzt: Claude Code (Opus als Planer, Arbeit über Sonnet- und Haiku-Unteragenten)
 
 ## Zustand
 - Etappen 0 bis 3 fertig, alle „Kann“-Funktionen fertig (Kanten bestätigen/verwerfen, Filter inkl. „Knoten ohne Kante ausblenden“, Widersprüche, Weiterrecherche vorbefüllen).
-- Etappe 4 vorbereitet, NICHT deployt: Dockerfile (Python 3.12, non-root, `REQUIRE_AUTH=1`, Healthcheck), Basic Auth, `/healthz`.
+- Etappe 4 erledigt: **live unter https://recherche.td-sundermeyer.de** (Basic Auth, Coolify-App `whxa3dhtv8gsjs8eabv6iab1`, Volume `/data`). Drei Demo-Untersuchungen importiert. Jeder Push auf `main` deployt automatisch.
 - Etappe 5: Auswertung RAG gegen Graph für alle drei Demo-Themen fertig (`docs/eval_batterie.md`, `eval_tsmc.md`, `eval_kamera.md`, Übersicht und Antwort auf die Leitfrage in `docs/eval_uebersicht.md`). Dorian muss nur noch die Spalte „Dorian“ bewerten.
 - Etappe 6 vorbereitet: `README.md`, `docs/architektur.md` (Mermaid), `docs/praesentation.md` (Foliengliederung, Kennzahlen, Demo-Drehbuch, Reflexion, Vergleichsanleitung), Screenshots in `docs/screenshots/`.
 - Demo-Kandidaten in `demo/` (Batterie ID 17, TSMC ID 8, Kamera ID 14) als JSON zum Import, Übersicht in `demo/README.md`.
@@ -22,6 +22,12 @@ Stand: 2026-10-05 nachts | Zuletzt: Claude Code (Opus als Planer, Arbeit über S
 - Modellvergleich nano gegen mini, Prompt V4 gemessen und verworfen (schlechter), V3 bleibt aktiv.
 - Belastungsproben (`docs/smoke.md`), daraus: doppelt so viele Kandidaten abrufen, erste n ladbare nehmen; msn.com gefiltert (Lidar-Frage 2 → 8 Quellen).
 - Deployment-Klickanleitung `docs/deployment.md`.
+
+## 05.10. Vormittag: Deployment und Verbesserungen nach Dorians Live-Test
+- A-Record, GitHub-Zugriff, Coolify-App per API angelegt, Geheimnisse und Volume von Dorian, Deploy. `curl` im Image für den Healthcheck.
+- Oberfläche komplett neu gestaltet (Modal für neue Recherche, Kennzahl-Kacheln, Filter-Popover, Suche und Zoom auf der Karte, RAG/Graph/Vergleich, Verweis-Chips).
+- Antwort-Prompt V3/V3.1 (Kurzantwort, Belege, Nicht belegt), Graph-Kontext gedeckelt, Suchprompt S-V3 (Beziehungswort und Gegenstand), Vergleichstests gefiltert.
+- Folgefragen: Hinweis „durchsucht nur geladene Quellen“, Knopf „Dazu neu recherchieren“.
 
 ## Lokal starten
 - `.venv\Scripts\python -m uvicorn app.main:app --port 8000`, dann http://127.0.0.1:8000
@@ -42,11 +48,7 @@ Extraktion V3, Antwort A-V2, Suche S-V2. Siehe `docs/prompts.md`.
 - In der Liste stehen Testläufe (z. B. „Test“ mit Fehler, Importkopien). Löschen nur nach Rückfrage, eine Löschfunktion gibt es nicht.
 
 ## Wofür Claude Dorian braucht
-1. A-Record (Anleitung: `docs/deployment.md`) `recherche` auf <SERVER-IP> bei All-Inkl.
-2. GitHub: der Coolify-App `td-sundermeyer-coolify` Zugriff auf `recherchekarte` geben (github.com/settings/installations, App konfigurieren, Repository access). Geprüft 05.10.: die App sieht bisher nur `landingpage`.
-3. Freigabe: Coolify-Application aus dem privaten Repo anlegen (Projekt „n8n Project“ oder neues Projekt, Dorian entscheidet).
-4. In Coolify selbst eintragen: `OPENAI_API_KEY`, `BASIC_AUTH_USER`, `BASIC_AUTH_PASS`. Persistentes Volume für `/data` (Named Volume, sonst Schreibrechte prüfen).
-5. Freigabe für den Deploy.
+1. bis 5. (DNS, GitHub, Coolify, Geheimnisse, Deploy): erledigt am 05.10.
 6. Demo-Thema wählen (nach Abstimmung mit dem Trainerteam). Auswertung liegt für alle drei Themen schon vor, nur Spalte „Dorian“ in `docs/eval_uebersicht.md` bewerten.
 7. Einmal selbst durchklicken.
 8. Vergleiche in NotebookLM, Perplexity, ChatGPT (Anleitung in `docs/praesentation.md`), Gamma-Folien.
