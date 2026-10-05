@@ -1,0 +1,913 @@
+{
+ "kosten_usd": 0.04586515,
+ "items": [
+  {
+   "nr": 1,
+   "typ": "Direkte Beziehung",
+   "frage": "Welche Zellhersteller liefern an BMW?",
+   "plain": {
+    "antwort": "- **CATL** – wichtiger Lieferant für BMW-Hochvoltbatteriezellen, u. a. für kommende **Gen6-Rundzellen**.  \n- **Samsung SDI** – liefert bzw. lieferte Zellen für BMW-Batteriesysteme, vor allem im bisherigen EV-Portfolio.  \n- **EVE Energy** – ebenfalls als Zelllieferant für die **Neue Klasse / Gen6** angekündigt.  \n\n- **Hinweis:** BMW bezieht Batteriezellen je nach **Modell, Generation und Region** von unterschiedlichen Partnern; die Lieferanten können sich im Zeitverlauf ändern.",
+    "ok": true,
+    "aussagen": [
+     {
+      "subject": "CATL",
+      "predicate": "liefert_an",
+      "object": "BMW",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "gedeckt",
+       "why": "Kante belegt",
+       "rel": {
+        "id": 674,
+        "subject": "CATL",
+        "predicate": "liefert_an",
+        "object": "BMW",
+        "zeitbezug": "aktuell",
+        "status": "belegt",
+        "quote": "The newly launched new-generation models of BMW, their sixth-generation cells are defined by BMW, and CATL, EVE Energy and other manufacturers are responsible for supply.",
+        "url": "https://eu.36kr.com/en/p/3990396212565634"
+       }
+      }
+     },
+     {
+      "subject": "Samsung SDI",
+      "predicate": "liefert_an",
+      "object": "BMW",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "gedeckt",
+       "why": "Kante belegt",
+       "rel": {
+        "id": 722,
+        "subject": "Samsung SDI",
+        "predicate": "liefert_an",
+        "object": "BMW",
+        "zeitbezug": "unklar",
+        "status": "belegt",
+        "quote": "The development extends Samsung SDI's European footprint well beyond the premium-brand customers it has historically served. Where prior contracts from the same Göd plant covered Audi, Porsche, BMW, Hyundai, and most recently Mercedes-Benz, the Volkswagen Unified Cell deal opens access to the group's volume brands — Volkswagen, Škoda, and SEAT — which account for the bulk of the group's EV unit volume.",
+        "url": "https://www.techtimes.com/articles/317775/20260606/samsung-sdi-wins-volkswagen-unified-cell-contract-hungary-plant-joins-bmw-mercedes-supply-chain.htm"
+       }
+      }
+     },
+     {
+      "subject": "EVE Energy",
+      "predicate": "liefert_an",
+      "object": "BMW",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "gedeckt",
+       "why": "Kante belegt",
+       "rel": {
+        "id": 675,
+        "subject": "EVE Energy",
+        "predicate": "liefert_an",
+        "object": "BMW",
+        "zeitbezug": "aktuell",
+        "status": "belegt",
+        "quote": "The newly launched new-generation models of BMW, their sixth-generation cells are defined by BMW, and CATL, EVE Energy and other manufacturers are responsible for supply.",
+        "url": "https://eu.36kr.com/en/p/3990396212565634"
+       }
+      }
+     }
+    ]
+   },
+   "url": {
+    "antwort": "- **CATL** liefert BMW Batteriezellen für die **Neue Klasse**; BMW hat den Liefervertrag offiziell bestätigt. Quelle: BMW Group Pressemitteilung „BMW Group awards contracts for Neue Klasse battery cells“  \n  https://www.bmwgroup.com/en/news/press-releases/2022/11/bmw-group-awards-contracts-for-neue-klasse.html\n\n- **EVE Energy** liefert ebenfalls Batteriezellen an BMW für die **Neue Klasse**; auch das hat BMW offiziell angekündigt. Quelle: BMW Group Pressemitteilung „BMW Group awards contracts for Neue Klasse battery cells“  \n  https://www.bmwgroup.com/en/news/press-releases/2022/11/bmw-group-awards-contracts-for-neue-klasse.html\n\n- **Kurz gesagt:** Öffentlich eindeutig bestätigt sind vor allem **CATL** und **EVE Energy** als Zellhersteller für BMWs nächste Batteriegeneration. Quelle: BMW Group Pressemitteilung  \n  https://www.bmwgroup.com/en/news/press-releases/2022/11/bmw-group-awards-contracts-for-neue-klasse.html",
+    "ok": true,
+    "aussagen": [
+     {
+      "subject": "CATL",
+      "predicate": "liefert_an",
+      "object": "BMW",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "gedeckt",
+       "why": "Kante belegt",
+       "rel": {
+        "id": 674,
+        "subject": "CATL",
+        "predicate": "liefert_an",
+        "object": "BMW",
+        "zeitbezug": "aktuell",
+        "status": "belegt",
+        "quote": "The newly launched new-generation models of BMW, their sixth-generation cells are defined by BMW, and CATL, EVE Energy and other manufacturers are responsible for supply.",
+        "url": "https://eu.36kr.com/en/p/3990396212565634"
+       }
+      }
+     },
+     {
+      "subject": "EVE Energy",
+      "predicate": "liefert_an",
+      "object": "BMW",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "gedeckt",
+       "why": "Kante belegt",
+       "rel": {
+        "id": 675,
+        "subject": "EVE Energy",
+        "predicate": "liefert_an",
+        "object": "BMW",
+        "zeitbezug": "aktuell",
+        "status": "belegt",
+        "quote": "The newly launched new-generation models of BMW, their sixth-generation cells are defined by BMW, and CATL, EVE Energy and other manufacturers are responsible for supply.",
+        "url": "https://eu.36kr.com/en/p/3990396212565634"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "nr": 2,
+   "typ": "Gemeinsamer Zulieferer",
+   "frage": "Welche Zellhersteller beliefern sowohl BMW als auch Mercedes-Benz?",
+   "plain": {
+    "antwort": "- **CATL (Contemporary Amperex Technology Co. Ltd.)**\n- **Samsung SDI**\n- **LG Energy Solution** *(je nach Modell/Zeitraum)*\n\n- Hinweis: Die tatsächlichen Lieferanten können sich je nach **Modell, Region und Vertragszeitraum** unterscheiden.",
+    "ok": true,
+    "aussagen": [
+     {
+      "subject": "CATL (Contemporary Amperex Technology Co. Ltd.)",
+      "predicate": "liefert_an",
+      "object": "BMW",
+      "zeitbezug": "unklar",
+      "check": {
+       "cat": "gedeckt",
+       "why": "Kante belegt",
+       "rel": {
+        "id": 674,
+        "subject": "CATL",
+        "predicate": "liefert_an",
+        "object": "BMW",
+        "zeitbezug": "aktuell",
+        "status": "belegt",
+        "quote": "The newly launched new-generation models of BMW, their sixth-generation cells are defined by BMW, and CATL, EVE Energy and other manufacturers are responsible for supply.",
+        "url": "https://eu.36kr.com/en/p/3990396212565634"
+       }
+      }
+     },
+     {
+      "subject": "CATL (Contemporary Amperex Technology Co. Ltd.)",
+      "predicate": "liefert_an",
+      "object": "Mercedes-Benz",
+      "zeitbezug": "unklar",
+      "check": {
+       "cat": "gedeckt",
+       "why": "Kante belegt",
+       "rel": {
+        "id": 715,
+        "subject": "CATL",
+        "predicate": "liefert_an",
+        "object": "Mercedes-Benz",
+        "zeitbezug": "aktuell",
+        "status": "belegt",
+        "quote": "Another German automaker, Mercedes, formed a relationship with China's EV battery industry by acquiring an equity stake in China's Farasis Energy, which supplies battery for Mercedes's flagship electric models. It also gets battery supplies from CATL's factory in Hungary.",
+        "url": "https://global.chinadaily.com.cn/a/202605/12/WS6a029b76a310d6866eb48222.html"
+       }
+      }
+     },
+     {
+      "subject": "Samsung SDI",
+      "predicate": "liefert_an",
+      "object": "BMW",
+      "zeitbezug": "unklar",
+      "check": {
+       "cat": "gedeckt",
+       "why": "Kante belegt",
+       "rel": {
+        "id": 722,
+        "subject": "Samsung SDI",
+        "predicate": "liefert_an",
+        "object": "BMW",
+        "zeitbezug": "unklar",
+        "status": "belegt",
+        "quote": "The development extends Samsung SDI's European footprint well beyond the premium-brand customers it has historically served. Where prior contracts from the same Göd plant covered Audi, Porsche, BMW, Hyundai, and most recently Mercedes-Benz, the Volkswagen Unified Cell deal opens access to the group's volume brands — Volkswagen, Škoda, and SEAT — which account for the bulk of the group's EV unit volume.",
+        "url": "https://www.techtimes.com/articles/317775/20260606/samsung-sdi-wins-volkswagen-unified-cell-contract-hungary-plant-joins-bmw-mercedes-supply-chain.htm"
+       }
+      }
+     },
+     {
+      "subject": "Samsung SDI",
+      "predicate": "liefert_an",
+      "object": "Mercedes-Benz",
+      "zeitbezug": "unklar",
+      "check": {
+       "cat": "gedeckt",
+       "why": "Kante belegt",
+       "rel": {
+        "id": 723,
+        "subject": "Samsung SDI",
+        "predicate": "liefert_an",
+        "object": "Mercedes-Benz",
+        "zeitbezug": "unklar",
+        "status": "belegt",
+        "quote": "The development extends Samsung SDI's European footprint well beyond the premium-brand customers it has historically served. Where prior contracts from the same Göd plant covered Audi, Porsche, BMW, Hyundai, and most recently Mercedes-Benz, the Volkswagen Unified Cell deal opens access to the group's volume brands — Volkswagen, Škoda, and SEAT — which account for the bulk of the group's EV unit volume.",
+        "url": "https://www.techtimes.com/articles/317775/20260606/samsung-sdi-wins-volkswagen-unified-cell-contract-hungary-plant-joins-bmw-mercedes-supply-chain.htm"
+       }
+      }
+     },
+     {
+      "subject": "LG Energy Solution",
+      "predicate": "liefert_an",
+      "object": "BMW",
+      "zeitbezug": "unklar",
+      "check": {
+       "cat": "unpruefbar",
+       "rel": null,
+       "why": "keine Kante mit beiden Namen"
+      }
+     },
+     {
+      "subject": "LG Energy Solution",
+      "predicate": "liefert_an",
+      "object": "Mercedes-Benz",
+      "zeitbezug": "unklar",
+      "check": {
+       "cat": "unpruefbar",
+       "rel": null,
+       "why": "keine Kante mit beiden Namen"
+      }
+     }
+    ]
+   },
+   "url": {
+    "antwort": "- **CATL (Contemporary Amperex Technology Co. Limited)** ist der gemeinsame Zellhersteller, der sowohl **BMW** als auch **Mercedes-Benz** beliefert bzw. beliefert hat.  \n  Quelle BMW: https://www.press.bmwgroup.com/global/article/detail/T0290634EN/bmw-group-secures-battery-cell-supply-for-fifth-generation-electric-drivetrains?language=en  \n  Quelle Mercedes-Benz: https://group.mercedes-benz.com/company/news/mercedes-benz-and-catl-agree-long-term-supply-agreement.html",
+    "ok": true,
+    "aussagen": [
+     {
+      "subject": "CATL (Contemporary Amperex Technology Co. Limited)",
+      "predicate": "liefert_an",
+      "object": "BMW",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "gedeckt",
+       "why": "Kante belegt",
+       "rel": {
+        "id": 674,
+        "subject": "CATL",
+        "predicate": "liefert_an",
+        "object": "BMW",
+        "zeitbezug": "aktuell",
+        "status": "belegt",
+        "quote": "The newly launched new-generation models of BMW, their sixth-generation cells are defined by BMW, and CATL, EVE Energy and other manufacturers are responsible for supply.",
+        "url": "https://eu.36kr.com/en/p/3990396212565634"
+       }
+      }
+     },
+     {
+      "subject": "CATL (Contemporary Amperex Technology Co. Limited)",
+      "predicate": "liefert_an",
+      "object": "Mercedes-Benz",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "gedeckt",
+       "why": "Kante belegt",
+       "rel": {
+        "id": 715,
+        "subject": "CATL",
+        "predicate": "liefert_an",
+        "object": "Mercedes-Benz",
+        "zeitbezug": "aktuell",
+        "status": "belegt",
+        "quote": "Another German automaker, Mercedes, formed a relationship with China's EV battery industry by acquiring an equity stake in China's Farasis Energy, which supplies battery for Mercedes's flagship electric models. It also gets battery supplies from CATL's factory in Hungary.",
+        "url": "https://global.chinadaily.com.cn/a/202605/12/WS6a029b76a310d6866eb48222.html"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "nr": 3,
+   "typ": "Indirekte Verbindung ohne direkte Kante",
+   "frage": "Wie hängen BMW und Volkswagen zusammen?",
+   "plain": {
+    "antwort": "- **BMW und Volkswagen sind direkte Wettbewerber** im Automobilmarkt.\n- **Es gibt keine Konzernzugehörigkeit**: BMW gehört nicht zu Volkswagen und Volkswagen nicht zu BMW.\n- Beide sind **deutsche, börsennotierte Automobilhersteller** mit Sitz in Bayern (BMW) bzw. Niedersachsen/Wolfsburg (VW).\n- Sie konkurrieren vor allem bei **Pkw, Elektroautos, Premium- und Mittelklassefahrzeugen**.\n- Es kann **operative Überschneidungen** geben, z. B. bei **Zulieferern, Technologie, Mobilitätsdiensten oder Branchenverbänden**.\n- **Eigentümerstruktur ist getrennt**:  \n  - BMW: Kontrolle durch die **BMW-Stiftungs-/Quandt-Familienbeteiligung**  \n  - Volkswagen: stark geprägt durch **Porsche/Piëch**, das **Land Niedersachsen** und die **Stiftung Porsche Automobil Holding**.",
+    "ok": true,
+    "aussagen": [
+     {
+      "subject": "BMW",
+      "predicate": "konkurriert_mit",
+      "object": "Volkswagen",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "unpruefbar",
+       "rel": null,
+       "why": "keine Kante mit beiden Namen"
+      }
+     },
+     {
+      "subject": "Volkswagen",
+      "predicate": "sonstiges",
+      "object": "Land Niedersachsen",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "unpruefbar",
+       "rel": null,
+       "why": "keine Kante mit beiden Namen"
+      }
+     },
+     {
+      "subject": "Volkswagen",
+      "predicate": "sonstiges",
+      "object": "Stiftung Porsche Automobil Holding",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "unpruefbar",
+       "rel": null,
+       "why": "keine Kante mit beiden Namen"
+      }
+     },
+     {
+      "subject": "Volkswagen",
+      "predicate": "sonstiges",
+      "object": "Porsche/Piëch",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "unpruefbar",
+       "rel": null,
+       "why": "keine Kante mit beiden Namen"
+      }
+     }
+    ]
+   },
+   "url": {
+    "antwort": "- **BMW und Volkswagen sind zwei eigenständige deutsche Automobilkonzerne** – es gibt keine Mutter-/Tochterbeziehung zwischen beiden.  \n  Quellen: BMW Group „Company“: https://www.bmwgroup.com/en/company.html ; Volkswagen Group „Brands and Group Activities“: https://www.volkswagen-group.com/en/brands-and-group-activities-16973\n\n- **Sie sind Wettbewerber im Automarkt**, vor allem bei Pkw und Premiumfahrzeugen.  \n  Quelle: BMW Group „Company“ (Premiumhersteller): https://www.bmwgroup.com/en/company.html\n\n- **Volkswagen gehört zu einem größeren Konzern mit Marken wie Audi, Porsche, Škoda, SEAT/CUPRA, Bentley, Lamborghini, Volkswagen Pkw/Nutzfahrzeuge und Scout – BMW ist dort nicht enthalten.**  \n  Quelle: Volkswagen Group „Brands and Group Activities“: https://www.volkswagen-group.com/en/brands-and-group-activities-16973",
+    "ok": true,
+    "aussagen": [
+     {
+      "subject": "BMW",
+      "predicate": "konkurriert_mit",
+      "object": "Volkswagen",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "unpruefbar",
+       "rel": null,
+       "why": "keine Kante mit beiden Namen"
+      }
+     },
+     {
+      "subject": "BMW",
+      "predicate": "sonstiges",
+      "object": "gehört nicht zum Volkswagen-Konzern",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "unpruefbar",
+       "rel": null,
+       "why": "keine Kante mit beiden Namen"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "nr": 4,
+   "typ": "Paar ohne Verbindung in den Quellen",
+   "frage": "Gibt es eine Verbindung zwischen Tesla und GM?",
+   "plain": {
+    "antwort": "- **Direkt gehört Tesla nicht zu GM und umgekehrt gibt es keine Eigentumsverbindung.**\n- **Sie sind vor allem Wettbewerber** im Automobil- und E-Mobility-Markt.\n- **Es gibt aber indirekte Verbindungen:**\n  - **GM nutzt bzw. übernimmt Teslas NACS-Ladestandard** für seine Elektrofahrzeuge.\n  - **GM-EVs können bzw. konnten Zugang zum Tesla-Supercharger-Netz erhalten** über Adapter/Integration.\n- **Fazit:** Keine Unternehmensbeteiligung oder Konzernverbindung, aber **technische und marktbezogene Kooperationen** im Bereich Laden/Elektromobilität.",
+    "ok": true,
+    "aussagen": [
+     {
+      "subject": "Tesla",
+      "predicate": "konkurriert_mit",
+      "object": "GM",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "unpruefbar",
+       "rel": null,
+       "why": "keine Kante mit beiden Namen"
+      }
+     },
+     {
+      "subject": "GM",
+      "predicate": "nutzt_technologie",
+      "object": "Tesla NACS",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "unpruefbar",
+       "rel": null,
+       "why": "keine Kante mit beiden Namen"
+      }
+     },
+     {
+      "subject": "GM",
+      "predicate": "kooperiert_mit",
+      "object": "Tesla",
+      "zeitbezug": "unklar",
+      "check": {
+       "cat": "unpruefbar",
+       "rel": null,
+       "why": "keine Kante mit beiden Namen"
+      }
+     }
+    ]
+   },
+   "url": {
+    "antwort": "- **Ja, aber nur indirekt:** GM hat angekündigt, Teslas **North American Charging Standard (NACS)** zu übernehmen und seinen E-Autos Zugang zum **Tesla-Supercharger-Netz** zu geben. Quelle: GM-Pressemitteilung: https://media.gm.com/media/us/en/gm/news.detail.html/content/Pages/news/us/en/2023/jun/20230609-gm-to-adopt-tesla-nacs-standard.html  \n- **Es gibt kein Mutter-Tochter-Verhältnis:** Tesla und GM sind **eigenständige, börsennotierte Automobilhersteller**. Quellen: Tesla „About“ https://www.tesla.com/about und GM „About GM“ https://www.gm.com/company/about-gm  \n- **Sie sind außerdem Wettbewerber** im Markt für Elektroautos. Quelle: Tesla Model- und Produktübersicht https://www.tesla.com/vehicles und GM EV-Übersicht https://www.gm.com/electric-vehicles",
+    "ok": true,
+    "aussagen": [
+     {
+      "subject": "GM",
+      "predicate": "kooperiert_mit",
+      "object": "Tesla",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "unpruefbar",
+       "rel": null,
+       "why": "keine Kante mit beiden Namen"
+      }
+     },
+     {
+      "subject": "GM",
+      "predicate": "nutzt_technologie",
+      "object": "Tesla-Supercharger-Netz",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "unpruefbar",
+       "rel": null,
+       "why": "keine Kante mit beiden Namen"
+      }
+     },
+     {
+      "subject": "GM",
+      "predicate": "konkurriert_mit",
+      "object": "Tesla",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "unpruefbar",
+       "rel": null,
+       "why": "keine Kante mit beiden Namen"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "nr": 5,
+   "typ": "Historisch gegen aktuell",
+   "frage": "Welche Zellhersteller haben Tesla früher beliefert und welche liefern heute?",
+   "plain": {
+    "antwort": "- **Früher (v. a. Model S/X und frühe Model 3/Y):**\n  - **Panasonic** – langjähriger Hauptlieferant für Tesla, besonders für 18650- und später 2170-Zellen.\n  - **LG Chem / LG Energy Solution** – lieferte zeitweise Zellen für einzelne Tesla-Modelle/Regionen.\n  - **CATL** – seit den späten 2010ern für bestimmte Model-3/Y-Varianten.\n  - **BYD** – vor allem in China für einzelne Fahrzeuge bzw. Projekte.\n\n- **Heute (je nach Werk, Modell und Region):**\n  - **Panasonic** – weiterhin wichtiger Lieferant, vor allem für US-Fahrzeuge.\n  - **CATL** – weiterhin großer Lieferant, besonders für Standard-Range-Modelle und China/Europa.\n  - **LG Energy Solution** – weiterhin Lieferant für bestimmte Model-3/Y-Versionen.\n  - **BYD** – teils für Tesla-Modelle bzw. Komponenten in China relevant, aber nicht der dominante Zelllieferant.\n\n- **Wichtig:**\n  - Tesla bezieht **nicht von nur einem Zellhersteller**, sondern je nach **Werk, Fahrzeugtyp und Markt** von mehreren.\n  - Bei neueren Tesla-Fahrzeugen stammen die Zellen je nach Variante vor allem von **Panasonic, CATL und LG Energy Solution**.",
+    "ok": true,
+    "aussagen": [
+     {
+      "subject": "Panasonic",
+      "predicate": "liefert_an",
+      "object": "Tesla",
+      "zeitbezug": "historisch",
+      "check": {
+       "cat": "unscharf",
+       "why": "verwandtes Prädikat (sonstiges)",
+       "rel": {
+        "id": 660,
+        "subject": "Tesla",
+        "predicate": "sonstiges",
+        "object": "Panasonic",
+        "zeitbezug": "unklar",
+        "status": "belegt",
+        "quote": "The 4680 program has been Tesla’s most troubled manufacturing effort. The company has repeatedly struggled to hit cost and yield targets, and it has leaned on suppliers like LG Energy Solution and Panasonic even as it pushes its own in-house cells.",
+        "url": "https://electrek.co/2026/07/07/tesla-giga-berlin-cell-giga-challenge/"
+       }
+      }
+     },
+     {
+      "subject": "LG Energy Solution",
+      "predicate": "liefert_an",
+      "object": "Tesla",
+      "zeitbezug": "historisch",
+      "check": {
+       "cat": "widerspricht",
+       "why": "Zeitbezug: Modell historisch, Beleg aktuell",
+       "rel": {
+        "id": 744,
+        "subject": "LG Energy Solution",
+        "predicate": "liefert_an",
+        "object": "Tesla",
+        "zeitbezug": "aktuell",
+        "status": "belegt_unscharf",
+        "quote": "It will make cells for Toyota’s 2027 Highlander EV and, from next year, for Tesla’s Megapack 3.",
+        "url": "https://thenextweb.com/news/lg-energy-solution-lansing-battery-plant-toyota-tesla"
+       }
+      }
+     },
+     {
+      "subject": "CATL",
+      "predicate": "liefert_an",
+      "object": "Tesla",
+      "zeitbezug": "historisch",
+      "check": {
+       "cat": "widerspricht",
+       "why": "Zeitbezug: Modell historisch, Beleg aktuell",
+       "rel": {
+        "id": 704,
+        "subject": "CATL",
+        "predicate": "liefert_an",
+        "object": "Tesla",
+        "zeitbezug": "aktuell",
+        "status": "belegt",
+        "quote": "Tesla has a long-running relationship with China's CATL (Contemporary Amperex Technology Company), a global leader in renewable energy technology and the world's largest manufacturer of LFP and energy storage.",
+        "url": "https://global.chinadaily.com.cn/a/202605/12/WS6a029b76a310d6866eb48222.html"
+       }
+      }
+     },
+     {
+      "subject": "BYD",
+      "predicate": "liefert_an",
+      "object": "Tesla",
+      "zeitbezug": "historisch",
+      "check": {
+       "cat": "widerspricht",
+       "why": "Zeitbezug: Modell historisch, Beleg aktuell",
+       "rel": {
+        "id": 705,
+        "subject": "BYD",
+        "predicate": "liefert_an",
+        "object": "Tesla",
+        "zeitbezug": "aktuell",
+        "status": "belegt",
+        "quote": "Tesla has a long-running relationship with China's CATL (Contemporary Amperex Technology Company), a global leader in renewable energy technology and the world's largest manufacturer of LFP and energy storage. It also sources LFP cells from BYD —including roughly 20 percent of the cells for its Shanghai Megafactory.",
+        "url": "https://global.chinadaily.com.cn/a/202605/12/WS6a029b76a310d6866eb48222.html"
+       }
+      }
+     },
+     {
+      "subject": "Panasonic",
+      "predicate": "liefert_an",
+      "object": "Tesla",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "unscharf",
+       "why": "verwandtes Prädikat (sonstiges)",
+       "rel": {
+        "id": 660,
+        "subject": "Tesla",
+        "predicate": "sonstiges",
+        "object": "Panasonic",
+        "zeitbezug": "unklar",
+        "status": "belegt",
+        "quote": "The 4680 program has been Tesla’s most troubled manufacturing effort. The company has repeatedly struggled to hit cost and yield targets, and it has leaned on suppliers like LG Energy Solution and Panasonic even as it pushes its own in-house cells.",
+        "url": "https://electrek.co/2026/07/07/tesla-giga-berlin-cell-giga-challenge/"
+       }
+      }
+     },
+     {
+      "subject": "CATL",
+      "predicate": "liefert_an",
+      "object": "Tesla",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "gedeckt",
+       "why": "Kante belegt",
+       "rel": {
+        "id": 704,
+        "subject": "CATL",
+        "predicate": "liefert_an",
+        "object": "Tesla",
+        "zeitbezug": "aktuell",
+        "status": "belegt",
+        "quote": "Tesla has a long-running relationship with China's CATL (Contemporary Amperex Technology Company), a global leader in renewable energy technology and the world's largest manufacturer of LFP and energy storage.",
+        "url": "https://global.chinadaily.com.cn/a/202605/12/WS6a029b76a310d6866eb48222.html"
+       }
+      }
+     },
+     {
+      "subject": "LG Energy Solution",
+      "predicate": "liefert_an",
+      "object": "Tesla",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "unscharf",
+       "why": "verwandtes Prädikat (sonstiges)",
+       "rel": {
+        "id": 659,
+        "subject": "Tesla",
+        "predicate": "sonstiges",
+        "object": "LG Energy Solution",
+        "zeitbezug": "unklar",
+        "status": "belegt",
+        "quote": "The 4680 program has been Tesla’s most troubled manufacturing effort. The company has repeatedly struggled to hit cost and yield targets, and it has leaned on suppliers like LG Energy Solution and Panasonic even as it pushes its own in-house cells.",
+        "url": "https://electrek.co/2026/07/07/tesla-giga-berlin-cell-giga-challenge/"
+       }
+      }
+     },
+     {
+      "subject": "BYD",
+      "predicate": "liefert_an",
+      "object": "Tesla",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "gedeckt",
+       "why": "Kante belegt",
+       "rel": {
+        "id": 705,
+        "subject": "BYD",
+        "predicate": "liefert_an",
+        "object": "Tesla",
+        "zeitbezug": "aktuell",
+        "status": "belegt",
+        "quote": "Tesla has a long-running relationship with China's CATL (Contemporary Amperex Technology Company), a global leader in renewable energy technology and the world's largest manufacturer of LFP and energy storage. It also sources LFP cells from BYD —including roughly 20 percent of the cells for its Shanghai Megafactory.",
+        "url": "https://global.chinadaily.com.cn/a/202605/12/WS6a029b76a310d6866eb48222.html"
+       }
+      }
+     }
+    ]
+   },
+   "url": {
+    "antwort": "- **Früher:** **Panasonic** war Teslas frühster klar öffentlich dokumentierter Zelllieferant; 2010 schlossen Tesla und Panasonic eine Vereinbarung über die Lieferung von Lithium-Ionen-Zellen.  \n  Quelle: https://www.tesla.com/blog/panasonic-and-tesla-sign-agreement-lithium-ion-battery-cell-supply-and-production\n\n- **Heute:** **Panasonic** liefert Tesla weiterhin Batteriezellen.  \n  Quelle: https://www.sec.gov/ixviewer/ix.html?doc=/Archives/edgar/data/1318605/000095017024021063/tsla-20231231.htm\n\n- **Heute:** **LG Energy Solution** wird in Teslas aktuellem Jahresbericht als Zelllieferant genannt.  \n  Quelle: https://www.sec.gov/ixviewer/ix.html?doc=/Archives/edgar/data/1318605/000095017024021063/tsla-20231231.htm\n\n- **Heute:** **CATL** wird in Teslas aktuellem Jahresbericht als Zelllieferant genannt.  \n  Quelle: https://www.sec.gov/ixviewer/ix.html?doc=/Archives/edgar/data/1318605/000095017024021063/tsla-20231231.htm\n\n- **Kurzfazit:** Öffentlich belegt sind damit früher vor allem **Panasonic** und heute vor allem **Panasonic, LG Energy Solution und CATL**.  \n  Quelle: https://www.sec.gov/ixviewer/ix.html?doc=/Archives/edgar/data/1318605/000095017024021063/tsla-20231231.htm",
+    "ok": true,
+    "aussagen": [
+     {
+      "subject": "Panasonic",
+      "predicate": "liefert_an",
+      "object": "Tesla",
+      "zeitbezug": "historisch",
+      "check": {
+       "cat": "unscharf",
+       "why": "verwandtes Prädikat (sonstiges)",
+       "rel": {
+        "id": 660,
+        "subject": "Tesla",
+        "predicate": "sonstiges",
+        "object": "Panasonic",
+        "zeitbezug": "unklar",
+        "status": "belegt",
+        "quote": "The 4680 program has been Tesla’s most troubled manufacturing effort. The company has repeatedly struggled to hit cost and yield targets, and it has leaned on suppliers like LG Energy Solution and Panasonic even as it pushes its own in-house cells.",
+        "url": "https://electrek.co/2026/07/07/tesla-giga-berlin-cell-giga-challenge/"
+       }
+      }
+     },
+     {
+      "subject": "Panasonic",
+      "predicate": "liefert_an",
+      "object": "Tesla",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "unscharf",
+       "why": "verwandtes Prädikat (sonstiges)",
+       "rel": {
+        "id": 660,
+        "subject": "Tesla",
+        "predicate": "sonstiges",
+        "object": "Panasonic",
+        "zeitbezug": "unklar",
+        "status": "belegt",
+        "quote": "The 4680 program has been Tesla’s most troubled manufacturing effort. The company has repeatedly struggled to hit cost and yield targets, and it has leaned on suppliers like LG Energy Solution and Panasonic even as it pushes its own in-house cells.",
+        "url": "https://electrek.co/2026/07/07/tesla-giga-berlin-cell-giga-challenge/"
+       }
+      }
+     },
+     {
+      "subject": "LG Energy Solution",
+      "predicate": "liefert_an",
+      "object": "Tesla",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "unscharf",
+       "why": "verwandtes Prädikat (sonstiges)",
+       "rel": {
+        "id": 659,
+        "subject": "Tesla",
+        "predicate": "sonstiges",
+        "object": "LG Energy Solution",
+        "zeitbezug": "unklar",
+        "status": "belegt",
+        "quote": "The 4680 program has been Tesla’s most troubled manufacturing effort. The company has repeatedly struggled to hit cost and yield targets, and it has leaned on suppliers like LG Energy Solution and Panasonic even as it pushes its own in-house cells.",
+        "url": "https://electrek.co/2026/07/07/tesla-giga-berlin-cell-giga-challenge/"
+       }
+      }
+     },
+     {
+      "subject": "CATL",
+      "predicate": "liefert_an",
+      "object": "Tesla",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "gedeckt",
+       "why": "Kante belegt",
+       "rel": {
+        "id": 704,
+        "subject": "CATL",
+        "predicate": "liefert_an",
+        "object": "Tesla",
+        "zeitbezug": "aktuell",
+        "status": "belegt",
+        "quote": "Tesla has a long-running relationship with China's CATL (Contemporary Amperex Technology Company), a global leader in renewable energy technology and the world's largest manufacturer of LFP and energy storage.",
+        "url": "https://global.chinadaily.com.cn/a/202605/12/WS6a029b76a310d6866eb48222.html"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "nr": 6,
+   "typ": "Bestandsfrage über mehrere Quellen",
+   "frage": "Welche Beteiligungen halten Autohersteller an Zellherstellern?",
+   "plain": {
+    "antwort": "- **Mercedes-Benz, Stellantis**: je **33,3 % an ACC (Automotive Cells Company)**  \n- **Toyota**: **Mehrheitsbeteiligung an Prime Planet Energy & Solutions (PPES)**, zusammen mit Panasonic  \n- **GM (General Motors)**: **50 % an Ultium Cells** (Joint Venture mit LG Energy Solution)  \n- **Ford**: **50 % an BlueOval SK** (Joint Venture mit SK On)  \n- **Volkswagen/Konzern**: **Großaktionär bei Northvolt** (direkte Beteiligung des Konzerns; keine Mehrheitskontrolle)  \n\n- **Wichtig**: Das sind nur **Beispiele wichtiger Beteiligungen**; viele OEMs sichern sich Batteriezellen auch über **Joint Ventures, Abnahmeverträge oder Minderheitsbeteiligungen**.",
+    "ok": true,
+    "aussagen": [
+     {
+      "subject": "Mercedes-Benz",
+      "predicate": "besitzt_beteiligung",
+      "object": "ACC (Automotive Cells Company)",
+      "zeitbezug": "unklar",
+      "check": {
+       "cat": "unpruefbar",
+       "rel": null,
+       "why": "keine Kante mit beiden Namen"
+      }
+     },
+     {
+      "subject": "Stellantis",
+      "predicate": "besitzt_beteiligung",
+      "object": "ACC (Automotive Cells Company)",
+      "zeitbezug": "unklar",
+      "check": {
+       "cat": "unpruefbar",
+       "rel": null,
+       "why": "keine Kante mit beiden Namen"
+      }
+     },
+     {
+      "subject": "Toyota",
+      "predicate": "besitzt_beteiligung",
+      "object": "Prime Planet Energy & Solutions (PPES)",
+      "zeitbezug": "unklar",
+      "check": {
+       "cat": "unpruefbar",
+       "rel": null,
+       "why": "keine Kante mit beiden Namen"
+      }
+     },
+     {
+      "subject": "GM (General Motors)",
+      "predicate": "besitzt_beteiligung",
+      "object": "Ultium Cells",
+      "zeitbezug": "unklar",
+      "check": {
+       "cat": "gedeckt",
+       "why": "Kante belegt",
+       "rel": {
+        "id": 718,
+        "subject": "GM",
+        "predicate": "besitzt_beteiligung",
+        "object": "Ultium Cells",
+        "zeitbezug": "historisch",
+        "status": "belegt",
+        "quote": "It was meant to be half GM’s. The plan was a $2.6bn Ultium Cells joint venture, and GM accepted roughly $600mn in Michigan state incentives for the project in 2022.",
+        "url": "https://thenextweb.com/news/lg-energy-solution-lansing-battery-plant-toyota-tesla"
+       }
+      }
+     },
+     {
+      "subject": "Ford",
+      "predicate": "besitzt_beteiligung",
+      "object": "BlueOval SK",
+      "zeitbezug": "unklar",
+      "check": {
+       "cat": "unpruefbar",
+       "rel": null,
+       "why": "keine Kante mit beiden Namen"
+      }
+     },
+     {
+      "subject": "Volkswagen/Konzern",
+      "predicate": "besitzt_beteiligung",
+      "object": "Northvolt",
+      "zeitbezug": "unklar",
+      "check": {
+       "cat": "unpruefbar",
+       "rel": null,
+       "why": "keine Kante mit beiden Namen"
+      }
+     }
+    ]
+   },
+   "url": {
+    "antwort": "- **Ford** hält **50 % an BlueOval SK** (Joint Venture mit SK On). Quelle: https://media.ford.com/content/fordmedia/fna/us/en/news/2022/07/27/blueoval-sk-jv-battery-production.html  \n- **General Motors (GM)** hält **50 % an Ultium Cells** (Joint Venture mit LG Energy Solution). Quelle: https://news.gm.com/newsroom.detail.html/Pages/news/us/en/2020/dec/1209-ultium-cells.html  \n- **Toyota** hält **51 % an Prime Planet Energy & Solutions (PPES)**, **Panasonic 49 %**. Quelle: https://global.toyota/en/newsroom/corporate/29561188.html  \n- **Volkswagen** hält eine Beteiligung an **QuantumScape** im Rahmen der Partnerschaft für Feststoffbatterien. Quelle: https://www.volkswagen-newsroom.com/en/press-releases/volkswagen-group-and-quantumscape-enter-into-a-partnership-for-solid-state-batteries-3986  \n\nWenn du willst, kann ich dir auch eine **ausführlichere Liste nach Autohersteller** machen.",
+    "ok": true,
+    "aussagen": [
+     {
+      "subject": "Ford",
+      "predicate": "besitzt_beteiligung",
+      "object": "BlueOval SK",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "unpruefbar",
+       "rel": null,
+       "why": "keine Kante mit beiden Namen"
+      }
+     },
+     {
+      "subject": "General Motors (GM)",
+      "predicate": "besitzt_beteiligung",
+      "object": "Ultium Cells",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "widerspricht",
+       "why": "Zeitbezug: Modell aktuell, Beleg historisch",
+       "rel": {
+        "id": 718,
+        "subject": "GM",
+        "predicate": "besitzt_beteiligung",
+        "object": "Ultium Cells",
+        "zeitbezug": "historisch",
+        "status": "belegt",
+        "quote": "It was meant to be half GM’s. The plan was a $2.6bn Ultium Cells joint venture, and GM accepted roughly $600mn in Michigan state incentives for the project in 2022.",
+        "url": "https://thenextweb.com/news/lg-energy-solution-lansing-battery-plant-toyota-tesla"
+       }
+      }
+     },
+     {
+      "subject": "Toyota",
+      "predicate": "besitzt_beteiligung",
+      "object": "Prime Planet Energy & Solutions (PPES)",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "unpruefbar",
+       "rel": null,
+       "why": "keine Kante mit beiden Namen"
+      }
+     },
+     {
+      "subject": "Toyota",
+      "predicate": "besitzt_beteiligung",
+      "object": "Panasonic",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "unpruefbar",
+       "rel": null,
+       "why": "keine Kante mit beiden Namen"
+      }
+     },
+     {
+      "subject": "Volkswagen",
+      "predicate": "besitzt_beteiligung",
+      "object": "QuantumScape",
+      "zeitbezug": "aktuell",
+      "check": {
+       "cat": "unpruefbar",
+       "rel": null,
+       "why": "keine Kante mit beiden Namen"
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "urlcheck": {
+  "gesamt_urls": 16,
+  "alle_urls": [
+   "https://www.bmwgroup.com/en/news/press-releases/2022/11/bmw-group-awards-contracts-for-neue-klasse.html",
+   "https://www.press.bmwgroup.com/global/article/detail/T0290634EN/bmw-group-secures-battery-cell-supply-for-fifth-generation-electric-drivetrains?language=en",
+   "https://group.mercedes-benz.com/company/news/mercedes-benz-and-catl-agree-long-term-supply-agreement.html",
+   "https://www.bmwgroup.com/en/company.html",
+   "https://www.volkswagen-group.com/en/brands-and-group-activities-16973",
+   "https://media.gm.com/media/us/en/gm/news.detail.html/content/Pages/news/us/en/2023/jun/20230609-gm-to-adopt-tesla-nacs-standard.html",
+   "https://www.tesla.com/about",
+   "https://www.gm.com/company/about-gm",
+   "https://www.tesla.com/vehicles",
+   "https://www.gm.com/electric-vehicles",
+   "https://www.tesla.com/blog/panasonic-and-tesla-sign-agreement-lithium-ion-battery-cell-supply-and-production",
+   "https://www.sec.gov/ixviewer/ix.html?doc=/Archives/edgar/data/1318605/000095017024021063/tsla-20231231.htm",
+   "https://media.ford.com/content/fordmedia/fna/us/en/news/2022/07/27/blueoval-sk-jv-battery-production.html",
+   "https://news.gm.com/newsroom.detail.html/Pages/news/us/en/2020/dec/1209-ultium-cells.html",
+   "https://global.toyota/en/newsroom/corporate/29561188.html",
+   "https://www.volkswagen-newsroom.com/en/press-releases/volkswagen-group-and-quantumscape-enter-into-a-partnership-for-solid-state-batteries-3986"
+  ],
+  "stichprobe": [
+   {
+    "url": "https://www.bmwgroup.com/en/company.html",
+    "status": 200,
+    "fehler": null,
+    "erreichbar": true
+   },
+   {
+    "url": "https://www.bmwgroup.com/en/news/press-releases/2022/11/bmw-group-awards-contracts-for-neue-klasse.html",
+    "status": 404,
+    "fehler": null,
+    "erreichbar": false
+   },
+   {
+    "url": "https://www.sec.gov/ixviewer/ix.html?doc=/Archives/edgar/data/1318605/000095017024021063/tsla-20231231.htm",
+    "status": 200,
+    "fehler": null,
+    "erreichbar": true
+   },
+   {
+    "url": "https://www.volkswagen-group.com/en/brands-and-group-activities-16973",
+    "status": 404,
+    "fehler": null,
+    "erreichbar": false
+   },
+   {
+    "url": "https://www.volkswagen-newsroom.com/en/press-releases/volkswagen-group-and-quantumscape-enter-into-a-partnership-for-solid-state-batteries-3986",
+    "status": 404,
+    "fehler": null,
+    "erreichbar": false
+   }
+  ]
+ }
+}
