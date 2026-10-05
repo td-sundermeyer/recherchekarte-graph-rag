@@ -53,7 +53,8 @@
     hidden: { type: new Set(), pred: new Set(), status: new Set() }, hideRej: false, hideIso: true,
     focus: null, extending: null, mm: "new", flow: null, deg: new Map(), extIds: new Set(), pulseT: null,
     core: true, revealed: new Set(), openB: new Set(), comps: [], compOf: new Map(), bundles: new Map(), bundleOf: new Map(), inq: new Set(),
-    entRel: new Map(), beleg: "overview", sugg: null, suggFor: null };
+    entRel: new Map(), beleg: "overview", sugg: null, suggFor: null,
+    time: "all", progShown: false, prog: null, extRun: null, runId: null, relsOf: new Map(), lastReq: null, opener: null };
   const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
 
@@ -86,23 +87,49 @@
     return s;
   }
   function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); }
-  function toast(msg, kind) {
+  function announce(msg) {
+    const l = $("live");
+    if (!l) return;
+    l.textContent = "";
+    setTimeout(() => { l.textContent = msg; }, 60);
+  }
+  // action: { label, fn } zeigt einen Knopf im Toast (z. B. "Öffnen", "Erneut versuchen")
+  function toast(msg, kind, action) {
     const t = $("toast");
     t.className = "toast" + (kind === "ok" ? " ok" : "");
-    t.textContent = msg; t.hidden = false;
+    clear(t);
+    t.append(el("span", { class: "toast-msg", text: msg }));
+    if (action) t.append(el("button", { type: "button", class: "btn small toast-act", text: action.label, onclick: () => { t.hidden = true; action.fn(); } }));
+    t.hidden = false;
+    announce(msg);
     clearTimeout(toast._t);
-    toast._t = setTimeout(() => { t.hidden = true; }, 7000);
+    toast._t = setTimeout(() => { t.hidden = true; }, action ? 15000 : 7000);
   }
+  // Übersetzt bekannte technische Fehler in verständliches Deutsch. Akzeptiert Error (mit status) oder Text.
+  function friendlyError(e) {
+    const raw = typeof e === "string" ? e : (e && e.message) || "";
+    const status = e && typeof e === "object" ? e.status : undefined;
+    const low = raw.toLowerCase();
+    if (/nicht fertig/.test(low)) return cut(raw, 160);
+    if (status === 401 && /anmeldung erforderlich/.test(low)) return "Die Anmeldung ist abgelaufen. Bitte die Seite neu laden.";
+    if (status === 401 || /^401/.test(raw.trim()) || /incorrect api key|invalid_api_key/.test(low)) return "Der OpenAI-Schlüssel ist ungültig oder abgelaufen. Bitte in Coolify erneuern.";
+    if (status === 402 || /gesamtbudget|kostenlimit|kostenbremse/.test(low)) return "Das Kostenlimit ist erreicht.";
+    if (status === 409 || /läuft bereits/.test(low)) return "Es läuft bereits eine Recherche. Bitte kurz warten.";
+    if (/keine quelle ladbar/.test(low)) return "Keine der gefundenen Seiten ließ sich laden. Versuche andere Begriffe oder gib eigene URLs ein.";
+    if ((e && e.network) || /nicht erreichbar|failed to fetch|fetch failed|networkerror|load failed/.test(low)) return "Keine Verbindung zum Server.";
+    return cut(raw || "Unbekannter Fehler", 160);
+  }
+  window.__friendlyError = friendlyError; // Debug-Referenz für den E2E-Test
   async function api(path, opts) {
     let res;
-    try { res = await fetch(path, opts); } catch (e) { throw new Error("Server nicht erreichbar"); }
+    try { res = await fetch(path, opts); } catch (e) { const er = new Error("Server nicht erreichbar"); er.network = true; throw er; }
     if (!res.ok) {
       let msg = res.status + " " + res.statusText;
       try {
         const j = await res.json();
         if (j.detail) msg = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail);
       } catch (_) { /* kein JSON */ }
-      throw new Error(msg);
+      const er = new Error(msg); er.status = res.status; throw er;
     }
     return res.json();
   }
@@ -141,20 +168,43 @@
   const canExtend = () => !!(S.data && S.data.investigation.status === "fertig" && !S.extending);
   function setModalMode(mode) {
     S.mm = mode === "extend" && canExtend() ? "extend" : "new";
-    for (const b of document.querySelectorAll("#modal-mode .seg-btn")) b.classList.toggle("active", b.dataset.mm === S.mm);
+    for (const b of document.querySelectorAll("#modal-mode .seg-btn")) { b.classList.toggle("active", b.dataset.mm === S.mm); b.setAttribute("aria-pressed", String(b.dataset.mm === S.mm)); }
     $("modal-title").textContent = S.mm === "extend" ? "Zur Karte hinzufügen" : "Neue Recherche";
     $("start-btn").textContent = S.mm === "extend" ? "Zur Karte hinzufügen" : "Recherche starten";
     $("extend-note").hidden = S.mm !== "extend";
+  }
+  // Overlays: Hintergrund sperren (inert), Fokus hinein und beim Schließen zum Auslöser zurück
+  function openOverlay(id, focusEl) {
+    if ($(id).hidden) S.opener = document.activeElement;
+    $(id).hidden = false;
+    $("app").inert = true;
+    focusEl.focus();
+  }
+  function closeOverlay(id, fallback) {
+    $(id).hidden = true;
+    $("app").inert = false;
+    const o = S.opener; S.opener = null;
+    const ok = o && o !== document.body && o.isConnected && typeof o.focus === "function" && o.getClientRects().length > 0;
+    (ok ? o : fallback).focus();
+  }
+  function trapTab(ev, root) {
+    if (ev.key !== "Tab") return;
+    const f = [...root.querySelectorAll('button, [href], input, textarea, select, summary, [tabindex]:not([tabindex="-1"])')]
+      .filter((x) => !x.disabled && x.getClientRects().length > 0);
+    if (!f.length) return;
+    const first = f[0], last = f[f.length - 1], cur = document.activeElement;
+    if (!root.contains(cur)) { ev.preventDefault(); first.focus(); }
+    else if (ev.shiftKey && cur === first) { ev.preventDefault(); last.focus(); }
+    else if (!ev.shiftKey && cur === last) { ev.preventDefault(); first.focus(); }
   }
   function openModal(prefill, opts) {
     $("new-error").hidden = true;
     if (typeof prefill === "string") $("nq").value = prefill;
     $("modal-mode").hidden = !canExtend();
     setModalMode(opts && opts.extend ? "extend" : "new");
-    $("modal").hidden = false;
-    $("nq").focus();
+    openOverlay("modal", $("nq"));
   }
-  function closeModal() { $("modal").hidden = true; $("new-btn").focus(); }
+  function closeModal() { closeOverlay("modal", $("new-btn")); }
   function closeFilter() { $("filter-pop").hidden = true; $("filter-btn").setAttribute("aria-expanded", "false"); }
 
   // ---- Liste ----
@@ -174,7 +224,7 @@
           el("span", { class: "meta" }, running || failed ? el("i", { class: "sdot " + r.status }) : null, meta.join(" · ")));
         ul.append(li);
       }
-    } catch (e) { toast("Liste: " + e.message); }
+    } catch (e) { toast("Die Liste ließ sich nicht laden. " + friendlyError(e), null, { label: "Erneut versuchen", fn: loadList }); }
     try {
       const c = await api("/api/costs");
       $("total-cost").textContent = "Gesamt " + (c.total_usd * 100).toFixed(2) + " ct";
@@ -182,7 +232,8 @@
     } catch (_) { /* nicht kritisch */ }
   }
   function openFromList(r) {
-    if (r.status === "laeuft") { showProgress("laeuft", r.step || ""); pollStatus(r.id, true); return; }
+    if (r.status === "laeuft" && S.extRun && S.extRun.id === r.id) { openInvestigation(r.id); return; }  // laufende Erweiterung: Karte öffnen
+    if (r.status === "laeuft") { progReset(); showProgress("laeuft", r.step || ""); pollStatus(r.id, true); return; }
     openInvestigation(r.id);
   }
 
@@ -195,70 +246,160 @@
     if (!question) { err.textContent = "Bitte eine Frage eingeben."; err.hidden = false; $("nq").focus(); return; }
     const n = parseInt($("nn").value, 10);
     const urls = $("nu").value.split("\n").map((x) => x.trim()).filter(Boolean);
+    const body = { question, n_sources: isNaN(n) ? 10 : n, urls };
     $("start-btn").disabled = true;
     try {
       if (S.mm === "extend" && canExtend()) {
         const id = S.id;
-        await post("/api/investigations/" + id + "/extend", { question, n_sources: isNaN(n) ? 10 : n, urls });
+        S.lastReq = { kind: "extend", id, body };
+        await post("/api/investigations/" + id + "/extend", body);
         closeModal();
         beginExtend(id);
         return;
       }
-      const r = await post("/api/investigations", { question, n_sources: isNaN(n) ? 10 : n, urls });
+      S.lastReq = { kind: "new", body };
+      const r = await post("/api/investigations", body);
       closeModal();
+      progReset();
       showProgress("laeuft", "Gestartet");
       pollStatus(r.id);
       loadList();
     } catch (e) {
-      err.textContent = e.message; err.hidden = false;
+      err.textContent = friendlyError(e); err.hidden = false;
       $("start-btn").disabled = false;
     }
   }
-  function stageOf(step) {
-    const s = step || "";
-    if (/Speicher/i.test(s)) return 4;
-    if (/Extraktion/i.test(s)) return 3;
-    if (/Chunk|Abschnitt/i.test(s)) return 2;
-    if (/geladen|lade |Seiten/i.test(s)) return 1;
-    return 0;
+
+  // ---- Fortschritt: Prozent aus den Schritt-Texten, Restzeit aus bisheriger Dauer ----
+  function pctOf(step) {
+    const s = String(step || "");
+    const m = /Extraktion\s+(\d+)\s*\/\s*(\d+)/i.exec(s);
+    if (m) { const t = Number(m[2]); return t > 0 ? 40 + 50 * Math.min(1, Number(m[1]) / t) : 40; }
+    if (/starte Extraktion/i.test(s)) return 40;
+    if (/Lückenprüfung/i.test(s)) return 90;
+    if (/Namen zusammen/i.test(s)) return 92;
+    if (/Speicher|Ergebnisse einf/i.test(s)) return 97;
+    if (/Chunk|Abschnitt/i.test(s)) return 35;
+    if (/Quellen geladen/i.test(s)) return 30;
+    if (/lade Seiten|URLs/i.test(s)) return 10;
+    if (/Suche/i.test(s)) return 5;
+    if (/Gestartet|startet/i.test(s)) return 2;
+    return null;  // unbekannt: bisherigen Wert behalten
+  }
+  const stageOfPct = (p) => (p < 10 ? 0 : p < 35 ? 1 : p < 40 ? 2 : p < 92 ? 3 : 4);
+  function fmtEta(sec) {
+    if (sec < 60) return "ca. " + Math.max(5, Math.round(sec / 5) * 5) + " s";
+    return "ca. " + Math.max(1, Math.round(sec / 60)) + " min";
+  }
+  function progReset() { S.prog = { t0: Date.now(), p0: null, pct: 0, eta: null, stage: -1 }; }
+  function etaText(pr, pct) {
+    if (pct < 15) return "Restzeit wird geschätzt";
+    const elapsed = (Date.now() - pr.t0) / 1000, gained = pct - (pr.p0 || 0);
+    if (elapsed < 3 || gained < 5) return "";
+    const est = (100 - pct) / (gained / elapsed);
+    pr.eta = pr.eta === null ? est : pr.eta * 0.6 + est * 0.4;  // glätten, damit die Anzeige nicht springt
+    return "noch " + fmtEta(pr.eta);
+  }
+  function renderProgressError(p, text, ext, opt) {
+    p.dataset.mode = "err"; p._r = null; clear(p);
+    const retry = !!(opt && opt.retry);
+    const msg = friendlyError(text);
+    p.append(el("div", { class: "progress-card error", role: "alert" },
+      el("h3", { text: ext ? "Erweiterung fehlgeschlagen" : "Recherche fehlgeschlagen" }),
+      el("div", { class: "muted small-text", text: ext ? "Die Karte blieb unverändert." : "Die Pipeline wurde abgebrochen." }),
+      el("div", { class: "step-raw", text: msg }),
+      el("div", { class: "prog-actions" },
+        retry ? el("button", { type: "button", class: "btn primary", text: "Erneut versuchen", onclick: retryLast }) : null,
+        el("button", { type: "button", class: "btn", text: "Schließen", onclick: () => { p.hidden = true; S.progShown = false; } }))));
+    announce((ext ? "Erweiterung fehlgeschlagen. " : "Recherche fehlgeschlagen. ") + msg);
   }
   function showProgress(status, text, opt) {
     const p = $("progress");
     const ext = !!(opt && opt.extend);
-    p.hidden = false; clear(p);
+    S.progShown = true;
+    p.hidden = false;
     p.classList.toggle("extend", ext);
-    const failed = status === "fehler";
-    const stage = status === "fertig" ? STEPS.length : stageOf(text);
-    const card = el("div", { class: "progress-card" + (failed ? " error" : "") },
-      el("h3", { text: ext ? (failed ? "Erweiterung fehlgeschlagen" : "Karte wird erweitert") : failed ? "Recherche fehlgeschlagen" : status === "fertig" ? "Recherche abgeschlossen" : "Recherche läuft" }),
-      el("div", { class: "muted small-text", text: failed ? (ext ? "Die Karte blieb unverändert." : "Die Pipeline wurde abgebrochen.") : ext ? "Die Karte bleibt sichtbar. Neue Knoten werden danach markiert." : "Das dauert meist ein bis zwei Minuten." }),
-      failed ? null : el("ol", { class: "steps" }, STEPS.map((s, i) =>
-        el("li", { class: i < stage ? "done" : i === stage ? "active" : "", text: s }))),
-      el("div", { class: "step-raw", text: text || "…" }),
-      failed ? el("button", { type: "button", class: "btn", text: "Schließen", onclick: () => { p.hidden = true; } }) : null);
-    p.append(card);
+    if (status === "fehler") { renderProgressError(p, text, ext, opt); return; }
+    if (!S.prog) progReset();
+    const pr = S.prog;
+    let pct = status === "fertig" ? 100 : pctOf(text);
+    if (pct === null) pct = pr.pct || 2;
+    pct = Math.max(pct, pr.pct); pr.pct = pct;
+    if (pr.p0 === null) pr.p0 = pct;
+    const mode = "run" + (ext ? "x" : "");
+    if (p.dataset.mode !== mode || !p._r) {
+      clear(p);
+      const r = {};
+      r.fill = el("div", { class: "pbar-fill" });
+      r.bar = el("div", { class: "pbar", role: "progressbar", "aria-label": ext ? "Fortschritt der Erweiterung" : "Fortschritt der Recherche",
+        "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": "0" }, r.fill);
+      r.pct = el("span", { class: "ppct", text: "0 %" });
+      r.eta = el("span", { class: "peta" });
+      r.steps = STEPS.map((s) => el("li", { text: s }));
+      r.raw = el("div", { class: "step-raw", text: "…" });
+      p.append(el("div", { class: "progress-card" },
+        el("h3", { text: ext ? "Karte wird erweitert" : "Recherche läuft" }),
+        el("div", { class: "muted small-text", text: ext ? "Die Karte bleibt sichtbar. Neue Knoten werden danach markiert." : "Das dauert meist ein bis zwei Minuten." }),
+        r.bar, el("div", { class: "pmeta" }, r.pct, r.eta),
+        el("ol", { class: "steps" }, r.steps), r.raw));
+      p.dataset.mode = mode; p._r = r;
+      pr.stage = -1;
+    }
+    const r = p._r, stage = status === "fertig" ? STEPS.length : stageOfPct(pct);
+    r.fill.style.width = pct + "%";
+    r.bar.setAttribute("aria-valuenow", String(Math.round(pct)));
+    r.pct.textContent = Math.round(pct) + " %";
+    r.eta.textContent = etaText(pr, pct);
+    r.steps.forEach((li, i) => { li.className = i < stage ? "done" : i === stage ? "active" : ""; });
+    r.raw.textContent = text || "…";
+    if (stage !== pr.stage) { pr.stage = stage; announce((ext ? "Erweiterung: " : "Recherche: ") + (STEPS[stage] || "fertig") + ", " + Math.round(pct) + " Prozent"); }
   }
+  const canRetry = (ext, id) => !!S.lastReq && (ext ? S.lastReq.kind === "extend" && S.lastReq.id === id && S.id === id : S.lastReq.kind === "new");
+  async function retryLast() {
+    const r = S.lastReq;
+    if (!r) return;
+    try {
+      if (r.kind === "extend") {
+        await post("/api/investigations/" + r.id + "/extend", r.body);
+        beginExtend(r.id);
+      } else {
+        const x = await post("/api/investigations", r.body);
+        progReset(); showProgress("laeuft", "Gestartet"); pollStatus(x.id); loadList();
+      }
+    } catch (e) { showProgress("fehler", e, { extend: r.kind === "extend", retry: true }); }
+  }
+  // Fortschritt nur anzeigen, wenn der Nutzer ihn gerade ansieht (nicht über einer anderen geöffneten Karte)
+  const watching = (id, ext) => S.progShown && (!ext || S.id === id);
   function pollStatus(id, fromList) {
     clearInterval(S.poll);
+    S.runId = id;
     $("start-btn").disabled = true;
     const deadline = Date.now() + 10 * 60 * 1000;  // nach 10 Minuten aufgeben
     const tick = async () => {
+      if (S.runId !== id) return;
       if (Date.now() > deadline) {
         clearInterval(S.poll);
-        showProgress("fehler", "Zeitüberschreitung im Browser (10 Minuten). Prüfe die Liste, ob die Untersuchung noch läuft.");
+        const msg = "Zeitüberschreitung im Browser (10 Minuten). Prüfe die Liste, ob die Untersuchung noch läuft.";
+        if (watching(id)) showProgress("fehler", msg); else toast(msg);
         $("start-btn").disabled = false; loadList();
         return;
       }
       try {
         const s = await api("/api/investigations/" + id + "/status");
+        if (S.runId !== id) return;
         if (s.status === "fertig") {
           clearInterval(S.poll); $("start-btn").disabled = false;
-          await loadList(); openInvestigation(id);
+          const shown = watching(id);
+          await loadList();
+          if (shown && S.progShown) openInvestigation(id);
+          else toast("Recherche fertig, öffnen?", "ok", { label: "Öffnen", fn: () => openInvestigation(id) });
         } else if (s.status === "fehler") {
-          clearInterval(S.poll); showProgress("fehler", s.error || "unbekannt");
+          clearInterval(S.poll);
+          if (watching(id)) showProgress("fehler", s.error || "unbekannt", { retry: canRetry(false, id) });
+          else toast("Recherche fehlgeschlagen: " + friendlyError(s.error || "unbekannt"));
           $("start-btn").disabled = false; loadList();
-        } else showProgress("laeuft", s.step || "");
-      } catch (e) { showProgress("laeuft", "Status nicht abrufbar (" + e.message + ")"); }
+        } else if (watching(id)) showProgress("laeuft", s.step || "");
+      } catch (e) { if (watching(id)) showProgress("laeuft", "Status nicht abrufbar (" + friendlyError(e) + ")"); }
     };
     S.poll = setInterval(tick, 1500);
     tick();
@@ -270,50 +411,66 @@
     if (S.cy) S.cy.nodes("[type]").forEach((n) => { pos[n.id().slice(1)] = { x: n.position().x, y: n.position().y }; });
     return pos;
   }
-  function beginExtend(id) {
-    S.extending = { id, ents: new Set(S.data.entities.map((e) => e.id)), rels: new Set(S.data.relations.map((r) => r.id)), pos: capturePositions(),
+  function snapshotExt(id) {
+    return { id, ents: new Set(S.data.entities.map((e) => e.id)), rels: new Set(S.data.relations.map((r) => r.id)), pos: capturePositions(),
       vp: S.cy ? { zoom: S.cy.zoom(), pan: Object.assign({}, S.cy.pan()) } : null };
+  }
+  function beginExtend(id) {
+    S.extending = snapshotExt(id);
+    S.extRun = { id };
+    progReset();
     showProgress("laeuft", "Gestartet", { extend: true });
     pollExtend(id);
     loadList();
   }
   function pollExtend(id) {
     clearInterval(S.poll);
+    S.runId = id;
     $("start-btn").disabled = true;
     const deadline = Date.now() + 10 * 60 * 1000;
     const tick = async () => {
+      if (S.runId !== id) return;
       if (Date.now() > deadline) {
-        clearInterval(S.poll); S.extending = null; $("start-btn").disabled = false;
-        showProgress("fehler", "Zeitüberschreitung im Browser (10 Minuten). Prüfe die Liste, ob die Erweiterung noch läuft.", { extend: true });
+        clearInterval(S.poll); S.extending = null; S.extRun = null; $("start-btn").disabled = false;
+        const msg = "Zeitüberschreitung im Browser (10 Minuten). Prüfe die Liste, ob die Erweiterung noch läuft.";
+        if (watching(id, true)) showProgress("fehler", msg, { extend: true }); else toast(msg);
         return;
       }
       try {
         const s = await api("/api/investigations/" + id + "/status");
-        if (s.status === "laeuft") showProgress("laeuft", s.step || "", { extend: true });
+        if (S.runId !== id) return;
+        if (s.status === "laeuft") { if (watching(id, true)) showProgress("laeuft", s.step || "", { extend: true }); }
         else { clearInterval(S.poll); $("start-btn").disabled = false; finishExtend(id, s); }
-      } catch (e) { showProgress("laeuft", "Status nicht abrufbar (" + e.message + ")", { extend: true }); }
+      } catch (e) { if (watching(id, true)) showProgress("laeuft", "Status nicht abrufbar (" + friendlyError(e) + ")", { extend: true }); }
     };
     S.poll = setInterval(tick, 1500);
     tick();
   }
   async function finishExtend(id, s) {
-    const ext = S.extending; S.extending = null;
+    const ext = S.extending; S.extending = null; S.extRun = null;
     loadList();
-    if (!ext || S.id !== id) { toast("Erweiterung von Untersuchung " + id + " ist abgeschlossen.", "ok"); return; }
-    if (s.last_extend_error || s.status === "fehler") {
-      showProgress("fehler", s.last_extend_error || s.error || "unbekannt", { extend: true });
+    const failed = s.last_extend_error || s.status === "fehler";
+    if (S.id !== id) {  // andere Untersuchung offen: nicht ungefragt wegspringen
+      if (failed) toast("Erweiterung fehlgeschlagen: " + friendlyError(s.last_extend_error || s.error || "unbekannt"));
+      else toast("Recherche fertig, öffnen?", "ok", { label: "Öffnen", fn: () => openInvestigation(id) });
       return;
     }
+    if (failed) {
+      if (S.progShown) showProgress("fehler", s.last_extend_error || s.error || "unbekannt", { extend: true, retry: canRetry(true, id) });
+      else toast("Erweiterung fehlgeschlagen: " + friendlyError(s.last_extend_error || s.error || "unbekannt"));
+      return;
+    }
+    if (!ext) { openInvestigation(id); return; }
     try {
       const data = await api("/api/investigations/" + id);
       if (S.id !== id) return;
       S.data = data;
-      $("progress").hidden = true;
+      $("progress").hidden = true; S.progShown = false;
       prepareGraph(); loadSuggestions(id);
       renderHead(); renderFilters(); renderMap({ prev: ext }); renderHistory(); renderScope(); resetBeleg();
       const nE = data.entities.filter((e) => !ext.ents.has(e.id)).length, nR = data.relations.filter((r) => !ext.rels.has(r.id)).length;
       toast("+" + nE + " Knoten, +" + nR + " Kanten hinzugefügt", "ok");
-    } catch (e) { toast("Laden fehlgeschlagen: " + e.message); }
+    } catch (e) { toast("Laden fehlgeschlagen: " + friendlyError(e), null, { label: "Erneut versuchen", fn: () => openInvestigation(id) }); }
   }
 
   // ---- Untersuchung laden und Karte ----
@@ -325,13 +482,15 @@
   const opOf = (rel) => (isNum(rel) ? Math.max(0.35, Math.min(1, 0.35 + 0.65 * rel)) : 1);
   function prepareGraph() {
     const { entities, relations } = S.data;
-    const deg = new Map(), nb = new Map();
+    const deg = new Map(), nb = new Map(), relsOf = new Map();
     const link = (a, b) => { if (!nb.has(a)) nb.set(a, new Set()); nb.get(a).add(b); };
+    const addRel = (id, r) => { if (!relsOf.has(id)) relsOf.set(id, []); relsOf.get(id).push(r); };
     for (const r of relations) {
+      addRel(r.subject_id, r); addRel(r.object_id, r);
       deg.set(r.subject_id, (deg.get(r.subject_id) || 0) + 1); deg.set(r.object_id, (deg.get(r.object_id) || 0) + 1);
       link(r.subject_id, r.object_id); link(r.object_id, r.subject_id);
     }
-    S.deg = deg;
+    S.deg = deg; S.relsOf = relsOf;
     S.entRel = new Map(entities.map((e) => [e.id, isNum(e.relevance) ? e.relevance : null]));
     // in der Frage genannt: Feld des Servers, sonst Namensabgleich
     const hasFlag = entities.some((e) => typeof e.in_question === "boolean");
@@ -380,6 +539,12 @@
       for (const id of b.ids) S.bundleOf.set(id, b);
     }
     for (const k of [...S.openB]) if (!S.bundles.has(k)) S.openB.delete(k);
+  }
+  // Nach einer Entscheidung: nur Nachschlagetabellen neu rechnen, Komponenten und Bündel der Karte bleiben stehen
+  function prepareDerived() {
+    const relsOf = new Map();
+    for (const r of S.data.relations) for (const id of [r.subject_id, r.object_id]) { if (!relsOf.has(id)) relsOf.set(id, []); relsOf.get(id).push(r); }
+    S.relsOf = relsOf;
   }
   const compVisible = (id) => { const c = S.compOf.get(id); return !S.core || !c || c.core || c.shown; };
   const bundleLabel = (b, n) => (b.open ? "einklappen" : "+" + n + " " + (PLUR_TYPE[b.type] || "Knoten"));
@@ -479,6 +644,7 @@
       arr.push({ id: other, name, status });
     };
     for (const r of S.data.relations) {
+      if (r.user_decision === "verworfen") continue;
       const fwd = r.subject_id === id;
       if (!fwd && r.object_id !== id) continue;
       const o = fwd ? r.object_id : r.subject_id, nm = fwd ? r.object_name : r.subject_name;
@@ -493,7 +659,9 @@
   }
   function summaryOf(e) {
     const s = e.summary && typeof e.summary === "object" ? e.summary : null;
-    if (s && Object.values(s).some((v) => Array.isArray(v) && v.length)) return s;
+    // Server-Zusammenfassung nutzen, außer an der Firma hängt eine vom Nutzer verworfene Kante (dann sicher selbst rechnen)
+    const rej = S.data.relations.some((r) => r.user_decision === "verworfen" && (r.subject_id === e.id || r.object_id === e.id));
+    if (s && !rej) return s;
     return computeSummary(e.id);
   }
 
@@ -546,9 +714,9 @@
     try {
       const data = await api("/api/investigations/" + id);
       S.id = id; S.data = data; S.latest = []; S.extending = null; $("connect-bar").hidden = true;
-      S.hidden = { type: new Set(), pred: new Set(), status: new Set() }; S.hideRej = false; S.hideIso = true;
+      S.hidden = { type: new Set(), pred: new Set(), status: new Set() }; S.hideRej = false; S.hideIso = true; S.time = "all";
       S.core = true; S.revealed = new Set(); S.openB = new Set(); S.openIslands = false; S.sugg = null; S.suggFor = null;
-      $("progress").hidden = true;
+      $("progress").hidden = true; S.progShown = false;
       if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
       prepareGraph();
       renderHead(); renderFilters(); renderMap(); renderHistory(); renderScope();
@@ -557,7 +725,12 @@
       loadSuggestions(id);
       for (const li of $("inv-list").children) li.classList.remove("active");
       loadList();
-    } catch (e) { toast("Laden fehlgeschlagen: " + e.message); }
+      // Läuft gerade eine Erweiterung dieser Untersuchung: Zustand neu aufnehmen, damit finishExtend die Karte neu lädt
+      if (S.extRun && S.extRun.id === id) {
+        S.extending = snapshotExt(id);
+        showProgress("laeuft", "Erweiterung läuft", { extend: true });
+      }
+    } catch (e) { toast("Laden fehlgeschlagen: " + friendlyError(e), null, { label: "Erneut versuchen", fn: () => openInvestigation(id) }); }
   }
 
   function relCounts(rels) {
@@ -583,8 +756,40 @@
       conflictsOf(r.id).length ? "conflict" : ""].filter(Boolean).join(" ");
   }
   function edgeLabel(r) {
-    return (conflictsOf(r.id).length ? "⚠ " : "") + predLabel(r.predicate) + (r.zeitbezug === "historisch" ? " (hist.)" : "")
+    return (conflictsOf(r.id).length ? "⚠ " : "") + predLabel(r.predicate) + (r.zeitbezug === "historisch" ? " (früher)" : "")
       + (r.user_decision === "verworfen" ? " (verworfen)" : "");
+  }
+  const timeOf = (r) => (r.zeitbezug === "aktuell" ? "aktuell" : r.zeitbezug === "historisch" ? "historisch" : "unklar");
+  const TIME_OPTS = [["all", "Alle", "Alle Beziehungen"], ["aktuell", "Aktuell", "Beziehung besteht heute"],
+    ["historisch", "Früher", "Beziehung beendet"], ["unklar", "Offen", "Zeitbezug in der Quelle unklar"]];
+  function relFiltered(r) {
+    return S.hidden.pred.has(r.predicate) || S.hidden.status.has(r.status) || (S.hideRej && r.user_decision === "verworfen")
+      || (S.time !== "all" && timeOf(r) !== S.time);
+  }
+  function renderTimeSeg() {
+    const wrap = $("time-wrap"), box = $("time-seg");
+    clear(box);
+    const rels = S.data ? S.data.relations : [];
+    wrap.hidden = !rels.length;
+    const c = { aktuell: 0, historisch: 0, unklar: 0 };
+    for (const r of rels) c[timeOf(r)]++;
+    for (const [k, label, tip] of TIME_OPTS) {
+      const n = k === "all" ? rels.length : c[k];
+      box.append(el("button", { type: "button", class: "seg-btn" + (S.time === k ? " active" : ""), "data-time": k, "aria-pressed": String(S.time === k),
+        title: tip + " (" + plural(n, "Kante", "Kanten") + ")", disabled: k !== "all" && !n && S.time !== k, onclick: () => setTime(k) },
+      label, " ", el("span", { class: "seg-n", text: String(n) })));
+    }
+  }
+  function setTime(k) {
+    S.time = k;
+    renderTimeSeg();
+    for (const i of document.querySelectorAll("input[name=ftime]")) i.checked = i.value === k;
+    applyFilters(true);
+    refreshOverview();
+  }
+  function resetFilters() {
+    S.hidden = { type: new Set(), pred: new Set(), status: new Set() }; S.hideRej = false; S.time = "all";
+    renderFilters(); renderTimeSeg(); applyFilters(true); refreshOverview();
   }
   function refreshEdgeState() {
     if (!S.cy) return;
@@ -619,6 +824,12 @@
     f.append(grp("Knotentyp", types.map((t) => checkbox("type", t, (TYPE_STYLE[t] || { label: t }).label))));
     f.append(grp("Beziehung", preds.map((p) => checkbox("pred", p, predLabel(p)))));
     f.append(grp("Status", ["belegt", "belegt_unscharf", "unbelegt"].map((k) => checkbox("status", k, STATUS[k].label)), true));
+    f.append(grp("Zeitbezug", TIME_OPTS.map(([k, label]) => {
+      const rd = el("input", { type: "radio", name: "ftime", value: k });
+      rd.checked = S.time === k;
+      rd.addEventListener("change", () => { if (rd.checked) setTime(k); });
+      return el("label", {}, rd, label);
+    }), true));
     const rej = el("input", { type: "checkbox" });
     rej.addEventListener("change", () => { S.hideRej = rej.checked; applyFilters(); });
     // Knoten ohne sichtbare Kante standardmäßig aus, sonst stehen viele Einzelknoten aus Randquellen herum
@@ -634,7 +845,7 @@
     updateFilterCount();
   }
   function updateFilterCount() {
-    const n = S.hidden.type.size + S.hidden.pred.size + S.hidden.status.size + (S.hideRej ? 1 : 0);
+    const n = S.hidden.type.size + S.hidden.pred.size + S.hidden.status.size + (S.hideRej ? 1 : 0) + (S.time !== "all" ? 1 : 0);
     const l = $("filter-label"); l.textContent = "Filter";
     if (n) l.append(" ", el("span", { class: "count", text: String(n) }));
   }
@@ -649,16 +860,16 @@
       for (const r of S.data.relations) {
         const e = cy.getElementById("k" + r.id);
         if (e.empty()) continue;
-        const hide = S.hidden.pred.has(r.predicate) || S.hidden.status.has(r.status)
-          || (S.hideRej && r.user_decision === "verworfen")
-          || e.source().hasClass("fhide") || e.target().hasClass("fhide");
-        e.toggleClass("fhide", hide);
+        e.toggleClass("fhide", relFiltered(r) || e.source().hasClass("fhide") || e.target().hasClass("fhide"));
       }
-      // Bündelknoten: sichtbar, solange die Firma sichtbar ist (aufgeklappt als kleiner Griff zum Einklappen)
+      // Bündelknoten: sichtbar, solange die Firma sichtbar ist und mindestens ein Blatt eine sichtbare Kante hat
       for (const b of S.bundles.values()) {
         const bn = cy.getElementById("b" + b.key), be = cy.getElementById("bk" + b.key);
         if (bn.empty()) continue;
-        const nVis = b.ids.filter((id) => { const n = cy.getElementById("e" + id); return n.nonempty() && !S.hidden.type.has(n.data("type")); }).length;
+        const nVis = b.ids.filter((id) => {
+          const n = cy.getElementById("e" + id);
+          return n.nonempty() && !S.hidden.type.has(n.data("type")) && (S.relsOf.get(id) || []).some((r) => !relFiltered(r));
+        }).length;
         const hide = cy.getElementById("e" + b.hub).hasClass("fhide") || nVis === 0;
         bn.toggleClass("fhide", hide).toggleClass("open", b.open).data("name", bundleLabel(b, nVis));
         be.toggleClass("fhide", hide);
@@ -670,7 +881,32 @@
       }
     });
     updateFilterCount();
+    updateEmptyHint();
     if (fit) fitView();
+  }
+  // Hinweis in der Kartenmitte, wenn keine Kante sichtbar ist
+  function showEmptyHint(kind) {
+    const box = $("empty");
+    if (box.dataset.kind === kind && !box.hidden) return;
+    clear(box);
+    box.classList.remove("start"); box.classList.add("hint"); box.dataset.kind = kind;
+    const icon = svgIcon(["M14 33 24 15l10 18", "M9 33a5 5 0 1 0 10 0a5 5 0 1 0-10 0", "M19 15a5 5 0 1 0 10 0a5 5 0 1 0-10 0", "M29 33a5 5 0 1 0 10 0a5 5 0 1 0-10 0"], 40);
+    if (kind === "none") {
+      box.append(icon, el("strong", { text: "Keine belegten Beziehungen gefunden." }),
+        el("p", { class: "lead", text: "Versuche eine Frage nach Beziehungen oder eigene URLs." }),
+        el("button", { type: "button", class: "btn primary", text: "Neue Recherche", onclick: () => openModal() }));
+    } else {
+      box.append(icon, el("strong", { text: "Keine Beziehung passt zu den gewählten Filtern." }),
+        el("button", { type: "button", class: "btn", text: "Filter zurücksetzen", onclick: resetFilters }));
+    }
+    box.hidden = false;
+  }
+  function updateEmptyHint() {
+    const box = $("empty");
+    if (!S.data || !S.cy) return;
+    const vis = S.cy.edges("[status]").not(".fhide").length;
+    if (vis > 0) { if (box.dataset.kind) { box.hidden = true; box.dataset.kind = ""; } return; }
+    showEmptyHint(S.data.relations.length ? "filter" : "none");
   }
   function fitView() {
     if (!S.cy) return;
@@ -690,7 +926,12 @@
     $("filter-wrap").hidden = false; $("export-wrap").hidden = false; $("connect-btn").hidden = false;
     const xe = $("extend-err");
     xe.hidden = !inv.last_extend_error;
-    xe.textContent = inv.last_extend_error ? "Letzte Erweiterung fehlgeschlagen: " + inv.last_extend_error : "";
+    clear(xe);
+    if (inv.last_extend_error) {
+      xe.append(el("span", { text: "Letzte Erweiterung fehlgeschlagen: " + friendlyError(inv.last_extend_error) + " " }),
+        el("button", { type: "button", class: "btn small", text: "Neue Erweiterung", onclick: () => openModal(undefined, { extend: true }) }));
+    }
+    renderTimeSeg();
     renderSteps();
     $("search-box").hidden = false; $("legend-box").hidden = false; $("zoom-box").hidden = false;
     const m = $("metrics"); clear(m); m.hidden = false;
@@ -759,7 +1000,8 @@
         item(legendSvg(32, 16, svgEl("circle", { cx: 6, cy: 8, r: 3.5, fill: "#6b7280" }), svgEl("circle", { cx: 21, cy: 8, r: 7, fill: "#6b7280" })), "Größe = Verbindungen"),
         item(legendSvg(18, 16, svgEl("circle", { cx: 9, cy: 8, r: 5, fill: "#6b7280", stroke: "#d97706", "stroke-width": 2.6 })), "neu hinzugefügt"),
         item(legendSvg(20, 16, svgEl("circle", { cx: 10, cy: 8, r: 8, fill: "#4f46e5", "fill-opacity": ".25" }), svgEl("circle", { cx: 10, cy: 8, r: 4.5, fill: "#6b7280" })), "in der Frage genannt"),
-        item(legendSvg(22, 16, svgEl("circle", { cx: 11, cy: 8, r: 6.5, fill: "#a3aab7", stroke: "#6b7280", "stroke-width": 1.4, "stroke-dasharray": "3 2" })), "+N gebündelt", "Mehrere gleichartige Einzelknoten an einer Firma. Klick klappt auf und zu.")),
+        item(legendSvg(22, 16, svgEl("circle", { cx: 11, cy: 8, r: 6.5, fill: "#a3aab7", stroke: "#6b7280", "stroke-width": 1.4, "stroke-dasharray": "3 2" })), "+N gebündelt", "Mehrere gleichartige Einzelknoten an einer Firma. Klick klappt auf und zu."),
+        el("span", { class: "lg-item", title: "Beziehung besteht laut Quelle nicht mehr" }, el("span", { class: "lg-pill", text: "früher" }), "= Beziehung beendet")),
       el("div", { class: "lg-note" }, el("b", { text: "belegt" }), " = das Zitat steht wörtlich in der Quelle. Ob es die Beziehung wirklich trägt, prüfst du im Beleg."));
     let open = true;
     try { const v = localStorage.getItem(LEGEND_KEY); if (v !== null) open = v === "1"; } catch (_) { /* privater Modus */ }
@@ -875,11 +1117,9 @@
     clearTimeout(S.pulseT);
     const { entities, relations } = S.data;
     $("empty").hidden = entities.length > 0;
+    if (!$("empty").hidden || $("empty").dataset.kind) $("empty").dataset.kind = "";
     if (S.cy) { S.cy.destroy(); S.cy = null; }
-    if (!entities.length) {
-      clear($("empty"));
-      $("empty").append(el("p", { text: "Diese Untersuchung hat keine Entitäten." })); $("empty").hidden = false; return;
-    }
+    if (!entities.length) { showEmptyHint("none"); return; }
     const deg = S.deg;
     const extSteps = (S.data.steps || []).filter((x) => x.kind === "extend");
     S.extIds = new Set(extSteps.map((x) => x.id));
@@ -919,7 +1159,7 @@
           "line-color": STATUS.belegt.edge, "target-arrow-color": STATUS.belegt.edge, opacity: "data(eop)" } },
         { selector: 'edge[status = "belegt_unscharf"]', style: { "line-color": STATUS.belegt_unscharf.edge, "target-arrow-color": STATUS.belegt_unscharf.edge } },
         { selector: 'edge[status = "unbelegt"]', style: { "line-style": "dashed", "line-color": STATUS.unbelegt.edge, "target-arrow-color": STATUS.unbelegt.edge, width: 1.5 } },
-        { selector: "node, edge", style: { "transition-property": "underlay-opacity, underlay-padding, opacity", "transition-duration": "300ms" } },
+        { selector: "node, edge", style: { "transition-property": "underlay-opacity, underlay-padding, opacity", "transition-duration": reduced() ? "0ms" : "300ms" } },
         { selector: "edge.confirmed", style: { width: 3.6 } },
         { selector: "edge.conflict", style: { "underlay-color": "#d92d20", "underlay-opacity": 0.3, "underlay-padding": 5, color: "#b42318" } },
         { selector: "edge.rejected", style: { opacity: 0.25 } },
@@ -953,11 +1193,16 @@
     });
     window.__cy = S.cy; // Debug-Referenz für den E2E-Test
     // Hub-Namen wachsen beim Herauszoomen mit, damit sie lesbar bleiben (Bildschirmgröße ca. 11 px)
-    const hubFont = () => {
-      const z = S.cy.zoom(), fs = Math.max(13, Math.min(42, 11 / z));
-      S.cy.style().selector("node.hub").style("font-size", fs).selector("node.bundle").style("font-size", Math.max(12, Math.min(38, 10.5 / z))).update();
+    // Gedrosselt (ein Durchlauf je Frame) und direkt an den Elementen, ohne die Stylesheet-Regeln zu vermehren
+    const cyNow = S.cy;
+    let hubRaf = 0;
+    const hubFontNow = () => {
+      if (cyNow.destroyed()) return;
+      const z = cyNow.zoom(), fs = Math.max(13, Math.min(42, 11 / z)), bs = Math.max(12, Math.min(38, 10.5 / z));
+      cyNow.batch(() => { cyNow.nodes(".hub").style("font-size", fs); cyNow.nodes(".bundle").style("font-size", bs); });
     };
-    S.cy.on("zoom", hubFont); hubFont();
+    const hubFont = () => { if (hubRaf) return; hubRaf = requestAnimationFrame(() => { hubRaf = 0; hubFontNow(); }); };
+    cyNow.on("zoom", hubFont); hubFontNow();
     S.cy.on("mouseover", "edge[status]", (ev) => { ev.target.addClass("hover"); showTip(ev, edgeTip(ev.target)); });
     S.cy.on("mouseout", "edge[status]", (ev) => { ev.target.removeClass("hover"); hideTip(); });
     S.cy.on("mouseover", "node", (ev) => showTip(ev, nodeTip(ev.target)));
@@ -988,13 +1233,15 @@
       pulseNew(fe);
     } else {
       // Layout über alle Netze (auch die ausgeblendeten Inseln), damit sie beim Einblenden schon an ihrem Platz stehen
-      const core = S.core; S.core = false; applyFilters();
+      // Alle Typ-Knoten mitlayouten, auch Knoten ohne Kante (sonst liegen sie bei 0,0, sobald „ohne Kante ausblenden“ aus ist)
+      const core = S.core, iso = S.hideIso; S.core = false; S.hideIso = false; applyFilters();
       layoutComponents();
-      S.core = core; applyFilters();
+      S.core = core; S.hideIso = iso; applyFilters();
       fitView();
       setTimeout(fitView, 60);
     }
     updateCoreRow();
+    updateEmptyHint();
   }
   // ---- Tooltip auf der Karte ----
   function ensureTip() {
@@ -1015,7 +1262,8 @@
   function edgeTip(e) {
     const r = relById(parseInt(e.id().slice(1), 10));
     if (!r) return null;
-    return [el("strong", { text: sentenceText(r) }), el("span", { text: statusPlain(r) })];
+    return [el("strong", { text: sentenceText(r) }), el("span", { text: statusPlain(r) }),
+      r.zeitbezug === "historisch" ? el("span", { class: "tip-time", text: "früher: Beziehung beendet" }) : null].filter(Boolean);
   }
   function showTip(ev, kids) {
     if (!kids) return;
@@ -1353,7 +1601,7 @@
         msg.textContent = "Keine Verbindung gefunden";
         msg.classList.add("connect-msg-bad");
       }
-    } catch (e) { msg.textContent = "Fehler: " + e.message; }
+    } catch (e) { msg.textContent = friendlyError(e); msg.classList.add("connect-msg-bad"); }
   }
   function renderPathPanel(a, b, paths) {
     S.beleg = "detail";
@@ -1393,7 +1641,7 @@
   function zoomBy(f) {
     if (!S.cy) return;
     const w = S.cy.width(), h = S.cy.height();
-    S.cy.animate({ zoom: { level: Math.max(S.cy.minZoom(), Math.min(S.cy.maxZoom(), S.cy.zoom() * f)), renderedPosition: { x: w / 2, y: h / 2 } }, duration: 150 });
+    S.cy.animate({ zoom: { level: Math.max(S.cy.minZoom(), Math.min(S.cy.maxZoom(), S.cy.zoom() * f)), renderedPosition: { x: w / 2, y: h / 2 } }, duration: reduced() ? 0 : 150 });
   }
   function searchHits(q) {
     q = q.trim().toLowerCase();
@@ -1409,7 +1657,7 @@
     const n = S.cy && S.cy.getElementById("e" + id);
     if (!n || n.empty()) return;
     highlightNode(n); showNode(id);
-    S.cy.animate({ center: { eles: n }, zoom: Math.max(S.cy.zoom(), 1.1), duration: 250 });
+    S.cy.animate({ center: { eles: n }, zoom: Math.max(S.cy.zoom(), 1.1), duration: reduced() ? 0 : 250 });
   }
   function renderSearch() {
     const ul = $("search-res"); clear(ul);
@@ -1426,7 +1674,10 @@
 
   // ---- Belegpanel ----
   function switchTab(name) {
-    for (const t of document.querySelectorAll(".tab")) t.classList.toggle("active", t.dataset.tab === name);
+    for (const t of document.querySelectorAll(".tab")) {
+      const on = t.dataset.tab === name;
+      t.classList.toggle("active", on); t.setAttribute("aria-selected", String(on)); t.tabIndex = on ? 0 : -1;
+    }
     $("tab-beleg").hidden = name !== "beleg";
     $("tab-fragen").hidden = name !== "fragen";
     $("tab-quellen").hidden = name !== "quellen";
@@ -1525,8 +1776,11 @@
       await post("/api/relations/" + relId + "/decision", { decision });
       const data = await api("/api/investigations/" + S.id);
       S.data.relations = data.relations; S.data.conflicts = data.conflicts;
+      if (data.entities) { S.data.entities = data.entities; S.entRel = new Map(data.entities.map((e) => [e.id, isNum(e.relevance) ? e.relevance : null])); }
+      if (data.investigation) S.data.investigation = data.investigation;
+      prepareDerived();
       renderHead(); refreshEdgeState(); selectEdge(relId, false);
-    } catch (e) { toast("Entscheidung fehlgeschlagen: " + e.message); }
+    } catch (e) { toast("Entscheidung fehlgeschlagen: " + friendlyError(e)); }
   }
 
   function showNode(entId) {
@@ -1608,7 +1862,7 @@
         c.source_url && /^https?:\/\//i.test(c.source_url)
           ? el("div", { class: "link-line" }, el("a", { href: c.source_url, target: "_blank", rel: "noopener noreferrer", text: "Quelle öffnen ↗" })) : null,
         el("blockquote", { class: "chunk-text", text: c.text }));
-    } catch (e) { clear(box); box.append(el("p", { class: "err", text: "Abschnitt nicht ladbar: " + e.message })); }
+    } catch (e) { clear(box); box.append(el("p", { class: "err", text: "Abschnitt nicht ladbar: " + friendlyError(e) })); }
   }
 
   // ---- Fragen ----
@@ -1832,8 +2086,9 @@
     clear(box);
     if (!S.data || S.busyAsk) return;
     let list = S.sugg && S.sugg.length ? S.sugg : fallbackSuggestions();
-    const lastQ = S.latest.length ? S.latest[S.latest.length - 1].question : null;
-    list = list.filter((x) => x.text !== lastQ).slice(0, 4);
+    const norm = (t) => String(t || "").trim().toLowerCase();
+    const asked = new Set((S.data.questions || []).map((q) => norm(q.question)));
+    list = list.filter((x) => !asked.has(norm(x.text))).slice(0, 4);
     if (!list.length) return;
     const cost = S.mode === "both" ? "Stellt die Frage in beiden Modi. Kostet doppelt, je unter 1 Cent." : "Stellt die Frage im Modus " + MODE_LABEL[S.mode] + ". Kostet unter 1 Cent.";
     box.append(el("div", { class: "sec-title", text: S.latest.length ? "Weiterfragen" : "Vorschläge zu dieser Karte" }),
@@ -1867,7 +2122,9 @@
           if (hasGap(rec.answer) && !out.querySelector(".renew")) out.append(renewButton(question));
         } catch (e) {
           if (S.id !== invId) break;
-          slots[i].replaceWith(el("div", { class: "answer err", text: MODE_LABEL[m] + ": " + e.message }));
+          slots[i].replaceWith(el("div", { class: "answer err", role: "alert" },
+            el("div", { text: (modes.length > 1 ? MODE_LABEL[m] + ": " : "") + friendlyError(e) }),
+            el("button", { type: "button", class: "btn small", text: "Erneut versuchen", onclick: () => { $("aq").value = question; doAsk(modes); } })));
         }
       }
       if (S.id === invId) {
@@ -1882,7 +2139,7 @@
   }
   function setMode(mode) {
     S.mode = mode;
-    for (const x of document.querySelectorAll(".seg-btn")) x.classList.toggle("active", x.dataset.mode === mode);
+    for (const x of document.querySelectorAll(".seg-btn[data-mode]")) { x.classList.toggle("active", x.dataset.mode === mode); x.setAttribute("aria-pressed", String(x.dataset.mode === mode)); }
     $("mode-hint").textContent = MODE_HINT[mode];
     if (S.data) renderFollowups();
   }
@@ -1900,7 +2157,7 @@
     btn.disabled = true;
     try {
       let res;
-      try { res = await fetch("/api/investigations/" + id + "/report"); } catch (e) { throw new Error("Server nicht erreichbar"); }
+      try { res = await fetch("/api/investigations/" + id + "/report"); } catch (e) { const er = new Error("Server nicht erreichbar"); er.network = true; throw er; }
       if (!res.ok) {
         let msg = "Der Bericht konnte nicht erstellt werden (" + res.status + ").";
         try { const j = await res.json(); if (j.detail && typeof j.detail === "string") msg = j.detail; } catch (_) { /* kein JSON */ }
@@ -1913,7 +2170,7 @@
       const a = el("a", { href: url, download: name });
       document.body.append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 4000);
-    } catch (e) { toast("Bericht nicht möglich: " + e.message); }
+    } catch (e) { toast("Bericht nicht möglich: " + friendlyError(e)); }
     finally { btn.disabled = false; }
   }
   function onResize() {
@@ -1926,11 +2183,10 @@
   }
   // ---- Kurzhilfe und Startansicht ----
   const HELP_KEY = "rk_help_seen";
-  function openHelp() { $("help-modal").hidden = false; $("help-ok").focus(); }
+  function openHelp() { openOverlay("help-modal", $("help-ok")); }
   function closeHelp() {
-    $("help-modal").hidden = true;
     try { localStorage.setItem(HELP_KEY, "1"); } catch (_) { /* privater Modus */ }
-    $("help-btn").focus();
+    closeOverlay("help-modal", $("help-btn"));
   }
   function renderEmptyStart() {
     const box = $("empty"); clear(box);
@@ -1951,7 +2207,7 @@
       const data = JSON.parse(await file.text());
       const r = await post("/api/import", data);
       await loadList(); openInvestigation(r.id);
-    } catch (e) { toast("Import fehlgeschlagen: " + e.message); }
+    } catch (e) { toast("Import fehlgeschlagen: " + friendlyError(e)); }
     $("import-file").value = "";
   }
 
@@ -1966,6 +2222,8 @@
     $("focus-clear").addEventListener("click", () => clearFocus(false));
     $("new-btn").addEventListener("click", () => { closeDrawers(); openModal(); });
     $("modal-mode").hidden = true;
+    $("modal").addEventListener("keydown", (ev) => trapTab(ev, $("modal")));
+    $("help-modal").addEventListener("keydown", (ev) => trapTab(ev, $("help-modal")));
     $("modal-close").addEventListener("click", closeModal);
     $("modal-cancel").addEventListener("click", closeModal);
     $("modal").addEventListener("mousedown", (ev) => { if (ev.target === $("modal")) closeModal(); });
@@ -2011,11 +2269,21 @@
       else if (S.cy && S.cy.elements(":selected").nonempty()) { S.cy.elements().unselect(); resetHighlight(); resetBeleg(); }
       else closeDrawers();
     });
-    for (const t of document.querySelectorAll(".tab")) t.addEventListener("click", () => {
-      if (t.dataset.tab === "beleg" && t.classList.contains("active")) resetBeleg();
-      switchTab(t.dataset.tab);
+    const tabs = [...document.querySelectorAll(".tab")];
+    tabs.forEach((t, i) => {
+      t.addEventListener("click", () => {
+        if (t.dataset.tab === "beleg" && t.classList.contains("active")) resetBeleg();
+        switchTab(t.dataset.tab);
+      });
+      t.addEventListener("keydown", (ev) => {
+        const n = tabs.length;
+        const j = ev.key === "ArrowRight" ? (i + 1) % n : ev.key === "ArrowLeft" ? (i - 1 + n) % n : ev.key === "Home" ? 0 : ev.key === "End" ? n - 1 : null;
+        if (j === null) return;
+        ev.preventDefault(); tabs[j].focus(); switchTab(tabs[j].dataset.tab);
+      });
     });
-    for (const b of document.querySelectorAll(".seg-btn")) b.addEventListener("click", () => setMode(b.dataset.mode));
+    switchTab("beleg");
+    for (const b of document.querySelectorAll(".seg-btn[data-mode]")) b.addEventListener("click", () => setMode(b.dataset.mode));
     setMode("rag");
     $("ask-form").addEventListener("submit", (ev) => { ev.preventDefault(); doAsk(S.mode === "both" ? ["rag", "graph"] : [S.mode]); });
     $("aq").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); $("ask-form").requestSubmit(); } });

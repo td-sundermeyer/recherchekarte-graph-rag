@@ -1,0 +1,8 @@
+[
+ ["Direkte Beziehung", "Welche Zellhersteller liefern an Tesla?"],
+ ["Gemeinsamer Zulieferer", "Welche Zellhersteller beliefern sowohl BMW als auch Tesla?"],
+ ["Indirekte Verbindung ohne direkte Kante", "Wie hängen Tesla und Volkswagen zusammen?"],
+ ["Paar ohne Verbindung in den Quellen", "Gibt es eine Verbindung zwischen Stellantis und Hyundai?"],
+ ["Historisch gegen aktuell", "Welche Zulieferer haben Tesla früher beliefert und welche liefern heute?"],
+ ["Bestandsfrage über mehrere Quellen", "Welche Beteiligungen halten Autohersteller an Zellherstellern?"]
+]

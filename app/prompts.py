@@ -342,6 +342,8 @@ Do NOT merge:
 - different companies with similar names, or different sites unless they are named as separate companies,
 - a group and a separately named business unit (Panasonic is not Panasonic Energy, Mercedes-Benz is not Mercedes-Benz Group China, Sunwoda is not Sunwoda Power),
 - two brands that are listed together as one label ("SEAT/CUPRA" stays as it is unless both single names are also in the list and identical in meaning).
+- a plant or site named after the company plus a place (PowerCo Salzgitter is not PowerCo); a bare place name merges only with the same place plus a generic site word (plant, factory, venture, joint venture),
+- a short ambiguous name that several companies share as first word (a bare "LG" next to "LG Chem" and "LG Energy Solution"): leave it unmerged unless it is the only company with that first word in the list.
 When in doubt, do not merge.
 
 Output groups with at least 2 members. "members" must contain names exactly as they appear in the list, each name in at most one group. "canonical" is the best known short name, taken from the members. Names that need no merge are not output."""

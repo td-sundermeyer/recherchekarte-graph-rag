@@ -263,3 +263,57 @@ def test_migration_old_database(tmp_path):
     assert d["steps"][0]["kind"] == "start" and d["entities"][0]["step_id"] is None
     db.init_db(p)  # zweiter Lauf ändert nichts
     assert len(db.load_investigation(1, p)["steps"]) == 1
+
+
+# ---- 2026-10-06: R-V3 ----
+
+def _plain_result(names_types):
+    res = InvestigationResult(question="F")
+    res.sources = [Source("http://a", "A", "t", "x", True)]
+    res.chunks = [Chunk(0, 0, "text", _vec(1), True)]
+    res.entities = [Entity(n.lower(), n, t, [n]) for n, t in names_types]
+    res.relations = []
+    return res
+
+
+def test_descriptor_rule_merges_sites_and_subsidiary_but_not_plants_of_a_company(dbp):
+    res = _plain_result([
+        ("PowerCo SE", "organisation"), ("PowerCo battery subsidiary", "organisation"),
+        ("PowerCo Salzgitter", "organisation"),  # Werk mit Ort: bleibt getrennt
+        ("Valencia", "organisation"), ("Valencia plant", "organisation"), ("Valencia (Spain) joint venture", "organisation"),
+        ("LG", "unternehmen"), ("LG Energy Solution", "unternehmen"),  # Basis unter 5 Zeichen
+        ("Tesla", "unternehmen"), ("Tesla battery", "produkt"),  # anderer Typ
+        ("Gotion", "unternehmen"), ("Gotion Power Morocco", "unternehmen"),  # Ort und Firmenwort, keine Beschreibung
+    ])
+    inv = db.create_investigation("F", 1, dbp)
+    db.save_result(inv, res, dbp)
+    r = resolve.resolve_investigation(inv, use_llm=False, db_path=dbp)
+    names = sorted(e["name"] for e in db.load_investigation(inv, dbp)["entities"])
+    assert r["merges"] == 3
+    assert names == sorted(["PowerCo SE", "PowerCo Salzgitter", "Valencia", "LG", "LG Energy Solution", "Tesla",
+                            "Tesla battery", "Gotion", "Gotion Power Morocco"])
+
+
+def test_guard_rejects_sibling_companies_and_ambiguous_bare_name():
+    u = ["LG", "LG Chem", "LG Energy Solution", "Mercedes", "Mercedes-Benz", "Gotion", "Gotion High-Tech"]
+    assert resolve.guard_llm_group(["LG", "LG Chem", "LG Energy Solution"], u) is None
+    assert resolve.guard_llm_group(["LG", "LG Energy Solution"], u) is None  # LG ist mehrdeutig, bleibt allein
+    assert resolve.guard_llm_group(["LG Chem", "LG Energy Solution"], u) is None
+    assert resolve.guard_llm_group(["Mercedes", "Mercedes-Benz"], u) == ["Mercedes", "Mercedes-Benz"]
+    assert resolve.guard_llm_group(["Gotion", "Gotion High-Tech"], u) == ["Gotion", "Gotion High-Tech"]
+    # Werk = Firma plus Ort, der selbst Entität ist: raus aus der Gruppe
+    u2 = ["PowerCo SE", "PowerCo Salzgitter", "Salzgitter", "PowerCo", "Sunwoda", "Sunwoda Electronic"]
+    assert resolve.guard_llm_group(["PowerCo", "PowerCo SE", "PowerCo Salzgitter"], u2) == ["PowerCo", "PowerCo SE"]
+    assert resolve.guard_llm_group(["Sunwoda", "Sunwoda Electronic"], u2) == ["Sunwoda", "Sunwoda Electronic"]
+    # ohne andere LG-Firmen ist "LG" eindeutig
+    assert resolve.guard_llm_group(["LG", "LG Energy Solution"], ["LG", "LG Energy Solution"]) == ["LG", "LG Energy Solution"]
+
+
+def test_llm_group_with_sibling_companies_is_dropped(dbp, monkeypatch):
+    res = _plain_result([("LG", "unternehmen"), ("LG Chem", "unternehmen"), ("LG Energy Solution", "unternehmen"),
+                         ("Audi", "marke")])
+    inv = db.create_investigation("F", 1, dbp)
+    db.save_result(inv, res, dbp)
+    _fake_llm(monkeypatch, [{"canonical": "LG Energy Solution", "members": ["LG", "LG Chem", "LG Energy Solution"]}])
+    r = resolve.resolve_investigation(inv, use_llm=True, db_path=dbp)
+    assert r["merges"] == 0

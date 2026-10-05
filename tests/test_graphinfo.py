@@ -17,7 +17,9 @@ from tests.test_db import _vec, make_result
 def _run_prefilter(monkeypatch, settings):
     long = " Sonst nichts Besonderes hier im Text."
     src = [Source("http://a", "A", "passt CATL liefert Zellen an Tesla." + long, "t", True),
-           Source("http://b", "B", "Kochrezept fuer Nudeln mit Tomaten." + long, "t", True)]
+           Source("http://b", "B", "Kochrezept fuer Nudeln mit Tomaten." + long, "t", True),
+           Source("http://c", "C", "passt LG liefert Zellen an Tesla." + long, "t", True),
+           Source("http://d", "D", "passt Panasonic liefert Zellen an Tesla." + long, "t", True)]
     monkeypatch.setattr(pipeline, "fetch_all", lambda urls, s: src)
 
     def fake_embed(tr, m, texts, p, timeout=None):
@@ -31,20 +33,28 @@ def _run_prefilter(monkeypatch, settings):
         return ChunkExtraction(entities=[], relations=[
             ExtractedRelation("CATL", "liefert_an", "Tesla", "CATL liefert Zellen an Tesla", "aktuell", "belegt")])
     monkeypatch.setattr(pipeline, "extract_chunk", fake_extract)
-    res = pipeline.run_investigation("Wer liefert an Tesla?", n_sources=2, urls=["http://a", "http://b"],
+    res = pipeline.run_investigation("Wer liefert an Tesla?", n_sources=4, urls=["http://a", "http://b", "http://c", "http://d"],
                                      settings=settings)
     return res, seen
 
 
 def test_prefilter_min_sim_skips_irrelevant_source(monkeypatch):
     res, seen = _run_prefilter(monkeypatch, Settings(prefilter_min_sim=0.35))
-    assert seen == ["http://a"]
+    assert sorted(seen) == ["http://a", "http://c", "http://d"]
     assert "1 Quellen ohne Bezug zur Frage übersprungen" in res.notes
 
 
 def test_prefilter_min_sim_zero_keeps_all(monkeypatch):
     res, seen = _run_prefilter(monkeypatch, Settings(prefilter_min_sim=0.0))
-    assert sorted(seen) == ["http://a", "http://b"]
+    assert sorted(seen) == ["http://a", "http://b", "http://c", "http://d"]
+    assert not any("ohne Bezug" in n for n in res.notes)
+
+
+def test_prefilter_fallback_when_threshold_removes_almost_everything(monkeypatch):
+    """Schwelle über allen Ähnlichkeiten (1.01): statt 0 Abschnitten die besten je Quelle, mit Notiz."""
+    res, seen = _run_prefilter(monkeypatch, Settings(prefilter_min_sim=1.01))
+    assert sorted(seen) == ["http://a", "http://b", "http://c", "http://d"]
+    assert "Schwelle unterschritten, beste Abschnitte genommen" in res.notes
     assert not any("ohne Bezug" in n for n in res.notes)
 
 
@@ -143,7 +153,10 @@ def test_summary_directions():
     assert ids("beteiligt_an") == [4] and ids("beteiligte") == [5]
     assert ids("gehoert_zu") == [6] and ids("toechter") == [7]
     assert ids("kooperiert_mit") == [2] and s["kooperiert_mit"][0]["status"] == "belegt_unscharf"
-    assert ids("konkurrenten") == [3] and ids("nutzt") == [4] and ids("sonstiges") == [5]
+    assert ids("konkurrenten") == [3] and ids("nutzt") == [4] and ids("produziert") == [5]
+    assert ids("sonstiges") == []
+    assert [x["id"] for x in summ[4]["genutzt_von"]] == [1] and [x["id"] for x in summ[5]["hergestellt_von"]] == [1]
+    assert {"produziert", "hergestellt_von", "nutzt", "genutzt_von"} <= set(graphinfo.SUMMARY_KEYS)
     assert set(s) == set(graphinfo.SUMMARY_KEYS)
     assert summ[2]["bezieht_von"] == [{"id": 1, "name": "A", "status": "belegt"}]
     assert summ[2]["kooperiert_mit"][0]["id"] == 1
@@ -196,3 +209,57 @@ def test_suggestions_endpoint(client):  # noqa: F811
     assert client.get("/api/investigations/9999/suggestions").status_code == 404
     d = client.get(f"/api/investigations/{client.inv}").json()
     assert "relevance" in d["relations"][0] and "summary" in d["entities"][0] and "in_question" in d["entities"][0]
+
+
+# ---- 2026-10-06: Leistung und Sperre ----
+
+def test_entity_relevance_all_matches_single_and_ignores_dismissed():
+    ents = [_e(1, "A", iq=True), _e(2, "B"), _e(3, "C")]
+    rels = [dict(_r(1, 1, "liefert_an", 2), relevance=0.4), dict(_r(2, 2, "liefert_an", 3), relevance=0.9, user_decision="verworfen"),
+            dict(_r(3, 3, "liefert_an", 2), relevance=0.2)]
+    out = graphinfo.entity_relevance_all(ents, rels)
+    assert out == {1: 0.7, 2: 0.4, 3: 0.2}
+    assert graphinfo.entity_relevance(2, rels, False) == out[2]
+    assert graphinfo.entity_relevance_all(ents, [dict(r, relevance=None) for r in rels]) == {1: None, 2: None, 3: None}
+
+
+def test_load_without_relevance_skips_extras(dbp):
+    inv = db.create_investigation("Was macht BMW?", 3, dbp)
+    db.save_result(inv, make_result(), dbp)
+    d = db.load_investigation(inv, dbp, with_relevance=False)
+    assert d["entities"] and "summary" not in d["entities"][0] and "in_question" not in d["entities"][0]
+
+
+def test_step_vectors_does_not_wait_for_write_lock(dbp, monkeypatch):
+    """Eine fremde Schreibsperre darf das Öffnen nicht 30 s aufhalten; Vektoren gelten trotzdem, später gespeichert."""
+    import sqlite3
+    import time
+    inv = db.create_investigation("Was macht BMW?", 3, dbp)
+    db.save_result(inv, make_result(), dbp)
+    monkeypatch.setattr(db, "EMBED_WRITE_WAIT_MS", 100)
+
+    def fake_embed(tr, m, texts, p, timeout=None):
+        tr.add(llm.LLMCall(p, m, cost_usd=0.0001))
+        return np.stack([_vec(7) for _ in texts])
+    monkeypatch.setattr(llm, "embed", fake_embed)
+    blocker = sqlite3.connect(dbp, timeout=1)
+    blocker.execute("BEGIN IMMEDIATE")
+    try:
+        t = time.time()
+        d = db.load_investigation(inv, dbp)
+        assert time.time() - t < 5
+        assert any(r["relevance"] is not None for r in d["relations"])  # aus den Speichervektoren
+    finally:
+        blocker.rollback()
+        blocker.close()
+    con = db._open(dbp)
+    assert con.execute("SELECT COUNT(*) FROM research_steps WHERE question_embedding IS NOT NULL").fetchone()[0] == 0
+    con.close()
+    calls = []
+    monkeypatch.setattr(llm, "embed", lambda *a, **k: calls.append(1) or (_ for _ in ()).throw(AssertionError))
+    d2 = db.load_investigation(inv, dbp)  # Sperre weg: gespeichert, kein neuer API-Aufruf
+    assert not calls and any(r["relevance"] is not None for r in d2["relations"])
+    con = db._open(dbp)
+    assert con.execute("SELECT COUNT(*) FROM research_steps WHERE question_embedding IS NOT NULL").fetchone()[0] >= 1
+    assert con.execute("SELECT COUNT(*) FROM llm_calls WHERE purpose='question_embed'").fetchone()[0] == 1
+    con.close()

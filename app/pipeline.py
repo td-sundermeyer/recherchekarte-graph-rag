@@ -21,6 +21,8 @@ from .search import fallback_query, search_many, strip_added_names
 
 ProgressFn = Callable[[str], None]
 
+MIN_SELECTED = 3  # weniger Abschnitte nach dem Vorfilter: Rückfall auf die besten Abschnitte je Quelle
+
 
 @dataclass
 class Chunk:
@@ -188,6 +190,7 @@ def run_investigation(
             for gi, c in enumerate(res.chunks):
                 by_source.setdefault(c.source_idx, []).append(gi)
             n_irrelevant = 0
+            fallback_pick: list[int] = []
             for gis in by_source.values():
                 sims = [(float(res.chunks[g].embedding @ qv), g) for g in gis]
                 sims.sort(reverse=True)
@@ -196,7 +199,13 @@ def run_investigation(
                 keep = [g for s_, g in top if s_ >= settings.prefilter_min_sim]
                 if not keep:
                     n_irrelevant += 1
+                fallback_pick.extend(g for _, g in top)
                 selected.extend(keep)
+            if len(selected) < MIN_SELECTED and fallback_pick:
+                # 2026-10-06: Schwelle zu streng (z. B. fremdsprachige oder sehr kurze Frage): beste Abschnitte je Quelle
+                selected = list(fallback_pick)
+                n_irrelevant = 0
+                res.notes.append("Schwelle unterschritten, beste Abschnitte genommen")
             selected.sort()
             if settings.prefilter_min_sim > 0 and n_irrelevant:
                 res.notes.append(f"{n_irrelevant} Quellen ohne Bezug zur Frage übersprungen")

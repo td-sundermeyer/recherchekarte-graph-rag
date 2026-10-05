@@ -19,3 +19,23 @@ Belege zählen Zitate, nicht Kanten (eine Kante kann mehrere Belege haben).
 - Kamerasensoren: viele `nutzt_technologie`-Kanten (Smartphone nutzt Sensor), wenige direkte `liefert_an`. Für die Leitfrage (direkte gegen indirekte Beziehungen) ist das ein gutes Beispiel für Pfade.
 - TSMC: sehr dichter Graph (104 Kanten), eindrucksvoll, aber unübersichtlich. Filter in der Oberfläche nutzen.
 - Batterie: mehrere Quellen zu Northvolt (Insolvenz), gut für die Testfrage historisch gegen aktuell.
+
+
+## Finale Demo (empfohlen)
+
+- Datei: `demo_batterie_final.json` (Untersuchung 35, Stand 2026-10-06, nach verbesserter Zusammenführung). In der App per JSON importieren („JSON importieren“, Datei wählen), lokal alternativ `http://127.0.0.1:8000/#35`.
+- Frage: Welche Batteriezellenhersteller beliefern Volkswagen, BMW, Mercedes-Benz und Tesla, und an welchen Zellherstellern sind die Autohersteller beteiligt? (15 Quellen)
+- Erweiterungsfrage: Welche Zellhersteller beliefern Stellantis und Hyundai? (8 Quellen)
+
+| Kennzahl | Vor Erweiterung | Nach Erweiterung |
+|---|---|---|
+| Quellen gelesen | 15 | 23 |
+| Entitäten | 88 | 124 |
+| Kanten | 74 | 88 |
+| Belege belegt / unscharf / unbelegt | 64 / 27 / 5 | 87 / 32 / 5 |
+| Komponenten | 3 | 5 |
+| Anteil größte Komponente | 85,5 % | 67,7 % |
+| Kosten gesamt | 3,13 Cent | 4,43 Cent |
+| Laufzeit | 37,7 s | 62,0 s (gesamt) |
+
+Meistvernetzt: Tesla, Gotion (je 18), Volkswagen, PowerCo SE, Stellantis (je 10), LG Energy Solution, ACC (je 9). Bekannte Schwächen: Daimler und Mercedes-Benz sind bewusst getrennt (historisch verschiedene Firmen), ebenso LG, LG Chem und LG Energy Solution (mehrdeutig bzw. Mutter/Tochter) und Werke wie „PowerCo Salzgitter“ (hängen per „gehört zu“ an PowerCo). Zusammengeführt am 06.10.: PowerCo battery subsidiary mit PowerCo SE, vier Valencia-Knoten zu einem (Stand vorher 128 Entitäten, 92 Kanten). BMW und Mercedes-Benz haben nur je 3 Kanten. Auswertung dazu: `docs/eval_v3.md`.

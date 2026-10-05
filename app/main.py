@@ -289,7 +289,12 @@ def investigation_suggestions(inv_id: int):
         data = db.load_investigation(inv_id, with_relevance=False)
     except KeyError as e:
         raise HTTPException(404, str(e.args[0]))
-    return {"suggestions": suggestions(data["entities"], data["relations"])}
+    from .graphinfo import entity_in_question
+    ents = data["entities"]
+    inq = entity_in_question([data["investigation"]["question"], *(st["question"] for st in data["steps"])], ents)
+    for e in ents:
+        e["in_question"] = e["id"] in inq
+    return {"suggestions": suggestions(ents, data["relations"])}
 
 
 class DecisionBody(BaseModel):

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from collections import deque
+from functools import lru_cache
 from itertools import combinations
 
 import numpy as np
@@ -40,6 +41,12 @@ _PARTIAL_STOP = {
 }
 
 
+@lru_cache(maxsize=8192)
+def _key_re(key: str) -> "re.Pattern[str]":
+    """Vorkompiliertes Muster je Schlüssel (2026-10-06: vorher je Entität und Aufruf neu, Pythons Cache fasst nur 512)."""
+    return re.compile(rf"(?<=\s){re.escape(key)}(?=\s)")
+
+
 def match_entities(question: str, entities: list[dict]) -> list[int]:
     """Entitäten, deren Name oder Alias (normalisiert) als Wortfolge in der Frage steht.
 
@@ -66,7 +73,7 @@ def match_entities(question: str, entities: list[dict]) -> list[int]:
     found: list[int] = []
     pos: dict[int, int] = {}
     for key, eid in cands:
-        for m in re.finditer(rf"(?<=\s){re.escape(key)}(?=\s)", nq):
+        for m in _key_re(key).finditer(nq):
             if any(covered[m.start():m.end()]):
                 continue
             for i in range(m.start(), m.end()):

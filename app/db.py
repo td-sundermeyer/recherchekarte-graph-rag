@@ -283,10 +283,41 @@ _EMBED_FAIL: dict[tuple[str, int], float] = {}  # (Datenbank, Untersuchung) -> Z
 _EMBED_RETRY_S = 60.0
 
 
+# Berechnete, aber wegen Schreibsperre noch nicht gespeicherte Fragen-Vektoren: (Datenbank, Untersuchung) ->
+# ([(Schritt-ID, Vektor)], Aufrufe). Beim nächsten Öffnen wird das Speichern erneut versucht, ohne neuen API-Aufruf.
+_EMBED_PENDING: dict[tuple[str, int], tuple[list[tuple[int, np.ndarray]], list]] = {}
+EMBED_WRITE_WAIT_MS = 1000  # so lange wartet das Öffnen höchstens auf eine Schreibsperre (vorher 30 s)
+
+
+def _store_step_vectors(con: sqlite3.Connection, inv_id: int, pairs: list[tuple[int, np.ndarray]], calls: list) -> bool:
+    """Speichert Vektoren und Aufrufprotokoll mit kurzer Wartezeit. False (und Rücksetzen), wenn gesperrt."""
+    con.execute(f"PRAGMA busy_timeout={EMBED_WRITE_WAIT_MS}")
+    try:
+        if calls:
+            log_calls(calls, investigation_id=inv_id, con=con)
+        for sid, v in pairs:
+            con.execute("UPDATE research_steps SET question_embedding=? WHERE id=?", (_vec_to_blob(v), sid))
+        con.commit()
+        return True
+    except sqlite3.Error:
+        try:
+            con.rollback()
+        except sqlite3.Error:
+            pass
+        return False
+    finally:
+        try:
+            con.execute("PRAGMA busy_timeout=30000")
+        except sqlite3.Error:
+            pass
+
+
 def _step_vectors(con: sqlite3.Connection, inv_id: int, db_key: str) -> list[np.ndarray]:
     """Embeddings der Fragen aller Rechercheschritte. Fehlende werden einmal berechnet (ein Aufruf, ca. 0,0001 USD),
     gespeichert und als Aufruf `question_embed` protokolliert. Ohne Key oder bei Fehler: nur die vorhandenen,
-    nie eine Ausnahme (Fehlschlag wird 60 s lang nicht wiederholt)."""
+    nie eine Ausnahme (Fehlschlag wird 60 s lang nicht wiederholt). Das Speichern wartet höchstens
+    EMBED_WRITE_WAIT_MS auf eine Schreibsperre; bei Sperre gelten die Vektoren nur im Speicher (_EMBED_PENDING)
+    und das Öffnen läuft ohne Verzögerung weiter (2026-10-06, vorher bis zu 30 s)."""
     import time
 
     rows = con.execute("SELECT id, question, question_embedding FROM research_steps WHERE investigation_id=? "
@@ -299,35 +330,43 @@ def _step_vectors(con: sqlite3.Connection, inv_id: int, db_key: str) -> list[np.
     import os
     if os.environ.get("RELEVANCE_LAZY_EMBED", "1") == "0":
         return vecs
+    pend = _EMBED_PENDING.get(key)
+    if pend and missing:
+        have = {sid for sid, _ in pend[0]}
+        if _store_step_vectors(con, inv_id, pend[0], pend[1]):
+            _EMBED_PENDING.pop(key, None)
+        vecs.extend(v for sid, v in pend[0])
+        missing = [r for r in missing if r["id"] not in have]
     if missing and time.time() - _EMBED_FAIL.get(key, 0.0) > _EMBED_RETRY_S:
         try:
             from . import llm
 
-            tracker = llm.CostTracker(0.02, on_call=lambda c: log_calls([c], investigation_id=inv_id, con=con))
+            tracker = llm.CostTracker(0.02)
             new = llm.embed(tracker, get_settings().embed_model, [r["question"] for r in missing], "question_embed",
                             timeout=8)
-            for r, v in zip(missing, new):
-                con.execute("UPDATE research_steps SET question_embedding=? WHERE id=?", (_vec_to_blob(v), r["id"]))
-                vecs.append(np.asarray(v, dtype=np.float32))
-            con.commit()
+            pairs = [(r["id"], np.asarray(v, dtype=np.float32)) for r, v in zip(missing, new)]
+            vecs.extend(v for _, v in pairs)
             _EMBED_FAIL.pop(key, None)
+            if not _store_step_vectors(con, inv_id, pairs, list(tracker.calls)):
+                old = _EMBED_PENDING.get(key, ([], []))
+                _EMBED_PENDING[key] = (old[0] + pairs, old[1] + list(tracker.calls))
         except Exception:  # Relevanz ist optional: ohne Key, Netz oder Budget bleibt sie leer
             _EMBED_FAIL[key] = time.time()
-            try:
-                con.commit()
-            except sqlite3.Error:
-                pass
     return vecs
 
 
 def _add_graph_info(con: sqlite3.Connection, inv_id: int, db_key: str, inv_question: str, entities: list[dict],
                     relations: list[dict], steps: list[dict], with_relevance: bool) -> None:
-    """Ergänzt in_question, relevance (R2) und summary (R4) an Entitäten und Relationen (in place)."""
+    """Ergänzt in_question, relevance (R2) und summary (R4) an Entitäten und Relationen (in place).
+    with_relevance=False überspringt alles (2026-10-06): Pfade, Vorschläge, Bericht, Antworten und CLI brauchen
+    nur Entitäten und Relationen; Vorschläge berechnen in_question selbst."""
+    if not with_relevance:
+        return
     from . import graphinfo
 
     texts = [inv_question, *(st.get("question") for st in steps)]
     inq = graphinfo.entity_in_question([t for t in texts if t], entities)
-    qvecs = _step_vectors(con, inv_id, db_key) if with_relevance and relations else []
+    qvecs = _step_vectors(con, inv_id, db_key) if relations else []
     chunk_vecs: dict[int, np.ndarray] = {}
     if qvecs:
         for r in con.execute("SELECT DISTINCT c.id, c.embedding FROM evidence ev JOIN chunks c ON c.id=ev.chunk_id "
@@ -336,15 +375,17 @@ def _add_graph_info(con: sqlite3.Connection, inv_id: int, db_key: str, inv_quest
             chunk_vecs[r["id"]] = _blob_to_vec(r["embedding"])
     for r in relations:
         r["relevance"] = graphinfo.relation_relevance([ev["chunk_id"] for ev in r["evidences"]], chunk_vecs, qvecs)             if qvecs else None
-    summaries = graphinfo.entity_summaries(entities, relations)
     for e in entities:
         e["in_question"] = e["id"] in inq
-        e["relevance"] = graphinfo.entity_relevance(e["id"], relations, e["in_question"])
+    rel = graphinfo.entity_relevance_all(entities, relations)
+    summaries = graphinfo.entity_summaries(entities, relations)
+    for e in entities:
+        e["relevance"] = rel[e["id"]]
         e["summary"] = summaries.get(e["id"], {})
 
 
 def load_investigation(inv_id: int, db_path: str | None = None, with_relevance: bool = True) -> dict:
-    """with_relevance=False: keine Fragen-Embeddings berechnen (kein API-Aufruf), relevance bleibt None."""
+    """with_relevance=False: weder Relevanz (kein API-Aufruf) noch in_question noch summary berechnen, die Felder fehlen."""
     con = _open(db_path)
     try:
         inv = con.execute("SELECT * FROM investigations WHERE id=?", (inv_id,)).fetchone()

@@ -33,7 +33,7 @@
   <main id="center">
     <header id="head">
       <div class="head-row">
-        <button type="button" id="menu-btn" class="btn icon mobile-only" aria-label="Untersuchungen öffnen">
+        <button type="button" id="menu-btn" class="btn icon mobile-only" aria-label="Untersuchungen öffnen" title="Untersuchungen öffnen">
           <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3 5.5h14M3 10h14M3 14.5h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
         </button>
         <div class="head-title">
@@ -65,10 +65,14 @@
               <button type="button" id="export-json" class="menu-item" role="menuitem"><b>Daten (JSON)</b><span>Zum Sichern und Importieren</span></button>
             </div>
           </div>
-          <button type="button" id="panel-btn" class="btn narrow-only" aria-label="Seitenpanel öffnen">Panel</button>
+          <button type="button" id="panel-btn" class="btn narrow-only" aria-label="Seitenpanel öffnen" title="Seitenpanel öffnen">Panel</button>
         </div>
       </div>
       <div class="head-chips">
+        <div id="time-wrap" class="time-wrap" hidden>
+          <span class="time-lab" id="time-lab">Zeitbezug</span>
+          <div id="time-seg" class="seg time-seg" role="group" aria-labelledby="time-lab"></div>
+        </div>
         <div id="head-steps" class="head-steps" aria-label="Rechercheschritte" hidden></div>
         <div id="core-row" class="core-row" hidden></div>
       </div>
@@ -89,7 +93,7 @@
       </div>
       <div class="float connect" id="connect-bar" hidden role="group" aria-label="Verbindung finden">
         <div class="connect-head"><strong>Verbindung finden</strong>
-          <button type="button" id="connect-close" class="btn icon ghost" aria-label="Schließen">×</button></div>
+          <button type="button" id="connect-close" class="btn icon ghost" aria-label="Schließen" title="Schließen">×</button></div>
         <div class="connect-row"><label for="c-from">Von</label>
           <div class="pick"><input id="c-from" type="search" placeholder="Firma wählen…" autocomplete="off"><ul class="search-res" id="c-from-res" hidden></ul></div></div>
         <div class="connect-row"><label for="c-to">Nach</label>
@@ -98,13 +102,13 @@
           <button type="button" id="connect-go" class="btn primary small" disabled>Verbindung suchen</button></div>
       </div>
       <div class="float zoom" id="zoom-box" hidden>
-        <button type="button" id="zoom-in" class="btn icon" aria-label="Vergrößern">+</button>
-        <button type="button" id="zoom-out" class="btn icon" aria-label="Verkleinern">−</button>
+        <button type="button" id="zoom-in" class="btn icon" aria-label="Vergrößern" title="Vergrößern">+</button>
+        <button type="button" id="zoom-out" class="btn icon" aria-label="Verkleinern" title="Verkleinern">−</button>
         <button type="button" id="zoom-fit" class="btn icon" aria-label="Einpassen" title="Einpassen">
           <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M3.5 7.5v-4h4M12.5 3.5h4v4M16.5 12.5v4h-4M7.5 16.5h-4v-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
       </div>
-      <div id="progress" class="progress-view" hidden></div>
+      <div id="progress" class="progress-view" role="group" aria-label="Fortschritt" hidden></div>
     </div>
     <section id="legend-box" class="legend-bar" aria-label="Legende" hidden>
       <button type="button" id="legend-toggle" class="legend-toggle" aria-expanded="true" aria-controls="legend">
@@ -116,26 +120,28 @@
   </main>
 
   <aside id="right" aria-label="Details">
-    <div class="tabs" role="tablist">
-      <button type="button" class="tab active" data-tab="beleg" role="tab">Beleg</button>
-      <button type="button" class="tab" data-tab="fragen" role="tab">Fragen</button>
-      <button type="button" class="tab" data-tab="quellen" role="tab">Quellen</button>
-      <button type="button" id="panel-close" class="btn icon narrow-only tab-close" aria-label="Panel schließen">×</button>
+    <div class="tabs">
+      <div class="tablist" role="tablist" aria-label="Details">
+        <button type="button" class="tab active" id="tabbtn-beleg" data-tab="beleg" role="tab" aria-selected="true" aria-controls="tab-beleg">Beleg</button>
+        <button type="button" class="tab" id="tabbtn-fragen" data-tab="fragen" role="tab" aria-selected="false" aria-controls="tab-fragen" tabindex="-1">Fragen</button>
+        <button type="button" class="tab" id="tabbtn-quellen" data-tab="quellen" role="tab" aria-selected="false" aria-controls="tab-quellen" tabindex="-1">Quellen</button>
+      </div>
+      <button type="button" id="panel-close" class="btn icon narrow-only tab-close" aria-label="Panel schließen" title="Panel schließen">×</button>
     </div>
-    <div id="tab-beleg" class="tabpanel">
+    <div id="tab-beleg" class="tabpanel" role="tabpanel" aria-labelledby="tabbtn-beleg">
       <div id="beleg" class="beleg"></div>
     </div>
-    <div id="tab-quellen" class="tabpanel" hidden>
+    <div id="tab-quellen" class="tabpanel" role="tabpanel" aria-labelledby="tabbtn-quellen" hidden>
       <div id="quellen"></div>
     </div>
-    <div id="tab-fragen" class="tabpanel" hidden>
+    <div id="tab-fragen" class="tabpanel" role="tabpanel" aria-labelledby="tabbtn-fragen" hidden>
       <form id="ask-form">
         <label for="aq" class="field-label">Frage an diese Untersuchung</label>
         <textarea id="aq" rows="3" maxlength="1000" placeholder="z. B. Wer beliefert wen, und womit ist das belegt?"></textarea>
         <div class="seg" role="group" aria-label="Modus">
-          <button type="button" class="seg-btn active" data-mode="rag" title="RAG: Antwort aus den passendsten Textabschnitten der Quellen.">RAG</button>
-          <button type="button" class="seg-btn" data-mode="graph" title="Graph: Antwort aus den Kanten und Belegen der Karte.">Graph</button>
-          <button type="button" class="seg-btn" data-mode="both" title="Vergleich: dieselbe Frage in beiden Modi. Kostet doppelt.">Vergleich</button>
+          <button type="button" class="seg-btn active" data-mode="rag" aria-pressed="true" title="RAG: Antwort aus den passendsten Textabschnitten der Quellen.">RAG</button>
+          <button type="button" class="seg-btn" data-mode="graph" aria-pressed="false" title="Graph: Antwort aus den Kanten und Belegen der Karte.">Graph</button>
+          <button type="button" class="seg-btn" data-mode="both" aria-pressed="false" title="Vergleich: dieselbe Frage in beiden Modi. Kostet doppelt.">Vergleich</button>
         </div>
         <div id="mode-hint" class="muted small-text hint"></div>
         <button type="submit" id="ask-btn" class="btn primary block"><span class="spin" aria-hidden="true"></span><span>Fragen</span></button>
@@ -154,12 +160,12 @@
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-head">
       <h3 id="modal-title">Neue Recherche</h3>
-      <button type="button" id="modal-close" class="btn icon" aria-label="Schließen">×</button>
+      <button type="button" id="modal-close" class="btn icon" aria-label="Schließen" title="Schließen">×</button>
     </div>
     <form id="new-form">
       <div class="seg two" id="modal-mode" role="group" aria-label="Ziel der Recherche" hidden>
-        <button type="button" class="seg-btn active" data-mm="new">Neue Untersuchung</button>
-        <button type="button" class="seg-btn" data-mm="extend">Zur aktuellen Karte hinzufügen</button>
+        <button type="button" class="seg-btn active" data-mm="new" aria-pressed="true">Neue Untersuchung</button>
+        <button type="button" class="seg-btn" data-mm="extend" aria-pressed="false">Zur aktuellen Karte hinzufügen</button>
       </div>
       <div id="extend-note" class="muted small-text extend-note" hidden>Die neuen Quellen werden an die geöffnete Karte angehängt. Bestehende Knoten bleiben an ihrem Platz, Neues wird markiert.</div>
       <label for="nq" class="field-label">Frage</label>
@@ -188,7 +194,7 @@
   <div class="modal-card help-card" role="dialog" aria-modal="true" aria-labelledby="help-title">
     <div class="modal-head">
       <h3 id="help-title">So funktioniert die Recherchekarte</h3>
-      <button type="button" id="help-close" class="btn icon" aria-label="Schließen">×</button>
+      <button type="button" id="help-close" class="btn icon" aria-label="Schließen" title="Schließen">×</button>
     </div>
     <ol class="help-steps">
       <li><span class="h-ico"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></g></svg></span>
@@ -206,6 +212,7 @@
   </div>
 </div>
 <div id="toast" class="toast" hidden></div>
+<div id="live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 <script src="/static/vendor/cytoscape.min.js"></script>
 <script src="/static/app.js"></script>
 </body>

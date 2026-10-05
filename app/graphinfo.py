@@ -17,7 +17,8 @@ ORG_TYPES = ("unternehmen", "marke")
 ORG_LIKE = ("unternehmen", "marke", "organisation")
 
 SUMMARY_KEYS = ("bezieht_von", "liefert_an", "beteiligt_an", "beteiligte", "gehoert_zu", "toechter",
-                "kooperiert_mit", "konkurrenten", "nutzt", "sonstiges")
+                "kooperiert_mit", "konkurrenten", "nutzt", "genutzt_von", "produziert", "hergestellt_von",
+                "sonstiges")
 
 # Prädikat -> (Gruppe wenn die Entität Subjekt ist, Gruppe wenn sie Objekt ist)
 _ROLE = {
@@ -26,7 +27,8 @@ _ROLE = {
     "gehoert_zu": ("gehoert_zu", "toechter"),
     "kooperiert_mit": ("kooperiert_mit", "kooperiert_mit"),
     "konkurriert_mit": ("konkurrenten", "konkurrenten"),
-    "nutzt_technologie": ("nutzt", "sonstiges"),
+    "nutzt_technologie": ("nutzt", "genutzt_von"),
+    "produziert": ("produziert", "hergestellt_von"),
 }
 
 
@@ -68,16 +70,27 @@ def relation_relevance(chunk_ids: list[int], chunk_vecs: dict[int, np.ndarray],
     return None if best is None else round(min(1.0, max(0.0, best)), 3)
 
 
+def entity_relevance_all(entities: list[dict], relations: list[dict]) -> dict[int, float | None]:
+    """Relevanz aller Entitäten in einem Durchlauf über die Relationen (O(R + E)): Maximum der Relevanz der
+    nicht verworfenen Kanten plus Bonus, wenn die Entität in der Frage genannt wird (Schlüssel in_question).
+    Überall None, wenn gar keine Relevanzwerte vorliegen (kein Embedding)."""
+    if not any(r.get("relevance") is not None for r in relations):
+        return {e["id"]: None for e in entities}
+    best: dict[int, float] = {}
+    for r in _live(relations):
+        v = r.get("relevance")
+        if v is None:
+            continue
+        for i in (r["subject_id"], r["object_id"]):
+            if v > best.get(i, -1.0):
+                best[i] = v
+    return {e["id"]: round(min(1.0, best.get(e["id"], 0.0) + (QUESTION_BONUS if e.get("in_question") else 0.0)), 3)
+            for e in entities}
+
+
 def entity_relevance(entity_id: int, relations: list[dict], in_question: bool) -> float | None:
-    """Maximum der Relevanz der (nicht verworfenen) Relationen plus Bonus, wenn in der Frage genannt.
-    None, wenn gar keine Relevanzwerte vorliegen (kein Embedding)."""
-    vals = [r["relevance"] for r in _live(relations)
-            if entity_id in (r["subject_id"], r["object_id"]) and r.get("relevance") is not None]
-    known = any(r.get("relevance") is not None for r in relations)
-    if not known:
-        return None
-    base = max(vals) if vals else 0.0
-    return round(min(1.0, base + (QUESTION_BONUS if in_question else 0.0)), 3)
+    """Einzelwert, siehe entity_relevance_all (für Tests und Einzelabfragen)."""
+    return entity_relevance_all([{"id": entity_id, "in_question": in_question}], relations)[entity_id]
 
 
 # ---- R4: Kurzbeschreibung ----

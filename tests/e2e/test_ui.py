@@ -857,5 +857,239 @@ def test_22_keine_verbindung_zeigt_ganze_karte(page):
     page.locator("#connect-close").click()
 
 
+# ---- Runde 3: Zeitfilter, Fortschritt, Fehlertexte, Layout ohne Kante, Verwerfen ----
+def _status_json(step, status="laeuft", error=None):
+    return json.dumps({"status": status, "step": step, "error": error, "last_extend_error": None})
+
+
+def _visible_edge_ids(page):
+    return page.evaluate("window.__cy.edges('[status]').filter(e => e.style('display') !== 'none').map(e => e.id())")
+
+
+def test_23_zeitfilter(page):
+    d = _inv28()
+    n_all = len(d["relations"])
+    hist = {"k%d" % r["id"] for r in d["relations"] if r["zeitbezug"] == "historisch"}
+    n_akt = sum(1 for r in d["relations"] if r["zeitbezug"] == "aktuell")
+    n_open = n_all - n_akt - len(hist)
+    open_inv(page, 28)
+    seg = page.locator("#time-seg")
+    assert seg.is_visible()
+    txt = _norm(seg.inner_text())
+    assert txt == f"Alle {n_all} Aktuell {n_akt} Früher {len(hist)} Offen {n_open}", txt
+    before = _visible_edge_ids(page)
+    assert before
+    page.locator("#time-seg [data-time=historisch]").click()
+    after = _visible_edge_ids(page)
+    assert after and set(after) <= hist and len(after) < len(before), (len(after), len(before))
+    assert page.locator("#time-seg [data-time=historisch]").get_attribute("aria-pressed") == "true"
+    # im Filter-Popover gespiegelt, Zähler am Filter-Knopf
+    page.locator("#filter-btn").click()
+    assert page.locator("input[name=ftime][value=historisch]").is_checked()
+    assert page.locator("#filter-label .count").inner_text() == "1"
+    # Knoten ohne sichtbare Kante sind weg (hideIso)
+    iso_visible = page.evaluate("window.__cy.nodes('[type]').filter(n => n.style('display') !== 'none' && n.connectedEdges('[status]').filter(e => e.style('display') !== 'none').length === 0).length")
+    assert iso_visible == 0
+    # Umschalten im Popover wirkt auf die Kopfzeile
+    page.locator("input[name=ftime][value=aktuell]").check()
+    assert page.locator("#time-seg [data-time=aktuell]").get_attribute("aria-pressed") == "true"
+    page.keyboard.press("Escape")
+    page.locator("#time-seg [data-time=historisch]").click()
+    page.wait_for_timeout(700)
+    shot(page, "29_zeitfilter_frueher")
+    # Tooltip einer früheren Kante nennt das Kennzeichen
+    page.evaluate("(() => { const e = window.__cy.edges('[status]').filter(e => e.style('display') !== 'none')[0]; "
+                  "e.emit({ type: 'mouseover', renderedPosition: e.renderedMidpoint() }); })(), null")
+    page.wait_for_selector("#tip:not([hidden])")
+    assert "früher" in page.locator("#tip").inner_text()
+    page.evaluate("window.__cy.edges('[status]')[0].emit('mouseout'), null")
+    assert "früher = Beziehung beendet" in _norm(page.locator("#legend").inner_text())
+    page.locator("#time-seg [data-time=all]").click()
+    assert len(_visible_edge_ids(page)) == len(before)
+
+
+def test_24_fortschrittsbalken_gemockt(page):
+    calls = {"n": 0, "done": False}
+    steps = ["Suche über SearXNG (10 Treffer gesucht)", "10 URLs, lade Seiten", "6 von 10 Quellen geladen", "120 Chunks",
+             "80 Chunks nach Vorfilter, starte Extraktion", "Extraktion 8/16", "Extraktion 12/16"]
+
+    def post_handler(route):
+        if route.request.method == "POST":
+            route.fulfill(status=200, content_type="application/json", body='{"id": 9999}')
+        else:
+            route.fallback()
+
+    def status_handler(route):
+        if calls["done"]:
+            route.fulfill(status=200, content_type="application/json", body=_status_json("Fertig", "fertig"))
+            return
+        i = min(calls["n"], len(steps) - 1)
+        calls["n"] += 1
+        route.fulfill(status=200, content_type="application/json", body=_status_json(steps[i]))
+    page.route("**/api/investigations", post_handler)
+    page.route("**/api/investigations/9999/status", status_handler)
+    try:
+        open_inv(page, 5)
+        page.locator("#new-btn").click()
+        page.fill("#nq", "Wer liefert an wen? (Test)")
+        page.locator("#start-btn").click()
+        page.wait_for_selector("#progress .pbar")
+        bar = page.locator("#progress .pbar")
+        assert bar.get_attribute("role") == "progressbar"
+        page.wait_for_function("parseFloat(document.querySelector('#progress .pbar').getAttribute('aria-valuenow')) >= 60", timeout=25000)
+        assert "%" in page.locator("#progress .ppct").inner_text()
+        page.wait_for_function("document.querySelector('#progress .peta').textContent.startsWith('noch ca.')", timeout=25000)
+        eta = page.locator("#progress .peta").inner_text()
+        assert eta.startswith("noch ca. ") and (eta.endswith(" s") or eta.endswith(" min")), eta
+        assert page.locator("#live").get_attribute("aria-live") == "polite"
+        shot(page, "30_fortschritt")
+        # Wechsel zu einer anderen Untersuchung: Fortschritt darf nicht über die Karte blenden
+        page.evaluate("location.hash = '#8'")
+        page.wait_for_function("document.querySelector('#head-q') && window.__cy && window.__cy.nodes().length > 100")
+        assert not page.locator("#progress").is_visible()
+        head_before = page.locator("#head-q").inner_text()
+        page.wait_for_timeout(3500)
+        assert not page.locator("#progress").is_visible()
+        # Ende der Recherche: kein ungefragter Sprung, stattdessen Toast mit Knopf
+        calls["done"] = True
+        page.wait_for_selector("#toast:not([hidden])", timeout=10000)
+        assert "Recherche fertig, öffnen?" in page.locator("#toast").inner_text()
+        assert page.locator("#toast").get_by_role("button", name="Öffnen").is_visible()
+        assert page.locator("#head-q").inner_text() == head_before
+        assert not page.locator("#progress").is_visible()
+        page.evaluate("document.getElementById('toast').hidden = true")
+    finally:
+        page.unroute("**/api/investigations", post_handler)
+        page.unroute("**/api/investigations/9999/status", status_handler)
+
+
+def test_25_fehlermeldung_gemockt(page):
+    def post_handler(route):
+        if route.request.method == "POST":
+            route.fulfill(status=200, content_type="application/json", body='{"id": 9998}')
+        else:
+            route.fallback()
+    page.route("**/api/investigations", post_handler)
+    page.route("**/api/investigations/9998/status", lambda r: r.fulfill(status=200, content_type="application/json", body=_status_json(
+        "Extraktion 3/16", "fehler", "Error code: 401 - {'error': {'message': 'Incorrect API key provided: sk-xxx'}}")))
+    try:
+        open_inv(page, 5)
+        page.locator("#new-btn").click()
+        page.fill("#nq", "Fehlertest")
+        page.locator("#start-btn").click()
+        page.wait_for_selector("#progress .progress-card.error")
+        msg = page.locator("#progress .step-raw").inner_text()
+        assert msg == "Der OpenAI-Schlüssel ist ungültig oder abgelaufen. Bitte in Coolify erneuern.", msg
+        assert "sk-" not in page.locator("#progress").inner_text()
+        assert page.locator("#progress").get_by_role("button", name="Erneut versuchen").is_visible()
+        shot(page, "31_fehler")
+        page.locator("#progress").get_by_role("button", name="Schließen").click()
+        assert not page.locator("#progress").is_visible()
+    finally:
+        page.unroute("**/api/investigations", post_handler)
+        page.unroute("**/api/investigations/9998/status")
+
+
+def test_26_friendly_error_ask_und_texte(page):
+    fe = "window.__friendlyError"
+    assert page.evaluate(f"{fe}('Es läuft bereits eine Recherche')") == "Es läuft bereits eine Recherche. Bitte kurz warten."
+    assert page.evaluate(f"{fe}('Gesamtbudget erreicht')") == "Das Kostenlimit ist erreicht."
+    assert page.evaluate(f"{fe}('RuntimeError: Keine Quelle ladbar')").startswith("Keine der gefundenen Seiten ließ sich laden.")
+    assert page.evaluate(f"{fe}('Server nicht erreichbar')") == "Keine Verbindung zum Server."
+    assert page.evaluate(f"{fe}('TypeError: fetch failed')") == "Keine Verbindung zum Server."
+    assert len(page.evaluate(f"{fe}('x'.repeat(500))")) <= 160
+    page.route("**/api/investigations/*/ask", lambda r: r.fulfill(status=401, content_type="application/json", body='{"detail": "Incorrect API key provided: sk-xxx"}'))
+    try:
+        open_inv(page, 5)
+        page.locator(".tab[data-tab=fragen]").click()
+        page.fill("#aq", "Testfrage zum Fehler")
+        page.locator("#ask-btn").click()
+        page.wait_for_selector("#answers .answer.err")
+        txt = page.locator("#answers .answer.err").inner_text()
+        assert "Der OpenAI-Schlüssel ist ungültig oder abgelaufen. Bitte in Coolify erneuern." in txt and "sk-" not in txt, txt
+        assert page.locator("#answers .answer.err").get_by_role("button", name="Erneut versuchen").is_visible()
+        shot(page, "32_antwort_fehler")
+    finally:
+        page.unroute("**/api/investigations/*/ask")
+        page.errors[:] = [e for e in page.errors if "/ask" not in e]  # erwarteter 401 aus dem Mock
+
+
+def test_27_knoten_ohne_kante_haben_positionen(page):
+    open_inv(page, 28)
+    iso_js = "window.__cy.nodes('[type]').filter(n => n.connectedEdges('[status]').length === 0)"
+    assert page.evaluate(f"{iso_js}.length") >= 10
+    assert page.evaluate(f"{iso_js}.filter(n => n.style('display') !== 'none').length") == 0  # standardmäßig ausgeblendet
+    page.locator("#filter-btn").click()
+    page.get_by_label("Knoten ohne Kante ausblenden").uncheck()
+    page.keyboard.press("Escape")
+    n_vis = page.evaluate(f"{iso_js}.filter(n => n.style('display') !== 'none').length")
+    assert n_vis >= 10
+    pos = page.evaluate(f"{iso_js}.map(n => [Math.round(n.position().x), Math.round(n.position().y)])")
+    assert len({tuple(p) for p in pos}) > len(pos) * 0.9, "Einzelknoten stapeln sich"
+    assert sum(1 for p in pos if p == [0, 0]) <= 1
+    shot(page, "33_einzelknoten")
+    page.locator("#filter-btn").click()
+    page.get_by_label("Knoten ohne Kante ausblenden").check()
+    page.keyboard.press("Escape")
+
+
+def test_28_verwerfen_entfernt_nachbarn_im_knotenpanel(page):
+    d = httpx.get(f"{BASE}/api/investigations/5").json()
+    deg, nb = {}, {}
+    for r in d["relations"]:
+        for a, b in ((r["subject_id"], r["object_id"]), (r["object_id"], r["subject_id"])):
+            deg[a] = deg.get(a, 0) + 1
+            nb.setdefault(a, set()).add(b)
+    rel = next(r for r in d["relations"] if r["subject_id"] != r["object_id"] and deg[r["object_id"]] == 1 and len(nb[r["subject_id"]]) <= 6)
+    hub, leaf, rid = rel["subject_id"], rel["object_name"], rel["id"]
+    assert rel_decision(5, rid) is None
+    try:
+        open_inv(page, 5)
+        page.evaluate(f"window.__cy.getElementById('e{hub}').emit('tap'), null")
+        page.wait_for_selector("#beleg .node-panel")
+        assert leaf in page.locator("#beleg .node-panel .sum .ent-chip").all_inner_texts()
+        page.evaluate(f"window.__cy.getElementById('k{rid}').emit('tap'), null")
+        page.wait_for_selector("#beleg .edge-panel")
+        page.get_by_role("button", name="Verwerfen").click()
+        page.wait_for_function("document.querySelector('#beleg .dec-on')")
+        assert rel_decision(5, rid) == "verworfen"
+        page.evaluate(f"window.__cy.getElementById('e{hub}').emit('tap'), null")
+        page.wait_for_selector("#beleg .node-panel")
+        assert leaf not in page.locator("#beleg .node-panel .sum .ent-chip").all_inner_texts()
+    finally:
+        httpx.post(f"{BASE}/api/relations/{rid}/decision", json={"decision": None})
+    assert rel_decision(5, rid) is None
+
+
+def test_29_bedienbarkeit(page):
+    open_inv(page, 28)
+    # Icon-Knöpfe mit aria-label und title
+    bad = page.evaluate("""[...document.querySelectorAll('button.icon, #zoom-in, #zoom-out, #zoom-fit, .btn.icon')]
+      .filter(b => !(b.getAttribute('aria-label') && b.getAttribute('title'))).map(b => b.id || b.textContent)""")
+    assert bad == [], bad
+    # Reiter: tablist/tab, Pfeiltasten wechseln
+    assert page.locator("#right [role=tablist] [role=tab]").count() == 3
+    page.locator("#tabbtn-beleg").focus()
+    page.keyboard.press("ArrowRight")
+    assert page.locator("#tab-fragen").is_visible() and page.locator("#tabbtn-fragen").get_attribute("aria-selected") == "true"
+    assert page.evaluate("document.activeElement.id") == "tabbtn-fragen"
+    page.keyboard.press("End")
+    assert page.locator("#tab-quellen").is_visible()
+    page.keyboard.press("Home")
+    assert page.locator("#tab-beleg").is_visible()
+    # Modal: Fokus hinein, Falle, zurück zum Auslöser
+    page.locator("#new-btn").focus()
+    page.keyboard.press("Enter")
+    assert page.locator("#modal").is_visible()
+    assert page.evaluate("document.activeElement.id") == "nq"
+    for _ in range(14):
+        page.keyboard.press("Tab")
+        assert page.evaluate("!!document.activeElement.closest('#modal')")
+    page.keyboard.press("Escape")
+    assert page.evaluate("document.activeElement.id") == "new-btn"
+    # Live-Region vorhanden
+    assert page.locator("#live[aria-live=polite]").count() == 1
+
+
 def test_99_keine_konsolenfehler(page):
     assert page.errors == []

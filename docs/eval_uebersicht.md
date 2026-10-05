@@ -94,3 +94,12 @@ Kernergebnis, ehrlich getrennt:
 - **Grenze:** Ein Pfad existiert nur, wenn die Extraktion alle Kanten fand. Tesla und GM sind im Text über CATL verbunden (A570), in der Karte nicht. Tesla und EVE Energy: RAG fand den direkten Vertrag, der Graph nicht (`docs/prompts.md`, A-V4).
 - Selbstbewertung der KI, 6 Fragen je Modus: RAG 3 korrekt, 2 teilweise, 1 falsch. Graph 4 korrekt, 2 teilweise, 0 falsch. Das stützt die frühere Aussage („Graph hilft bei Beziehungen über mehrere Einträge“) und ergänzt sie um Pfade, bleibt aber ein Hinweis und kein Beweis.
 
+
+## Nachtrag: finale Auswertung V3
+
+Neue Auswertung `docs/eval_v3.md` auf der finalen Demo-Untersuchung 35 (Batterie, 15 Quellen, erweitert um Stellantis und Hyundai: 92 Kanten, 128 Entitäten; Antwort-Prompt A-V4.2; 6 Fragen je Modus; 7,9 Cent). Fragen: `scripts/questions_final.json`.
+
+- Selbstbewertung der KI, Stichprobe gegen die Belege: RAG 2 korrekt, 3 teilweise, 1 falsch. Graph 3 korrekt, 2 teilweise, 1 falsch (V2: RAG 3/2/1, Graph 4/2/0).
+- Klarer Vorteil des Graphen beim gemeinsamen Zulieferer (BMW und Tesla über CATL): RAG verneinte und zitierte einen Beleg, der den Satz nicht enthält. Fehlt-Fall und Einzelfakt sind gleich gut, Graph 1,6 Mal teurer (0,81 gegen 0,51 Cent im Mittel).
+- Schwächen des Graphen: falscher Zeitbezug bei „früher gegen heute“ (Tesla), vertauschte Richtung bei einer Beteiligung (Valencia). Pfad Tesla zu Volkswagen formal belegt, inhaltlich dünn (über „LFP cells“).
+- Offen: Zusammenführung fand keine Dubletten (Daimler und Mercedes-Benz, PowerCo-Varianten bleiben getrennt). Ein Lauf, Selbstbewertung, Dorians Bewertung steht aus.

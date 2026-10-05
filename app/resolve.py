@@ -23,6 +23,13 @@ RESOLVE_BUDGET_USD = 0.05
 ORG_LIKE = {"unternehmen", "marke", "organisation"}
 
 
+# 2026-10-06 (R-V3): Beschreibungswörter, die einen Namen nicht zu einer anderen Einheit machen. "PowerCo battery
+# subsidiary" ist PowerCo, "Valencia plant" ist "Valencia". Ortsnamen und Firmenzusätze (Salzgitter, Energy, China)
+# stehen bewusst nicht hier: "PowerCo Salzgitter" (Werk) bleibt getrennt von PowerCo.
+DESCRIPTOR_WORDS = {"plant", "factory", "venture", "joint", "subsidiary", "battery", "site", "facility"}
+MIN_BASE_CHARS = 5
+
+
 class _UF:
     def __init__(self, n: int):
         self.p = list(range(n))
@@ -54,6 +61,21 @@ def _forms(e: dict) -> set[str]:
     return out
 
 
+def _descriptor_pairs(ents: list[dict], strong: dict[str, list[int]]) -> list[tuple[int, int]]:
+    """Paare (kurz, lang): Der lange Name besteht aus dem kurzen (mindestens MIN_BASE_CHARS Zeichen, am Anfang)
+    plus nur Beschreibungswörtern, beide haben denselben Typ. Der kurze Name muss selbst als Entität vorkommen."""
+    out: list[tuple[int, int]] = []
+    for g, long_idx in strong.items():
+        toks = g.split(" ")
+        for k in range(1, len(toks)):
+            base = " ".join(toks[:k])
+            if len(base) < MIN_BASE_CHARS or base not in strong or not set(toks[k:]) <= DESCRIPTOR_WORDS:
+                continue
+            for i in strong[base]:
+                out.extend((i, j) for j in long_idx if ents[i]["type"] == ents[j]["type"])
+    return out
+
+
 def deterministic_groups(ents: list[dict]) -> list[list[int]]:
     """Gruppen von Indizes in ents. Gleicher Schlüssel oder Alias (normalisiert), Klammer-Abkürzung
     nur gegen die Namensformen anderer Entitäten (zwei fremde "(ABC)" verschmelzen nicht miteinander)."""
@@ -66,6 +88,8 @@ def deterministic_groups(ents: list[dict]) -> list[list[int]]:
     for idxs in strong.values():
         for j in idxs[1:]:
             uf.union(idxs[0], j)
+    for i, j in _descriptor_pairs(ents, strong):
+        uf.union(i, j)
     for i, e in enumerate(ents):
         for n in [e["name"], *e.get("aliases", [])]:
             ab = abbreviation_in_parens(n or "")
@@ -95,6 +119,42 @@ def pick_type(members: list[dict]) -> str:
 
 def _earliest_step(vals: list[int | None]) -> int | None:
     return None if any(v is None for v in vals) else min(vals)
+
+
+def _tokens(name: str) -> list[str]:
+    return normalize_entity(name or "").split(" ")
+
+
+def _diverge(a: list[str], b: list[str]) -> bool:
+    """Gleicher erster Begriff, aber keiner der beiden ist Anfang des anderen: Geschwister wie "LG Chem" und
+    "LG Energy Solution" (verschiedene Firmen), im Gegensatz zu "Mercedes" und "Mercedes Benz"."""
+    n = min(len(a), len(b))
+    return len(a) > 1 and len(b) > 1 and a[0] == b[0] and a[:n] != b[:n]
+
+
+def guard_llm_group(names: list[str], universe: list[str]) -> list[str] | None:
+    """Prüft eine LLM-Gruppe (2026-10-06, R-V3, Fund: Lauf fasste "LG", "LG Chem" und "LG Energy Solution"
+    zusammen). 1) Ein einzelner Begriff, der in der Liste Erstwort mehrerer verschiedener Geschwister ist
+    ("LG" neben LG Chem und LG Energy Solution), ist mehrdeutig und fliegt aus der Gruppe. 2) Bleiben Geschwister
+    in der Gruppe, wird die ganze Gruppe verworfen (None). Sonst die bereinigte Namensliste (mindestens 2)."""
+    toks = [_tokens(n) for n in universe]
+
+    def ambiguous(t: list[str]) -> bool:
+        sibs = [x for x in toks if len(x) > 1 and x[0] == t[0]]
+        return any(_diverge(x, y) for i, x in enumerate(sibs) for y in sibs[i + 1:])
+
+    kept = [n for n in names if len(_tokens(n)) > 1 or not ambiguous(_tokens(n))]
+    # 3) Name = anderer Name der Gruppe plus ein Begriff, der selbst eine Entität ist (meist ein Ort):
+    # "PowerCo Salzgitter" neben "PowerCo" und "Salzgitter" ist ein Werk, keine Namensvariante.
+    known = {" ".join(t) for t in toks}
+    gt0 = {n: _tokens(n) for n in kept}
+    kept = [n for n in kept
+            if not any(len(o) < len(gt0[n]) and gt0[n][:len(o)] == o and " ".join(gt0[n][len(o):]) in known
+                       for m, o in gt0.items() if m != n)]
+    gt = [_tokens(n) for n in kept]
+    if any(_diverge(a, b) for i, a in enumerate(gt) for b in gt[i + 1:]):
+        return None
+    return kept if len(kept) >= 2 else None
 
 
 def _llm_groups(tracker, settings: Settings, units: list[dict]) -> tuple[list[tuple[str, list[int]]], bool]:
@@ -127,6 +187,12 @@ def _llm_groups(tracker, settings: Settings, units: list[dict]) -> tuple[list[tu
                     idx.append(by_name[m])
             if len(idx) < 2 or len(idx) > MAX_GROUP:
                 continue
+            kept = guard_llm_group([units[i]["name"] for i in idx], [units[i]["name"] for i in block])
+            if kept is None:
+                log.info("LLM-Gruppe verworfen (verschiedene Firmen oder mehrdeutiger Name): %s",
+                         [units[i]["name"] for i in idx])
+                continue
+            idx = [i for i in idx if units[i]["name"] in kept]
             used.update(idx)
             canonical = g.get("canonical") if g.get("canonical") in {units[i]["name"] for i in idx} else ""
             out.append((canonical, idx))
