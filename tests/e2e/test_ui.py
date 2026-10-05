@@ -49,6 +49,7 @@ def server(tmp_db):
     env["BASIC_AUTH_USER"] = ""
     env["BASIC_AUTH_PASS"] = ""
     env["REQUIRE_AUTH"] = "0"
+    env["AUTO_RESOLVE"] = "0"  # kein Auflösen beim Start (kostet API-Geld)
     env["DB_PATH"] = tmp_db
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(PORT)],

@@ -20,12 +20,33 @@ from pydantic import BaseModel, Field
 from . import db, llm
 from .answer import TotalBudgetExceeded, answer_question, check_total_budget
 from .config import get_settings
+from .retrieval import find_paths, orient_path
 
 STATIC_DIR = Path(__file__).parent / "static"
 MAX_IMPORT_BYTES = 30 * 1024 * 1024
 log = logging.getLogger("recherchekarte")
 # Höchstens eine Recherche gleichzeitig (Kostenschutz)
 _run_lock = threading.Semaphore(1)
+
+
+def _resolve_pending() -> None:
+    """Hintergrund beim Start: fertige Untersuchungen ohne aufgelöste Namen nacheinander zusammenführen
+    (je ca. 0,1 Cent). Gleiche Sperre wie Recherchen, Gesamtbudget wird in resolve_investigation geprüft."""
+    from .resolve import resolve_safely, unresolved_ids
+    try:
+        ids = unresolved_ids()
+    except Exception as e:
+        log.warning("Auflösung beim Start nicht möglich: %s", llm.safe_error(e))
+        return
+    for inv_id in ids:
+        with _run_lock:
+            try:
+                r = resolve_safely(inv_id)
+                if r:
+                    log.info("Untersuchung %d aufgelöst: %d -> %d Entitäten", inv_id,
+                             r["entities_before"], r["entities_after"])
+            except Exception as e:  # nie abbrechen, nächste Untersuchung versuchen
+                log.warning("Auflösung %d fehlgeschlagen: %s", inv_id, llm.safe_error(e))
 
 
 @asynccontextmanager
@@ -35,6 +56,8 @@ async def lifespan(_: FastAPI):
     if n:
         log.warning("%d hängende Untersuchung(en) als Fehler markiert", n)
     s = get_settings()
+    if s.auto_resolve:
+        threading.Thread(target=_resolve_pending, daemon=True).start()
     if s.require_auth and not (s.basic_auth_user and s.basic_auth_pass):
         log.warning("REQUIRE_AUTH ist gesetzt, aber BASIC_AUTH_USER/BASIC_AUTH_PASS fehlen: "
                     "alle Pfade außer /healthz liefern 503")
@@ -90,6 +113,12 @@ class NewInvestigation(BaseModel):
     urls: list[str] = Field(default_factory=list)
 
 
+class ExtendBody(BaseModel):
+    question: str
+    n_sources: int = Field(default=10, ge=1, le=20)
+    urls: list[str] = Field(default_factory=list)
+
+
 class AskBody(BaseModel):
     question: str
     mode: str = "rag"
@@ -139,6 +168,48 @@ def start_investigation(body: NewInvestigation):
     return {"id": inv_id}
 
 
+def _run_extend_background(inv_id: int, step_id: int, question: str, n_sources: int, urls: list[str]) -> None:
+    from .pipeline import extend_and_store
+    try:
+        extend_and_store(inv_id, step_id, question, n_sources=n_sources, urls=urls or None)
+    except Exception:  # Fehler steht über fail_extend in last_extend_error, die Untersuchung bleibt fertig
+        pass
+    finally:
+        _run_lock.release()
+
+
+@app.post("/api/investigations/{inv_id}/extend")
+def extend_investigation(inv_id: int, body: ExtendBody):
+    question = body.question.strip()
+    if not question:
+        raise HTTPException(400, "Die Frage darf nicht leer sein.")
+    if len(question) > 500:
+        raise HTTPException(400, "Die Frage darf höchstens 500 Zeichen lang sein.")
+    urls = [u.strip() for u in body.urls if u.strip()]
+    if len(urls) > 20:
+        raise HTTPException(400, "Höchstens 20 eigene URLs.")
+    for u in urls:
+        if not (u.lower().startswith("http://") or u.lower().startswith("https://")):
+            raise HTTPException(400, f"Nur http(s)-URLs erlaubt: {u[:80]}")
+    _require(inv_id)
+    try:
+        check_total_budget(get_settings())
+    except TotalBudgetExceeded as e:
+        raise HTTPException(402, str(e))
+    if not _run_lock.acquire(blocking=False):
+        raise HTTPException(409, "Es läuft bereits eine Recherche")
+    try:
+        step_id = db.begin_extend(inv_id, question)
+        if step_id is None:
+            raise HTTPException(409, "Die Untersuchung ist nicht fertig und kann nicht erweitert werden.")
+        threading.Thread(target=_run_extend_background, args=(inv_id, step_id, question, body.n_sources, urls),
+                         daemon=True).start()
+    except Exception:
+        _run_lock.release()
+        raise
+    return {"id": inv_id, "step_id": step_id}
+
+
 @app.get("/api/investigations")
 def list_investigations():
     keys = ("id", "question", "status", "step", "created_at", "n_relations", "cost_usd")
@@ -149,7 +220,8 @@ def list_investigations():
 def investigation_status(inv_id: int):
     for r in db.list_investigations():
         if r["id"] == inv_id:
-            return {"status": r["status"], "step": r["step"], "error": r["error"]}
+            return {"status": r["status"], "step": r["step"], "error": r["error"],
+                    "last_extend_error": r.get("last_extend_error")}
     raise HTTPException(404, f"Untersuchung {inv_id} nicht gefunden")
 
 
@@ -181,6 +253,32 @@ def ask(inv_id: int, body: AskBody):
         raise HTTPException(400, str(e))
     except Exception as e:
         raise HTTPException(502, llm.safe_error(e))
+
+
+@app.get("/api/investigations/{inv_id}/path")
+def entity_path(inv_id: int, a: int, b: int):
+    """Pfade zwischen zwei Entitäten (bis 6 Stationen, höchstens 3 Pfade) für die Oberfläche."""
+    if a == b:
+        raise HTTPException(400, "a und b müssen verschiedene Entitäten sein.")
+    try:
+        data = db.load_investigation(inv_id)
+    except KeyError as e:
+        raise HTTPException(404, str(e.args[0]))
+    ids = {e["id"] for e in data["entities"]}
+    for x in (a, b):
+        if x not in ids:
+            raise HTTPException(404, f"Entität {x} nicht in Untersuchung {inv_id}")
+    rels = data["relations"]
+    by_id = {r["id"]: r for r in rels}
+    out = []
+    for rids in find_paths([a, b], rels, max_hops=6, max_paths=3):
+        steps = orient_path(rids, by_id, a)
+        for st in steps:
+            r = by_id[st["relation_id"]]
+            st["predicate"] = r["predicate"]
+            st["status"] = r["status"]
+        out.append(steps)
+    return {"paths": out}
 
 
 class DecisionBody(BaseModel):
@@ -224,7 +322,11 @@ async def import_(request: Request):
         data = json.loads(bytes(body))
         if not isinstance(data, dict):
             raise ValueError("JSON-Objekt erwartet")
-        return {"id": await run_in_threadpool(db.import_investigation, data)}
+        new_id = await run_in_threadpool(db.import_investigation, data)
+        if not data["investigation"].get("entities_resolved"):
+            from .resolve import resolve_safely
+            await run_in_threadpool(resolve_safely, new_id)  # Fehler dürfen den Import nicht scheitern lassen
+        return {"id": new_id}
     except HTTPException:
         raise
     except (ValueError, KeyError, TypeError, sqlite3.Error) as e:

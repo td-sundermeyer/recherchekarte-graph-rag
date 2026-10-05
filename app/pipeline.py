@@ -95,7 +95,9 @@ def run_investigation(
     progress: ProgressFn | None = None,
     investigation_id: int | None = None,
     tracker: "llm.CostTracker | None" = None,
+    skip_urls: "set[str] | None" = None,
 ) -> InvestigationResult:
+    """skip_urls: bereits bekannte URLs (Erweiterung), werden weder gesucht noch geladen."""
     settings = settings or get_settings()
     user_progress = progress or _noop
     if investigation_id is not None:
@@ -114,9 +116,10 @@ def run_investigation(
     res = InvestigationResult(question=question)
 
     # 1. URLs: Liste zuerst, Suche füllt auf
+    skip_urls = skip_urls or set()
     all_urls: list[str] = []
     for u in urls or []:
-        if u not in all_urls:
+        if u not in all_urls and u not in skip_urls:
             all_urls.append(u)
     if len(all_urls) < n_sources:
         progress(f"Suche über SearXNG ({n_sources - len(all_urls)} Treffer gesucht)")
@@ -144,7 +147,7 @@ def run_investigation(
         # Abruf kostet nichts, extrahiert wird nur aus den ersten n_sources ladbaren Quellen.
         candidates = 2 * n_sources
         for h in search_many(queries, candidates, settings):
-            if h.url not in all_urls and len(all_urls) < candidates:
+            if h.url not in all_urls and h.url not in skip_urls and len(all_urls) < candidates:
                 all_urls.append(h.url)
     progress(f"{len(all_urls)} URLs, lade Seiten")
 
@@ -307,8 +310,49 @@ def run_and_store(question: str, n_sources: int = 10, urls: list[str] | None = N
     try:
         res = run_investigation(question, n_sources, urls, settings, progress,
                                 investigation_id=inv_id, tracker=tracker)
-        db.save_result(inv_id, res, write_calls=False)
+        db.save_result(inv_id, res, write_calls=False, mark_done=False)
     except Exception as e:
         db.mark_failed(inv_id, llm.safe_error(e))
         raise
+    # Namen zusammenführen: Fehler machen die fertige Untersuchung nicht kaputt
+    from .resolve import resolve_safely
+    (progress or _noop)("Namen zusammenführen")
+    db.update_progress(inv_id, "Namen zusammenführen")
+    try:
+        resolve_safely(inv_id, settings=settings)
+    finally:
+        db.mark_done(inv_id)
     return inv_id
+
+
+def extend_and_store(inv_id: int, step_id: int, question: str, n_sources: int = 10,
+                     urls: list[str] | None = None, settings: Settings | None = None,
+                     progress: ProgressFn | None = None) -> dict:
+    """Erweitert eine bestehende Untersuchung um die Ergebnisse einer weiteren Frage.
+
+    Voraussetzung: db.begin_extend hat Status und Schritt angelegt. Bei Fehlern bleibt alles Bisherige
+    erhalten (Status fertig, Fehler in last_extend_error). Gibt die Zählung von append_result zurück."""
+    from . import db
+    from .answer import check_total_budget
+    from .resolve import resolve_safely
+
+    settings = settings or get_settings()
+    tracker = llm.CostTracker(settings.max_cost_per_investigation_usd,
+                              on_call=lambda c: db.log_calls([c], investigation_id=inv_id))
+    try:
+        check_total_budget(settings)
+        res = run_investigation(question, n_sources, urls, settings, progress, investigation_id=inv_id,
+                                tracker=tracker, skip_urls=db.source_urls(inv_id))
+        db.update_progress(inv_id, "Ergebnisse einfügen")
+        info = db.append_result(inv_id, res, step_id, write_calls=False)
+    except Exception as e:
+        db.fail_extend(inv_id, step_id, llm.safe_error(e))
+        raise
+    extra = 0.0
+    try:
+        db.update_progress(inv_id, "Namen zusammenführen")
+        r = resolve_safely(inv_id, settings=settings)
+        extra = (r or {}).get("cost_usd", 0.0)
+    finally:
+        db.finish_extend(inv_id, step_id, extra)
+    return info

@@ -54,9 +54,10 @@ def answer_question(investigation_id: int, question: str, mode: str, settings: S
     latency = sum(c.latency_s for c in tracker.calls)
     cost = tracker.total_usd
     qid = db.save_question(investigation_id, question, mode, out, ctx["context_ids"], settings.answer_model,
-                           tin, tout, cost, latency)
+                           tin, tout, cost, latency, paths=ctx.get("paths"))
     return {
         "answer": out, "context_ids": ctx["context_ids"], "graph_used": ctx["graph_used"],
         "model": settings.answer_model, "tokens_in": tin, "tokens_out": tout, "cost_usd": cost,
         "latency_s": latency, "question_id": qid, "prompt_version": ANSWER_PROMPT_VERSION,
+        "paths": ctx.get("paths", []),
     }

@@ -81,3 +81,79 @@ def test_decision_endpoint(client):
     assert cur()["user_decision"] is None
     assert client.post("/api/relations/99999/decision", json={"decision": None}).status_code == 404
     assert "conflicts" in client.get(f"/api/investigations/{client.inv}").json()
+
+
+# ---- Pfade (Phase A) ----
+
+def _chain_inv():
+    """CATL liefert an BMW, BMW kooperiert mit Tesla (CATL und Tesla ohne direkte Kante), Audi isoliert."""
+    from app.fetch import Source
+    from app.pipeline import Chunk, Entity, Evidence, InvestigationResult, Relation
+    from tests.test_db import _vec
+    res = InvestigationResult(question="Kette?")
+    res.sources = [Source("http://k", "K", "t", "2026-10-05", True)]
+    res.chunks = [Chunk(0, 0, "CATL liefert an BMW. BMW kooperiert mit Tesla.", _vec(5), True)]
+    res.entities = [Entity("catl", "CATL", "unternehmen", ["CATL"]), Entity("bmw", "BMW", "unternehmen", ["BMW"]),
+                    Entity("tesla", "Tesla", "unternehmen", ["Tesla"]), Entity("audi", "Audi", "marke", ["Audi"])]
+    res.relations = [
+        Relation("catl", "liefert_an", "bmw", "aktuell", "belegt", [Evidence("CATL liefert an BMW.", 0, "http://k", "belegt")]),
+        Relation("tesla", "kooperiert_mit", "bmw", "aktuell", "belegt_unscharf",
+                 [Evidence("BMW kooperiert mit Tesla.", 0, "http://k", "belegt_unscharf")]),
+    ]
+    res.stats = {"cost_usd": 0.0, "tokens": {}, "runtime_s": 0.1, "n_sources_ok": 1}
+    inv = db.create_investigation("Kette?", 1)
+    db.save_result(inv, res)
+    return inv
+
+
+def test_path_endpoint(client):
+    inv = _chain_inv()
+    d = client.get(f"/api/investigations/{inv}").json()
+    ids = {e["name"]: e["id"] for e in d["entities"]}
+    rid = {(r["subject_name"], r["object_name"]): r["id"] for r in d["relations"]}
+    r = client.get(f"/api/investigations/{inv}/path", params={"a": ids["CATL"], "b": ids["Tesla"]})
+    assert r.status_code == 200
+    paths = r.json()["paths"]
+    assert len(paths) == 1 and len(paths[0]) == 2
+    s1, s2 = paths[0]
+    assert s1 == {"relation_id": rid[("CATL", "BMW")], "from_id": ids["CATL"], "to_id": ids["BMW"],
+                  "predicate": "liefert_an", "status": "belegt", "direction": "vorwaerts"}
+    assert (s2["from_id"], s2["to_id"], s2["direction"], s2["status"]) == (
+        ids["BMW"], ids["Tesla"], "rueckwaerts", "belegt_unscharf")
+    # Rückrichtung läuft von b nach a
+    back = client.get(f"/api/investigations/{inv}/path", params={"a": ids["Tesla"], "b": ids["CATL"]}).json()["paths"]
+    assert back[0][0]["from_id"] == ids["Tesla"] and back[0][0]["direction"] == "vorwaerts"
+    # kein Pfad, verworfene Kante, Fehlerfälle
+    assert client.get(f"/api/investigations/{inv}/path", params={"a": ids["CATL"], "b": ids["Audi"]}).json() == {"paths": []}
+    client.post(f"/api/relations/{rid[('CATL', 'BMW')]}/decision", json={"decision": "verworfen"})
+    assert client.get(f"/api/investigations/{inv}/path", params={"a": ids["CATL"], "b": ids["Tesla"]}).json() == {"paths": []}
+    assert client.get(f"/api/investigations/{inv}/path", params={"a": 1, "b": 1}).status_code == 400
+    assert client.get(f"/api/investigations/{inv}/path", params={"a": ids["CATL"], "b": 99999}).status_code == 404
+    assert client.get("/api/investigations/9999/path", params={"a": 1, "b": 2}).status_code == 404
+    assert client.get(f"/api/investigations/{inv}/path").status_code == 422
+
+
+def test_answer_with_paths(client, monkeypatch):
+    import numpy as np
+    from app import answer, llm
+    from app.config import Settings
+    inv = _chain_inv()
+    seen = {}
+
+    def fake_embed(tracker, model, texts, purpose):
+        tracker.add(llm.LLMCall(purpose, model, cost_usd=0.0))
+        return np.ones((len(texts), 8), dtype=np.float32) / np.sqrt(8)
+
+    def fake_text(tracker, model, system, user, effort, purpose):
+        seen["system"], seen["user"] = system, user
+        call = llm.LLMCall(purpose, model, 10, 0, 5, 0.0001, 0.1)
+        tracker.add(call)
+        return "Kurzantwort: CATL → BMW → Tesla", call
+    monkeypatch.setattr(answer.llm, "embed", fake_embed)
+    monkeypatch.setattr(answer.llm, "text", fake_text)
+    out = answer.answer_question(inv, "Gibt es eine Verbindung zwischen CATL und Tesla?", "graph", Settings())
+    assert out["prompt_version"] == "V4" and "Pfade" in seen["system"]
+    assert len(out["paths"]) == 1 and len(out["paths"][0]) == 2
+    assert "Pfad 1: CATL —liefert an→ BMW ←kooperiert mit— Tesla" in seen["user"]
+    q = db.load_investigation(inv)["questions"][0]
+    assert q["paths"] == out["paths"] and q["context_ids"][0].startswith("K")

@@ -22,10 +22,12 @@ Neue Ideen nur unter „Später“ in `HANDOFF.md`.
 
 ## Befehle (lokal, PowerShell im Projektordner)
 - Umgebung: `python -m venv .venv` und `.venv\Scripts\python -m pip install -r requirements.txt`
-- Tests: `.venv\Scripts\python -m pytest -q`
+- Tests (kein echter API-Aufruf, `tests/conftest.py` sperrt ihn): `.venv\Scripts\python -m pytest -q`
 - Untersuchung starten (speichert in SQLite, JSON-Kopie nach `runs/`): `.venv\Scripts\python -m app.cli run "Frage" --sources 10 [--urls ...] [--urls-file datei]`
 - Frage stellen: `.venv\Scripts\python -m app.cli ask <id> "Frage" --mode rag|graph|both`
 - Übersicht: `.venv\Scripts\python -m app.cli list` und `... costs` (Kosten nach Zweck und Modell)
+- Namen zusammenführen (Entitätsauflösung, ca. 0,1 Cent je Untersuchung): `.venv\Scripts\python -m app.cli resolve <id>|all [--no-llm] [-v]`. Läuft automatisch nach Recherche, Erweiterung, Import und beim Serverstart für alte Untersuchungen (`AUTO_RESOLVE=0` schaltet den Start ab).
+- Untersuchung erweitern (hängt Quellen, Knoten und Kanten an, löst danach auf): `.venv\Scripts\python -m app.cli extend <id> "Frage" --sources 10`. API: `POST /api/investigations/{id}/extend`, Pfade: `GET /api/investigations/{id}/path?a=<entity_id>&b=<entity_id>`.
 - Sichern und laden: `.venv\Scripts\python -m app.cli export <id> datei.json` und `... import datei.json`
 - E2E-Klicktest (Edge, nur dev, `requirements-dev.txt`, startet Server auf Port 8014, ein Frage-Aufruf unter 1 ct, arbeitet auf einer Kopie der Datenbank): `$env:E2E=1; .venv\Scripts\python -m pytest tests/e2e -q`
 - Globale Kostenbremse `MAX_TOTAL_COST_USD` (Default 5.0), je Frage 0,05 USD.

@@ -1,4 +1,4 @@
-"""CLI: python -m app.cli run|ask|list|export|import|costs"""
+"""CLI: python -m app.cli run|ask|list|export|import|costs|resolve|extend"""
 from __future__ import annotations
 
 import argparse
@@ -70,6 +70,8 @@ def cmd_ask(a) -> int:
         print(r["answer"])
         note = "" if m == "rag" or r["graph_used"] else " (keine Entität in der Frage erkannt, nur Vektorteil)"
         print(f"\ncontext_ids ({len(r['context_ids'])}): {', '.join(r['context_ids'])}{note}")
+        if r.get("paths"):
+            print("Pfade (Relation-IDs): " + " | ".join("K" + "-K".join(str(x) for x in p) for p in r["paths"]))
         print(f"Kosten: {r['cost_usd']:.5f} USD, Latenz: {r['latency_s']:.1f} s, "
               f"Tokens: {r['tokens_in']} ein / {r['tokens_out']} aus")
     return 0
@@ -94,7 +96,61 @@ def cmd_export(a) -> int:
 
 def cmd_import(a) -> int:
     data = json.loads(Path(a.file).read_text(encoding="utf-8"))
-    print(f"Importiert als Untersuchung {db.import_investigation(data)}")
+    new_id = db.import_investigation(data)
+    print(f"Importiert als Untersuchung {new_id}")
+    if not data["investigation"].get("entities_resolved"):
+        from .resolve import resolve_safely
+        r = resolve_safely(new_id)
+        if r:
+            print(f"Namen zusammengeführt: {r['entities_before']} -> {r['entities_after']} Entitäten")
+    return 0
+
+
+def cmd_resolve(a) -> int:
+    from .resolve import resolve_investigation
+
+    if a.id == "all":
+        ids = [r["id"] for r in db.list_investigations() if r["status"] == "fertig"]
+    else:
+        ids = [int(a.id)]
+    total = 0.0
+    for i in ids:
+        r = resolve_investigation(i, use_llm=not a.no_llm)
+        total += r["cost_usd"]
+        print(f"Untersuchung {i}: {r['entities_before']} -> {r['entities_after']} Entitäten "
+              f"({r['merges']} Merges, {r['self_loops_removed']} Selbstschleifen, "
+              f"{r['duplicate_relations_merged']} doppelte Relationen), LLM {'ja' if r['llm_used'] else 'nein'}, "
+              f"Kosten {r['cost_usd']:.5f} USD")
+        if a.verbose:
+            for g in sorted(r["groups"], key=lambda g: -len(g["members"]))[:a.top]:
+                print(f"  [{g['source']}] {g['name']}: " + " | ".join(g["members"]))
+    print(f"Gesamtkosten Auflösung: {total:.5f} USD")
+    return 0
+
+
+def cmd_extend(a) -> int:
+    from .answer import TotalBudgetExceeded
+    from .pipeline import extend_and_store
+
+    step_id = db.begin_extend(a.id, a.question)
+    if step_id is None:
+        print("Untersuchung nicht gefunden oder nicht fertig.", file=sys.stderr)
+        return 2
+    before = db.load_investigation(a.id)
+    try:
+        info = extend_and_store(a.id, step_id, a.question, n_sources=a.sources, progress=_p)
+    except TotalBudgetExceeded as e:
+        print(f"Abbruch: {e}", file=sys.stderr)
+        return 2
+    after = db.load_investigation(a.id)
+    print(f"\nErweitert (Schritt {step_id}): {info}")
+    print(f"Kanten: {len(before['relations'])} -> {len(after['relations'])}, "
+          f"Entitäten: {len(before['entities'])} -> {len(after['entities'])}")
+    sb, sa = before["investigation"]["stats"] or {}, after["investigation"]["stats"] or {}
+    for k in ("n_components", "largest_component_share"):
+        print(f"{k}: {sb.get(k)} -> {sa.get(k)}")
+    new_ents = [e["name"] for e in after["entities"] if e["step_id"] == step_id]
+    print(f"Neue Knoten (step_id {step_id}): {len(new_ents)}: " + ", ".join(new_ents[:40]))
     return 0
 
 
@@ -143,6 +199,19 @@ def main(argv: list[str] | None = None) -> int:
     i.set_defaults(fn=cmd_import)
 
     sub.add_parser("costs", help="Gesamtkosten nach Zweck und Modell").set_defaults(fn=cmd_costs)
+
+    rs = sub.add_parser("resolve", help="Entitäten zusammenführen (id oder all)")
+    rs.add_argument("id")
+    rs.add_argument("--no-llm", action="store_true", help="nur deterministisch")
+    rs.add_argument("-v", "--verbose", action="store_true", help="größte Merge-Gruppen ausgeben")
+    rs.add_argument("--top", type=int, default=15)
+    rs.set_defaults(fn=cmd_resolve)
+
+    ex = sub.add_parser("extend", help="Untersuchung um eine weitere Frage erweitern")
+    ex.add_argument("id", type=int)
+    ex.add_argument("question")
+    ex.add_argument("--sources", type=int, default=10)
+    ex.set_defaults(fn=cmd_extend)
 
     a = ap.parse_args(argv)
     return a.fn(a)

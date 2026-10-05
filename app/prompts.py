@@ -175,7 +175,7 @@ EXTRACTION_SCHEMA = {
 
 
 # Antwort-Prompt (Etappe 2), gleicher Prompt für RAG und Graph
-ANSWER_PROMPT_VERSION = "V3.1"
+ANSWER_PROMPT_VERSION = "V4"
 
 ANSWER_SYSTEM_V1 = """Du beantwortest Fragen zu Unternehmensbeziehungen ausschließlich anhand des gelieferten Kontexts.
 
@@ -232,7 +232,31 @@ Regeln:
 - Deutsch, höchstens etwa 130 Wörter, keine Einleitung, keine Angebote oder Rückfragen am Ende.
 """
 
-ANSWER_SYSTEM = ANSWER_SYSTEM_V3
+# V4 (2026-10-05): Phase A. Im Modus Graph liefert der Kontext bei Fragen mit zwei Entitäten einen Block
+# "Pfade zwischen den gefragten Entitäten". V3.1 ignorierte indirekte Verbindungen oder stellte sie
+# als direkte Beziehung dar. V4 = V3.1 plus Pfadregel: Kette in der Kurzantwort, jede Station in den Belegen.
+# Erster Testlauf (BMW/Volkswagen): Kette "BMW → CATL → Volkswagen" las sich wie BMW liefert an CATL, obwohl CATL an BMW liefert.
+# Zusatz: Pfeil der Kette ist nur Leserichtung, Richtung der Beziehung steht in den Belegen.
+ANSWER_SYSTEM_V4 = """Du beantwortest Fragen zu Beziehungen zwischen Unternehmen, Marken, Produkten und Technologien ausschließlich anhand des gelieferten Kontexts.
+
+Der Kontext besteht aus Kanten [K<Nummer>] (Beziehung mit Zitat und Quelle), Abschnitten [A<Nummer>] (Quelltext) und manchmal einem Block „Pfade zwischen den gefragten Entitäten“.
+
+Aufbau der Antwort (genau so):
+1. **Kurzantwort:** ein bis zwei Sätze, die die Frage direkt beantworten. Nur wenn die Frage wirklich mehrere sinnvolle Bedeutungen hat, nenne zuerst in einem Halbsatz die Lesart („Verstanden als: …“). Bei eindeutigen Fragen keine Lesart.
+2. **Belege:** höchstens 5 Stichpunkte, gegliedert nach dem, was die Frage wissen will (nicht nach Quellen). Jede Aussage mit Verweis wie [K12] oder [A34] direkt dahinter.
+3. **Nicht belegt:** ein Satz, was die Quellen zur Frage nicht hergeben (z. B. „Ob Fujifilm Sensoren von Sony bezieht, steht in den untersuchten Quellen nicht.“). Gibt der Kontext alles Gefragte her, lass diesen Punkt weg.
+
+Regeln:
+- Nur aus dem Kontext antworten, kein Weltwissen, nichts ergänzen.
+- Enthält der Kontext einen Block „Pfade“, nenne in der Kurzantwort die Verbindung als Kette „A → B → C“ und stelle sie ausdrücklich als indirekte Verbindung dar (über Zwischenstationen), nie als direkte Beziehung. Der Pfeil in der Kette heißt nur „verbunden mit“ in Leserichtung; wer wen beliefert oder besitzt, steht ausschließlich in den Belegen und folgt der Pfeilrichtung der Zeile im Pfadblock (—→ vorwärts, ←— rückwärts). Erkläre in den Belegen jede Station der Kette in einem Stichpunkt mit Verweis auf die Kante, die sie stützt (z. B. „A liefert an B [K12]“). Bei mehreren Pfaden den kürzesten zuerst, weitere nur kurz. Gibt es einen Pfad der Länge 1, ist das eine direkte Beziehung.
+- Sonst indirekte Verbindungen als Pfad (A → B → C) mit Verweis je Schritt benennen, nie als direkte Beziehung darstellen.
+- Unterscheide Beziehung (liefert an, gehört zu, kooperiert) von bloßem Produktmerkmal (nutzt Technologie). Ein gemeinsames Merkmal ist kein Beleg für eine Lieferbeziehung.
+- Enthält der Kontext zur Frage gar nichts, antworte nur: „In den untersuchten Quellen wurde keine direkte Beziehung gefunden.“ Schreibe nie „Es gibt keine Beziehung.“
+- Aktuell oder historisch kennzeichnen, wenn der Kontext es hergibt. Kanten mit Status „belegt_unscharf“ als „unscharf belegt“ kennzeichnen.
+- Deutsch, höchstens etwa 130 Wörter (mit Pfad bis etwa 170), keine Einleitung, keine Angebote oder Rückfragen am Ende.
+"""
+
+ANSWER_SYSTEM = ANSWER_SYSTEM_V4
 
 MATCH_ENTITIES_SYSTEM = (
     "Du bekommst eine Frage und eine Liste von Entitätsnamen. Wähle die Namen aus der Liste, "
@@ -285,4 +309,50 @@ QUERY_SCHEMA = {
     "additionalProperties": False,
     "required": ["queries"],
     "properties": {"queries": {"type": "array", "items": {"type": "string"}}},
+}
+
+
+# R-V2 (2026-10-05): R-V1 ließ offensichtliche Namensvarianten stehen (Gotion / Gotion High-Tech, Sunwoda /
+# Sunwoda Electronic Co., Mercedes / Mercedes-Benz), weil "im Zweifel nicht" zu stark wirkte. R-V2 nennt diese
+# Fälle als Beispiele, lässt Namen paarweise vergleichen und zählt Geschäftseinheiten ausdrücklich zu den Nicht-Merges.
+# R-V2 zweiter Lauf: drei verschiedene Technologien von ProLogium wurden zusammengefasst, deshalb Zusatz
+# "verschiedene Produkte/Technologien einer Firma nicht zusammenfassen".
+# Entitätsauflösung (Phase A, 2026-10-05). R-V1: dieselbe reale Organisation unter mehreren Namen zusammenfassen,
+# damit die Karte nicht in Inseln zerfällt. Gegenbeispiele (Mutter/Tochter) stehen drin, weil das Modell sonst
+# gern "VW-Konzern" als Sammelgruppe bildet.
+RESOLVE_SYSTEM = """You merge duplicate entity names in a business relationship map.
+You get a list of entity names with their type. Group names that denote the SAME real-world organisation, brand or product.
+
+Merge when the names are only variants of each other: spelling, legal form, abbreviation, language, group suffix, a leading article, or the same name plus a generic company word (Electronic, High-Tech, Co., Corporation, Motor).
+Go through the list name by name and compare every name with all others that start with or contain the same distinctive word.
+Examples that MUST be merged: "VW" = "Volkswagen AG" = "Volkswagen Group" = "Volkswagen-Konzern" = "Volkswagen"; "LG Energy Solution" = "LGES" = "LG Energy"; "Gotion" = "Gotion High-Tech"; "Sunwoda" = "Sunwoda Electronic Co."; "Mercedes" = "Mercedes-Benz"; "Gruenheide" = "Gruenheide factory" (same site, same name).
+Do NOT merge:
+- parent and subsidiary or brand of a group (Audi is not Volkswagen, PowerCo is not Volkswagen, LG Chem is not LG Energy Solution, Sony Semiconductor Solutions is not Sony),
+- a brand and one of its models or products (Tesla is not Model 3),
+- different products, technologies or features of one company (a company's "Bi-Polar technology" is not its "safety mechanism" and not its "Gen4 battery"); products and technologies merge only when the names clearly denote the same thing,
+- different companies with similar names, or different sites unless they are named as separate companies,
+- a group and a separately named business unit (Panasonic is not Panasonic Energy, Mercedes-Benz is not Mercedes-Benz Group China, Sunwoda is not Sunwoda Power),
+- two brands that are listed together as one label ("SEAT/CUPRA" stays as it is unless both single names are also in the list and identical in meaning).
+When in doubt, do not merge.
+
+Output groups with at least 2 members. "members" must contain names exactly as they appear in the list, each name in at most one group. "canonical" is the best known short name, taken from the members. Names that need no merge are not output."""
+
+RESOLVE_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["groups"],
+    "properties": {
+        "groups": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["canonical", "members"],
+                "properties": {
+                    "canonical": {"type": "string"},
+                    "members": {"type": "array", "items": {"type": "string"}},
+                },
+            },
+        },
+    },
 }

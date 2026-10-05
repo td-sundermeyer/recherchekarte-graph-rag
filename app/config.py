@@ -31,6 +31,7 @@ class Settings:
     basic_auth_user: str = ""
     basic_auth_pass: str = ""
     require_auth: bool = False
+    auto_resolve: bool = True  # beim Serverstart ungelöste Untersuchungen im Hintergrund zusammenführen
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -59,6 +60,7 @@ class Settings:
             basic_auth_user=_env("BASIC_AUTH_USER", ""),
             basic_auth_pass=_env("BASIC_AUTH_PASS", ""),
             require_auth=_env("REQUIRE_AUTH", "0").lower() in ("1", "true", "yes", "on"),
+            auto_resolve=_env("AUTO_RESOLVE", "1").lower() in ("1", "true", "yes", "on"),
         )
 
 

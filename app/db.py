@@ -17,7 +17,12 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS investigations(
   id INTEGER PRIMARY KEY, question TEXT NOT NULL, n_sources INTEGER, status TEXT NOT NULL,
   step TEXT, created_at TEXT, finished_at TEXT, cost_usd REAL, tokens_in INTEGER, tokens_out INTEGER,
-  runtime_s REAL, prompt_version TEXT, error TEXT, stats_json TEXT);
+  runtime_s REAL, prompt_version TEXT, error TEXT, stats_json TEXT,
+  entities_resolved INTEGER DEFAULT 0, last_extend_error TEXT, extending INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS research_steps(
+  id INTEGER PRIMARY KEY, investigation_id INTEGER NOT NULL REFERENCES investigations(id) ON DELETE CASCADE,
+  question TEXT, created_at TEXT, n_sources_ok INTEGER, n_new_relations INTEGER, cost_usd REAL,
+  kind TEXT NOT NULL DEFAULT 'start');
 CREATE TABLE IF NOT EXISTS sources(
   id INTEGER PRIMARY KEY, investigation_id INTEGER NOT NULL REFERENCES investigations(id) ON DELETE CASCADE,
   url TEXT, title TEXT, fetched_at TEXT, ok INTEGER, error TEXT, text TEXT);
@@ -27,7 +32,7 @@ CREATE TABLE IF NOT EXISTS chunks(
   idx INTEGER, text TEXT, embedding BLOB, extracted INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS entities(
   id INTEGER PRIMARY KEY, investigation_id INTEGER NOT NULL REFERENCES investigations(id) ON DELETE CASCADE,
-  key TEXT NOT NULL, name TEXT, type TEXT, UNIQUE(investigation_id, key));
+  key TEXT NOT NULL, name TEXT, type TEXT, step_id INTEGER, UNIQUE(investigation_id, key));
 CREATE TABLE IF NOT EXISTS aliases(
   id INTEGER PRIMARY KEY, entity_id INTEGER NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
   alias TEXT NOT NULL, UNIQUE(entity_id, alias));
@@ -35,14 +40,14 @@ CREATE TABLE IF NOT EXISTS relations(
   id INTEGER PRIMARY KEY, investigation_id INTEGER NOT NULL REFERENCES investigations(id) ON DELETE CASCADE,
   subject_id INTEGER NOT NULL REFERENCES entities(id) ON DELETE CASCADE, predicate TEXT,
   object_id INTEGER NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
-  zeitbezug TEXT, status TEXT, user_decision TEXT NULL);
+  zeitbezug TEXT, status TEXT, user_decision TEXT NULL, step_id INTEGER);
 CREATE TABLE IF NOT EXISTS evidence(
   id INTEGER PRIMARY KEY, relation_id INTEGER NOT NULL REFERENCES relations(id) ON DELETE CASCADE,
   chunk_id INTEGER NOT NULL REFERENCES chunks(id) ON DELETE CASCADE, quote TEXT, gate_status TEXT);
 CREATE TABLE IF NOT EXISTS questions(
   id INTEGER PRIMARY KEY, investigation_id INTEGER NOT NULL REFERENCES investigations(id) ON DELETE CASCADE,
   question TEXT, mode TEXT, answer TEXT, context_ids TEXT, model TEXT, tokens_in INTEGER,
-  tokens_out INTEGER, cost_usd REAL, latency_s REAL, created_at TEXT);
+  tokens_out INTEGER, cost_usd REAL, latency_s REAL, created_at TEXT, paths_json TEXT);
 CREATE TABLE IF NOT EXISTS llm_calls(
   id INTEGER PRIMARY KEY, investigation_id INTEGER, question_id INTEGER, purpose TEXT, model TEXT,
   input_tokens INTEGER, cached_tokens INTEGER, output_tokens INTEGER, cost_usd REAL, latency_s REAL,
@@ -50,7 +55,19 @@ CREATE TABLE IF NOT EXISTS llm_calls(
 CREATE INDEX IF NOT EXISTS ix_chunks_inv ON chunks(investigation_id);
 CREATE INDEX IF NOT EXISTS ix_rel_inv ON relations(investigation_id);
 CREATE INDEX IF NOT EXISTS ix_ev_rel ON evidence(relation_id);
+CREATE INDEX IF NOT EXISTS ix_steps_inv ON research_steps(investigation_id);
 """
+
+# Spalten, die ältere Datenbanken noch nicht haben (2026-10-05, Phase A)
+_NEW_COLUMNS = (
+    ("investigations", "entities_resolved", "INTEGER DEFAULT 0"),
+    ("investigations", "last_extend_error", "TEXT"),
+    ("investigations", "extending", "INTEGER DEFAULT 0"),
+    ("entities", "step_id", "INTEGER"),
+    ("relations", "step_id", "INTEGER"),
+    ("questions", "paths_json", "TEXT"),
+)
+_STEPS_MISSING = "SELECT 1 FROM investigations i WHERE NOT EXISTS (SELECT 1 FROM research_steps s WHERE s.investigation_id=i.id) LIMIT 1"
 
 
 def _now() -> str:
@@ -67,11 +84,28 @@ def connect(db_path: str | None = None) -> sqlite3.Connection:
     return con
 
 
+def _migrate(con: sqlite3.Connection) -> None:
+    """ALTER TABLE für fehlende Spalten, Startschritt für Untersuchungen ohne Schritte.
+    Schreibt nur, wenn nötig, damit Statusabfragen keine Schreibsperre anfordern."""
+    for table, col, ddl in _NEW_COLUMNS:
+        have = {r["name"] for r in con.execute(f"PRAGMA table_info({table})")}
+        if col not in have:
+            con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
+    if con.execute(_STEPS_MISSING).fetchone():
+        con.execute(
+            "INSERT INTO research_steps(investigation_id,question,created_at,n_sources_ok,n_new_relations,cost_usd,kind) "
+            "SELECT i.id, i.question, i.created_at, json_extract(i.stats_json,'$.n_sources_ok'), "
+            "(SELECT COUNT(*) FROM relations r WHERE r.investigation_id=i.id), i.cost_usd, 'start' "
+            "FROM investigations i WHERE NOT EXISTS (SELECT 1 FROM research_steps s WHERE s.investigation_id=i.id)")
+    con.commit()
+
+
 def init_db(db_path: str | None = None) -> None:
     con = connect(db_path)
     try:
         con.executescript(SCHEMA)
         con.commit()
+        _migrate(con)
     finally:
         con.close()
 
@@ -92,11 +126,14 @@ def _blob_to_vec(b) -> np.ndarray | None:
 def create_investigation(question: str, n_sources: int, db_path: str | None = None) -> int:
     con = _open(db_path)
     try:
-        cur = con.execute(
-            "INSERT INTO investigations(question,n_sources,status,step,created_at) VALUES(?,?,?,?,?)",
-            (question, n_sources, "laeuft", "Start", _now()),
-        )
-        con.commit()
+        with con:
+            now = _now()
+            cur = con.execute(
+                "INSERT INTO investigations(question,n_sources,status,step,created_at) VALUES(?,?,?,?,?)",
+                (question, n_sources, "laeuft", "Start", now),
+            )
+            con.execute("INSERT INTO research_steps(investigation_id,question,created_at,kind) VALUES(?,?,?,'start')",
+                        (cur.lastrowid, question, now))
         return int(cur.lastrowid)
     finally:
         con.close()
@@ -127,10 +164,18 @@ def fail_stale_running(db_path: str | None = None) -> int:
     """Beim Start: Untersuchungen, die noch als laufend stehen, gelten als abgebrochen."""
     con = _open(db_path)
     try:
-        cur = con.execute(
-            "UPDATE investigations SET status='fehler', error='Abgebrochen (Server-Neustart)', finished_at=? "
-            "WHERE status='laeuft'", (_now(),))
-        con.commit()
+        with con:
+            # Eine abgebrochene Erweiterung darf die bestehende Untersuchung nicht zerstören:
+            # Status zurück auf fertig, Fehler nur im eigenen Feld, halber Schritt entfällt.
+            ext = [r["id"] for r in con.execute("SELECT id FROM investigations WHERE status='laeuft' AND extending=1")]
+            for i in ext:
+                con.execute("DELETE FROM research_steps WHERE investigation_id=? AND kind='extend' "
+                            "AND n_sources_ok IS NULL", (i,))
+                con.execute("UPDATE investigations SET status='fertig', step='Fertig', extending=0, "
+                            "last_extend_error='Abgebrochen (Server-Neustart)' WHERE id=?", (i,))
+            cur = con.execute(
+                "UPDATE investigations SET status='fehler', error='Abgebrochen (Server-Neustart)', finished_at=? "
+                "WHERE status='laeuft'", (_now(),))
         return cur.rowcount
     finally:
         con.close()
@@ -157,13 +202,16 @@ def log_calls(calls, investigation_id: int | None = None, question_id: int | Non
             con.close()
 
 
-def save_result(inv_id: int, result, db_path: str | None = None, write_calls: bool = True) -> None:
+def save_result(inv_id: int, result, db_path: str | None = None, write_calls: bool = True,
+                mark_done: bool = True) -> None:
     """Schreibt ein InvestigationResult. Quellen-/Chunk-Indizes werden auf DB-IDs abgebildet.
 
-    write_calls=False, wenn die Aufrufe schon einzeln protokolliert wurden (CostTracker.on_call)."""
+    write_calls=False, wenn die Aufrufe schon einzeln protokolliert wurden (CostTracker.on_call).
+    mark_done=False: Status bleibt laeuft (danach folgt noch die Namensauflösung, dann mark_done)."""
     con = _open(db_path)
     try:
         with con:
+            step_id = _start_step(con, inv_id)
             src_ids: list[int] = []
             for s in result.sources:
                 cur = con.execute(
@@ -181,17 +229,18 @@ def save_result(inv_id: int, result, db_path: str | None = None, write_calls: bo
             ent_ids: dict[str, int] = {}
             for e in result.entities:
                 cur = con.execute(
-                    "INSERT INTO entities(investigation_id,key,name,type) VALUES(?,?,?,?)",
-                    (inv_id, e.key, e.name, e.type),
+                    "INSERT INTO entities(investigation_id,key,name,type,step_id) VALUES(?,?,?,?,?)",
+                    (inv_id, e.key, e.name, e.type, step_id),
                 )
                 ent_ids[e.key] = int(cur.lastrowid)
                 for a in dict.fromkeys(e.aliases):
                     con.execute("INSERT OR IGNORE INTO aliases(entity_id,alias) VALUES(?,?)", (ent_ids[e.key], a))
             for r in result.relations:
                 cur = con.execute(
-                    "INSERT INTO relations(investigation_id,subject_id,predicate,object_id,zeitbezug,status) "
-                    "VALUES(?,?,?,?,?,?)",
-                    (inv_id, ent_ids[r.subject_key], r.predicate, ent_ids[r.object_key], r.zeitbezug, r.status),
+                    "INSERT INTO relations(investigation_id,subject_id,predicate,object_id,zeitbezug,status,step_id) "
+                    "VALUES(?,?,?,?,?,?,?)",
+                    (inv_id, ent_ids[r.subject_key], r.predicate, ent_ids[r.object_key], r.zeitbezug, r.status,
+                     step_id),
                 )
                 rid = int(cur.lastrowid)
                 for ev in r.evidences:
@@ -204,11 +253,14 @@ def save_result(inv_id: int, result, db_path: str | None = None, write_calls: bo
             st = result.stats or {}
             tok = st.get("tokens", {})
             con.execute(
-                "UPDATE investigations SET status='fertig', step='Fertig', finished_at=?, cost_usd=?, tokens_in=?, "
+                "UPDATE investigations SET status=?, step='Fertig', finished_at=?, cost_usd=?, tokens_in=?, "
                 "tokens_out=?, runtime_s=?, prompt_version=?, stats_json=?, error=NULL WHERE id=?",
-                (_now(), st.get("cost_usd"), tok.get("input"), tok.get("output"), st.get("runtime_s"),
+                ("fertig" if mark_done else "laeuft", _now(), st.get("cost_usd"), tok.get("input"), tok.get("output"), st.get("runtime_s"),
                  st.get("prompt_version"), json.dumps({**st, "notes": result.notes}, ensure_ascii=False), inv_id),
             )
+            con.execute("UPDATE research_steps SET n_sources_ok=?, n_new_relations=?, cost_usd=? WHERE id=?",
+                        (st.get("n_sources_ok") or 0, len(result.relations), st.get("cost_usd"), step_id))
+            recompute_stats(inv_id, con=con)
     finally:
         con.close()
 
@@ -265,11 +317,14 @@ def load_investigation(inv_id: int, db_path: str | None = None) -> dict:
         for r in con.execute("SELECT * FROM questions WHERE investigation_id=? ORDER BY id", (inv_id,)):
             d = dict(r)
             d["context_ids"] = json.loads(d["context_ids"] or "[]")
+            d["paths"] = json.loads(d.pop("paths_json", None) or "[]")
             questions.append(d)
+        steps = [dict(r) for r in con.execute(
+            "SELECT * FROM research_steps WHERE investigation_id=? ORDER BY id", (inv_id,))]
         from .conflicts import find_conflicts
         conflicts = [{"a": a, "b": b, "grund": g} for a, b, g in find_conflicts(relations)]
         return {"investigation": inv_d, "sources": sources, "entities": entities,
-                "relations": relations, "questions": questions, "conflicts": conflicts}
+                "relations": relations, "questions": questions, "conflicts": conflicts, "steps": steps}
     finally:
         con.close()
 
@@ -327,14 +382,14 @@ def costs_breakdown(db_path: str | None = None) -> list[dict]:
 
 def save_question(inv_id: int, question: str, mode: str, answer: str, context_ids: list[str], model: str,
                   tokens_in: int, tokens_out: int, cost_usd: float, latency_s: float,
-                  db_path: str | None = None) -> int:
+                  db_path: str | None = None, paths: list[list[int]] | None = None) -> int:
     con = _open(db_path)
     try:
         cur = con.execute(
             "INSERT INTO questions(investigation_id,question,mode,answer,context_ids,model,tokens_in,tokens_out,"
-            "cost_usd,latency_s,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+            "cost_usd,latency_s,created_at,paths_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
             (inv_id, question, mode, answer, json.dumps(context_ids), model, tokens_in, tokens_out,
-             cost_usd, latency_s, _now()))
+             cost_usd, latency_s, _now(), json.dumps(paths) if paths else None))
         con.commit()
         return int(cur.lastrowid)
     finally:
@@ -365,6 +420,7 @@ def export_investigation(inv_id: int, db_path: str | None = None) -> dict:
             "aliases": _rows(con, "SELECT a.* FROM aliases a JOIN entities e ON e.id=a.entity_id "
                                   "WHERE e.investigation_id=? ORDER BY a.id", (inv_id,)),
             "relations": _rows(con, "SELECT * FROM relations WHERE investigation_id=? ORDER BY id", (inv_id,)),
+            "steps": _rows(con, "SELECT * FROM research_steps WHERE investigation_id=? ORDER BY id", (inv_id,)),
             "evidence": _rows(con, "SELECT ev.* FROM evidence ev JOIN relations r ON r.id=ev.relation_id "
                                    "WHERE r.investigation_id=? ORDER BY ev.id", (inv_id,)),
             "questions": _rows(con, "SELECT * FROM questions WHERE investigation_id=? ORDER BY id", (inv_id,)),
@@ -372,6 +428,12 @@ def export_investigation(inv_id: int, db_path: str | None = None) -> dict:
         }
     finally:
         con.close()
+
+
+def _remap_paths(raw: str | None, rmap: dict[int, int]) -> str | None:
+    if not raw:
+        return None
+    return json.dumps([[rmap.get(int(x), int(x)) for x in path] for path in json.loads(raw)])
 
 
 def _remap_context(raw: str | None, rmap: dict[int, int], cmap: dict[int, int]) -> str:
@@ -384,7 +446,8 @@ def _remap_context(raw: str | None, rmap: dict[int, int], cmap: dict[int, int]) 
 
 
 INVESTIGATION_COLS = ("question", "n_sources", "status", "step", "created_at", "finished_at", "cost_usd",
-                      "tokens_in", "tokens_out", "runtime_s", "prompt_version", "error", "stats_json")
+                      "tokens_in", "tokens_out", "runtime_s", "prompt_version", "error", "stats_json",
+                      "entities_resolved", "last_extend_error")
 
 
 def _check_embeddings(chunks: list[dict]) -> None:
@@ -412,6 +475,22 @@ def import_investigation(data: dict, db_path: str | None = None) -> int:
                 f"INSERT INTO investigations({','.join(cols)}) VALUES({','.join('?' * len(cols))})",
                 [inv[c] for c in cols])
             new_inv = int(cur.lastrowid)
+            # Schritte: ältere Exporte haben keine, dann ein Startschritt aus der Frage
+            stmap: dict[int, int] = {}
+            for st in data.get("steps") or []:
+                cur = con.execute(
+                    "INSERT INTO research_steps(investigation_id,question,created_at,n_sources_ok,n_new_relations,"
+                    "cost_usd,kind) VALUES(?,?,?,?,?,?,?)",
+                    (new_inv, st.get("question"), st.get("created_at"), st.get("n_sources_ok"),
+                     st.get("n_new_relations"), st.get("cost_usd"), st.get("kind") or "start"))
+                stmap[st["id"]] = int(cur.lastrowid)
+            if not stmap:
+                con.execute(
+                    "INSERT INTO research_steps(investigation_id,question,created_at,n_sources_ok,n_new_relations,"
+                    "cost_usd,kind) VALUES(?,?,?,?,?,?,'start')",
+                    (new_inv, inv.get("question"), inv.get("created_at"),
+                     (json.loads(inv.get("stats_json") or "null") or {}).get("n_sources_ok"),
+                     len(data["relations"]), inv.get("cost_usd")))
             smap: dict[int, int] = {}
             for s in data["sources"]:
                 cur = con.execute(
@@ -427,8 +506,8 @@ def import_investigation(data: dict, db_path: str | None = None) -> int:
                 cmap[c["id"]] = int(cur.lastrowid)
             emap: dict[int, int] = {}
             for e in data["entities"]:
-                cur = con.execute("INSERT INTO entities(investigation_id,key,name,type) VALUES(?,?,?,?)",
-                                  (new_inv, e["key"], e["name"], e["type"]))
+                cur = con.execute("INSERT INTO entities(investigation_id,key,name,type,step_id) VALUES(?,?,?,?,?)",
+                                  (new_inv, e["key"], e["name"], e["type"], stmap.get(e.get("step_id"))))
                 emap[e["id"]] = int(cur.lastrowid)
             for a in data["aliases"]:
                 con.execute("INSERT OR IGNORE INTO aliases(entity_id,alias) VALUES(?,?)",
@@ -437,9 +516,9 @@ def import_investigation(data: dict, db_path: str | None = None) -> int:
             for r in data["relations"]:
                 cur = con.execute(
                     "INSERT INTO relations(investigation_id,subject_id,predicate,object_id,zeitbezug,status,"
-                    "user_decision) VALUES(?,?,?,?,?,?,?)",
+                    "user_decision,step_id) VALUES(?,?,?,?,?,?,?,?)",
                     (new_inv, emap[r["subject_id"]], r["predicate"], emap[r["object_id"]], r["zeitbezug"],
-                     r["status"], r.get("user_decision")))
+                     r["status"], r.get("user_decision"), stmap.get(r.get("step_id"))))
                 rmap[r["id"]] = int(cur.lastrowid)
             for ev in data["evidence"]:
                 con.execute("INSERT INTO evidence(relation_id,chunk_id,quote,gate_status) VALUES(?,?,?,?)",
@@ -448,9 +527,10 @@ def import_investigation(data: dict, db_path: str | None = None) -> int:
             for q in data.get("questions", []):
                 cur = con.execute(
                     "INSERT INTO questions(investigation_id,question,mode,answer,context_ids,model,tokens_in,"
-                    "tokens_out,cost_usd,latency_s,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                    "tokens_out,cost_usd,latency_s,created_at,paths_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                     (new_inv, q["question"], q["mode"], q["answer"], _remap_context(q["context_ids"], rmap, cmap),
-                     q["model"], q["tokens_in"], q["tokens_out"], q["cost_usd"], q["latency_s"], q["created_at"]))
+                     q["model"], q["tokens_in"], q["tokens_out"], q["cost_usd"], q["latency_s"], q["created_at"],
+                     _remap_paths(q.get("paths_json"), rmap)))
                 qmap[q["id"]] = int(cur.lastrowid)
             # Kosten der Originalläufe fallen in dieser Datenbank nicht an: importierte Aufrufe mit 0 USD,
             # damit der Gesamtzähler nicht doppelt zählt.
@@ -484,5 +564,322 @@ def get_chunk(chunk_id: int, db_path: str | None = None) -> dict | None:
             "SELECT c.id, c.text, s.url AS source_url, s.title AS source_title FROM chunks c "
             "JOIN sources s ON s.id=c.source_id WHERE c.id=?", (chunk_id,)).fetchone()
         return dict(r) if r else None
+    finally:
+        con.close()
+
+
+# ---- Schritte, Kennzahlen, Erweiterung (Phase A, 2026-10-05) ----
+
+GATE_RANK = {"unbelegt": 0, "belegt_unscharf": 1, "belegt": 2}
+
+
+def best_status(statuses) -> str:
+    return max(statuses, key=lambda s: GATE_RANK.get(s, 0))
+
+
+def merge_zeitbezug(values) -> str:
+    """aktuell schlägt unklar, historisch bleibt nur, wenn alle historisch sind."""
+    vals = [v for v in values if v]
+    if "aktuell" in vals:
+        return "aktuell"
+    if vals and all(v == "historisch" for v in vals):
+        return "historisch"
+    return "unklar"
+
+
+def _start_step(con: sqlite3.Connection, inv_id: int) -> int:
+    row = con.execute("SELECT id FROM research_steps WHERE investigation_id=? AND kind='start' ORDER BY id LIMIT 1",
+                      (inv_id,)).fetchone()
+    if row:
+        return int(row["id"])
+    q = con.execute("SELECT question, created_at FROM investigations WHERE id=?", (inv_id,)).fetchone()
+    cur = con.execute("INSERT INTO research_steps(investigation_id,question,created_at,kind) VALUES(?,?,?,'start')",
+                      (inv_id, q["question"], q["created_at"]))
+    return int(cur.lastrowid)
+
+
+def graph_metrics(relations: list[dict]) -> dict:
+    """Zusammenhangskomponenten über belegt/belegt_unscharf-Kanten (ungerichtet, verworfene ignoriert).
+    Gezählt werden nur Entitäten mit mindestens einer solchen Kante."""
+    parent: dict[int, int] = {}
+
+    def find(x: int) -> int:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for r in relations:
+        if r.get("status") not in ("belegt", "belegt_unscharf") or r.get("user_decision") == "verworfen":
+            continue
+        a, b = r["subject_id"], r["object_id"]
+        for n in (a, b):
+            parent.setdefault(n, n)
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[ra] = rb
+    sizes: dict[int, int] = {}
+    for n in parent:
+        root = find(n)
+        sizes[root] = sizes.get(root, 0) + 1
+    n_conn = len(parent)
+    return {
+        "n_components": len(sizes),
+        "largest_component_share": round(max(sizes.values()) / n_conn, 3) if n_conn else None,
+        "n_connected_entities": n_conn,
+    }
+
+
+def recompute_stats(inv_id: int, db_path: str | None = None, con: sqlite3.Connection | None = None) -> dict:
+    """Berechnet die graphabhängigen Kennzahlen neu und mischt sie in stats_json (Rest bleibt erhalten)."""
+    own = con is None
+    con = con or _open(db_path)
+    try:
+        rels = [dict(r) for r in con.execute(
+            "SELECT id, subject_id, object_id, status, user_decision FROM relations WHERE investigation_id=?",
+            (inv_id,))]
+        gs = [r["gate_status"] for r in con.execute(
+            "SELECT ev.gate_status FROM evidence ev JOIN relations r ON r.id=ev.relation_id "
+            "WHERE r.investigation_id=?", (inv_id,))]
+        n_b, n_u, n_x = (gs.count(k) for k in ("belegt", "belegt_unscharf", "unbelegt"))
+        new = {
+            "n_relations": len(rels), "n_belegt": n_b, "n_unscharf": n_u, "n_unbelegt": n_x,
+            "gate_quote": round((n_b + n_u) / len(gs), 3) if gs else None,
+            "n_entities": con.execute("SELECT COUNT(*) FROM entities WHERE investigation_id=?",
+                                      (inv_id,)).fetchone()[0],
+            **graph_metrics(rels),
+        }
+        row = con.execute("SELECT stats_json FROM investigations WHERE id=?", (inv_id,)).fetchone()
+        if row is None:
+            raise KeyError(f"Untersuchung {inv_id} nicht gefunden")
+        stats = json.loads(row["stats_json"] or "null") or {}
+        stats.update(new)
+        con.execute("UPDATE investigations SET stats_json=? WHERE id=?",
+                    (json.dumps(stats, ensure_ascii=False), inv_id))
+        if own:
+            con.commit()
+        return stats
+    finally:
+        if own:
+            con.close()
+
+
+def create_step(inv_id: int, question: str, kind: str = "extend", db_path: str | None = None) -> int:
+    con = _open(db_path)
+    try:
+        with con:
+            cur = con.execute("INSERT INTO research_steps(investigation_id,question,created_at,kind) VALUES(?,?,?,?)",
+                              (inv_id, question, _now(), kind))
+        return int(cur.lastrowid)
+    finally:
+        con.close()
+
+
+def begin_extend(inv_id: int, question: str, db_path: str | None = None) -> int | None:
+    """Setzt eine fertige Untersuchung auf laufend und legt den Schritt an. None, wenn sie nicht fertig ist."""
+    con = _open(db_path)
+    try:
+        with con:
+            cur = con.execute(
+                "UPDATE investigations SET status='laeuft', step='Erweiterung startet', extending=1, "
+                "last_extend_error=NULL WHERE id=? AND status='fertig'", (inv_id,))
+            if cur.rowcount == 0:
+                return None
+            cur = con.execute("INSERT INTO research_steps(investigation_id,question,created_at,kind) VALUES(?,?,?,'extend')",
+                              (inv_id, question, _now()))
+        return int(cur.lastrowid)
+    finally:
+        con.close()
+
+
+def fail_extend(inv_id: int, step_id: int, error: str, db_path: str | None = None) -> None:
+    """Erweiterung gescheitert: bestehende Daten bleiben, Status wieder fertig, Fehler im eigenen Feld."""
+    con = _open(db_path)
+    try:
+        with con:
+            con.execute("DELETE FROM research_steps WHERE id=? AND kind='extend' AND n_sources_ok IS NULL", (step_id,))
+            con.execute("UPDATE investigations SET status='fertig', step='Fertig', extending=0, last_extend_error=? "
+                        "WHERE id=?", (str(error)[:1000], inv_id))
+    finally:
+        con.close()
+
+
+def finish_extend(inv_id: int, step_id: int, extra_cost: float = 0.0, db_path: str | None = None) -> None:
+    """Nach append_result und Auflösung: Kosten des Auflösens addieren, Schritt neu zählen, Status fertig."""
+    con = _open(db_path)
+    try:
+        with con:
+            n_new = con.execute("SELECT COUNT(*) FROM relations WHERE investigation_id=? AND step_id=?",
+                                (inv_id, step_id)).fetchone()[0]
+            con.execute("UPDATE research_steps SET n_new_relations=?, cost_usd=COALESCE(cost_usd,0)+? WHERE id=?",
+                        (n_new, extra_cost, step_id))
+            con.execute("UPDATE investigations SET status='fertig', step='Fertig', extending=0, "
+                        "last_extend_error=NULL, error=NULL WHERE id=?", (inv_id,))
+    finally:
+        con.close()
+
+
+def source_urls(inv_id: int, db_path: str | None = None) -> set[str]:
+    con = _open(db_path)
+    try:
+        return {r["url"] for r in con.execute("SELECT url FROM sources WHERE investigation_id=?", (inv_id,))}
+    finally:
+        con.close()
+
+
+def add_cost(con: sqlite3.Connection, inv_id: int, cost: float, tokens_in: int = 0, tokens_out: int = 0) -> None:
+    """Addiert Kosten zusätzlicher Aufrufe (z. B. Auflösung) auf die Untersuchung und in stats_json."""
+    con.execute("UPDATE investigations SET cost_usd=COALESCE(cost_usd,0)+?, tokens_in=COALESCE(tokens_in,0)+?, "
+                "tokens_out=COALESCE(tokens_out,0)+? WHERE id=?", (cost, tokens_in, tokens_out, inv_id))
+    row = con.execute("SELECT stats_json FROM investigations WHERE id=?", (inv_id,)).fetchone()
+    stats = json.loads(row["stats_json"] or "null") or {}
+    stats["cost_usd"] = round((stats.get("cost_usd") or 0) + cost, 6)
+    tok = stats.setdefault("tokens", {})
+    tok["input"] = (tok.get("input") or 0) + tokens_in
+    tok["output"] = (tok.get("output") or 0) + tokens_out
+    con.execute("UPDATE investigations SET stats_json=? WHERE id=?", (json.dumps(stats, ensure_ascii=False), inv_id))
+
+
+def append_result(inv_id: int, result, step_id: int, db_path: str | None = None, write_calls: bool = False) -> dict:
+    """Hängt ein InvestigationResult an eine bestehende Untersuchung an (Erweiterung).
+
+    Quellen mit bekannter URL entfallen samt Abschnitten und deren Belegen. Entitäten werden über Schlüssel,
+    sonst über normalisierte Namen/Aliase auf vorhandene abgebildet (Upsert, Aliase ergänzt). Relationen mit
+    gleichem (Subjekt, Prädikat, Objekt) bekommen die neuen Belege, sonst entsteht eine neue Relation mit step_id.
+    Alles in einer Transaktion: bei einem Fehler bleibt die Untersuchung unverändert.
+    write_calls=False, wenn die Aufrufe schon über CostTracker.on_call protokolliert sind (keine Doppelzählung)."""
+    from .normalize import normalize_entity
+
+    con = _open(db_path)
+    try:
+        with con:
+            known_urls = {r["url"] for r in con.execute("SELECT url FROM sources WHERE investigation_id=?", (inv_id,))}
+            src_ids: dict[int, int | None] = {}
+            n_src_new = n_src_skip = n_ok = 0
+            for i, s in enumerate(result.sources):
+                if s.url in known_urls:
+                    src_ids[i] = None
+                    n_src_skip += 1
+                    continue
+                known_urls.add(s.url)
+                cur = con.execute(
+                    "INSERT INTO sources(investigation_id,url,title,fetched_at,ok,error,text) VALUES(?,?,?,?,?,?,?)",
+                    (inv_id, s.url, s.title, s.fetched_at, 1 if s.ok else 0, s.error, s.text))
+                src_ids[i] = int(cur.lastrowid)
+                n_src_new += 1
+                n_ok += 1 if s.ok else 0
+            chunk_ids: dict[int, int | None] = {}
+            n_chunks = n_extracted = 0
+            for i, c in enumerate(result.chunks):
+                sid = src_ids.get(c.source_idx)
+                if sid is None:
+                    chunk_ids[i] = None
+                    continue
+                cur = con.execute(
+                    "INSERT INTO chunks(investigation_id,source_id,idx,text,embedding,extracted) VALUES(?,?,?,?,?,?)",
+                    (inv_id, sid, c.idx, c.text, _vec_to_blob(c.embedding), 1 if c.extracted else 0))
+                chunk_ids[i] = int(cur.lastrowid)
+                n_chunks += 1
+                n_extracted += 1 if c.extracted else 0
+            # Entitäten: vorhandene Schlüssel und normalisierte Namen/Aliase
+            by_key: dict[str, int] = {}
+            by_form: dict[str, int] = {}
+            types: dict[int, str] = {}
+            for r in con.execute("SELECT id,key,name,type FROM entities WHERE investigation_id=?", (inv_id,)):
+                by_key[r["key"]] = r["id"]
+                by_form.setdefault(normalize_entity(r["name"] or ""), r["id"])
+                types[r["id"]] = r["type"]
+            for r in con.execute("SELECT a.entity_id, a.alias FROM aliases a JOIN entities e ON e.id=a.entity_id "
+                                 "WHERE e.investigation_id=?", (inv_id,)):
+                by_form.setdefault(normalize_entity(r["alias"]), r["entity_id"])
+            ent_ids: dict[str, int] = {}
+            n_new_ent = 0
+            for e in result.entities:
+                eid = by_key.get(e.key)
+                if eid is None:
+                    for form in (normalize_entity(x) for x in [e.name, *e.aliases]):
+                        if form in by_form:
+                            eid = by_form[form]
+                            break
+                if eid is None:
+                    cur = con.execute("INSERT INTO entities(investigation_id,key,name,type,step_id) VALUES(?,?,?,?,?)",
+                                      (inv_id, e.key, e.name, e.type, step_id))
+                    eid = int(cur.lastrowid)
+                    by_key[e.key] = eid
+                    types[eid] = e.type
+                    n_new_ent += 1
+                elif types.get(eid) == "organisation" and e.type != "organisation":
+                    con.execute("UPDATE entities SET type=? WHERE id=?", (e.type, eid))  # Platzhaltertyp ersetzen
+                    types[eid] = e.type
+                ent_ids[e.key] = eid
+                for a in dict.fromkeys([*e.aliases, e.name]):
+                    con.execute("INSERT OR IGNORE INTO aliases(entity_id,alias) VALUES(?,?)", (eid, a))
+                    by_form.setdefault(normalize_entity(a), eid)
+            # Relationen
+            existing: dict[tuple[int, str, int], tuple[int, str, str]] = {
+                (r["subject_id"], r["predicate"], r["object_id"]): (r["id"], r["status"], r["zeitbezug"])
+                for r in con.execute("SELECT id,subject_id,predicate,object_id,status,zeitbezug FROM relations "
+                                     "WHERE investigation_id=?", (inv_id,))}
+            n_new_rel = 0
+            for r in result.relations:
+                evs = [(chunk_ids.get(ev.chunk_index), ev) for ev in r.evidences]
+                evs = [(cid, ev) for cid, ev in evs if cid is not None]
+                if not evs:
+                    continue  # alle Belege stammen aus übersprungenen Quellen
+                key = (ent_ids[r.subject_key], r.predicate, ent_ids[r.object_key])
+                status = best_status([ev.gate_status for _, ev in evs])
+                if key in existing:
+                    rid, old_status, old_zeit = existing[key]
+                    new_status, new_zeit = best_status([old_status, status]), merge_zeitbezug([old_zeit, r.zeitbezug])
+                    con.execute("UPDATE relations SET status=?, zeitbezug=? WHERE id=?", (new_status, new_zeit, rid))
+                    existing[key] = (rid, new_status, new_zeit)
+                else:
+                    cur = con.execute(
+                        "INSERT INTO relations(investigation_id,subject_id,predicate,object_id,zeitbezug,status,step_id) "
+                        "VALUES(?,?,?,?,?,?,?)",
+                        (inv_id, key[0], r.predicate, key[2], r.zeitbezug, status, step_id))
+                    rid = int(cur.lastrowid)
+                    existing[key] = (rid, status, r.zeitbezug)
+                    n_new_rel += 1
+                for cid, ev in evs:
+                    con.execute("INSERT INTO evidence(relation_id,chunk_id,quote,gate_status) VALUES(?,?,?,?)",
+                                (rid, cid, ev.quote, ev.gate_status))
+            if write_calls:
+                log_calls(result.calls, investigation_id=inv_id, con=con)
+            # Kosten, Laufzeit, Zähler addieren
+            st = result.stats or {}
+            tok = st.get("tokens", {})
+            row = con.execute("SELECT stats_json FROM investigations WHERE id=?", (inv_id,)).fetchone()
+            stats = json.loads(row["stats_json"] or "null") or {}
+            stats["cost_usd"] = round((stats.get("cost_usd") or 0) + (st.get("cost_usd") or 0), 6)
+            stats["runtime_s"] = round((stats.get("runtime_s") or 0) + (st.get("runtime_s") or 0), 1)
+            t = stats.setdefault("tokens", {})
+            for k in ("input", "cached", "output"):
+                t[k] = (t.get(k) or 0) + (tok.get(k) or 0)
+            stats["n_sources_ok"] = (stats.get("n_sources_ok") or 0) + n_ok
+            stats["n_chunks"] = (stats.get("n_chunks") or 0) + n_chunks
+            stats["n_chunks_extracted"] = (stats.get("n_chunks_extracted") or 0) + n_extracted
+            stats["escalations"] = (stats.get("escalations") or 0) + (st.get("escalations") or 0)
+            notes = stats.get("notes") or []
+            stats["notes"] = notes + [f"Erweiterung (Schritt {step_id}): {n}" for n in result.notes]
+            con.execute("UPDATE investigations SET cost_usd=COALESCE(cost_usd,0)+?, tokens_in=COALESCE(tokens_in,0)+?, "
+                        "tokens_out=COALESCE(tokens_out,0)+?, runtime_s=COALESCE(runtime_s,0)+?, stats_json=?, "
+                        "entities_resolved=0 WHERE id=?",
+                        (st.get("cost_usd") or 0, tok.get("input") or 0, tok.get("output") or 0,
+                         st.get("runtime_s") or 0, json.dumps(stats, ensure_ascii=False), inv_id))
+            con.execute("UPDATE research_steps SET n_sources_ok=?, n_new_relations=?, cost_usd=? WHERE id=?",
+                        (n_ok, n_new_rel, st.get("cost_usd") or 0, step_id))
+            recompute_stats(inv_id, con=con)
+        return {"n_sources_new": n_src_new, "n_sources_skipped": n_src_skip, "n_chunks": n_chunks,
+                "n_new_entities": n_new_ent, "n_new_relations": n_new_rel}
+    finally:
+        con.close()
+
+
+def mark_done(inv_id: int, db_path: str | None = None) -> None:
+    con = _open(db_path)
+    try:
+        with con:
+            con.execute("UPDATE investigations SET status='fertig', step='Fertig', error=NULL WHERE id=?", (inv_id,))
     finally:
         con.close()

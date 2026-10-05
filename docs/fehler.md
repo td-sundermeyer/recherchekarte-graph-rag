@@ -62,3 +62,20 @@ Format: Datum, Symptom, Ursache, Lösung.
 - **Symptom:** "Which companies supply lidar sensors to Volvo and Mercedes-Benz?" lud 2 von 8 Quellen, 5 Kanten.
 - **Ursache:** News-Treffer von msn.com laden ihren Text per JavaScript (leer), Reuters 401, andere 403. Außerdem doppelte Suchanfragen.
 - **Lösung:** Doppelt so viele Kandidaten abrufen und die ersten n ladbaren nehmen (Abruf kostet nichts), msn.com gefiltert, doppelte Anfragen entfernt. Danach 8 von 8 Quellen, 21 Kanten, 0,7 Cent.
+
+## 2026-10-05: Karte zerfiel in Inseln (Entitätsauflösung)
+- **Symptom:** Dieselbe Firma erschien unter mehreren Namen als getrennte Knoten ("Volkswagen Aktiengesellschaft", "Volkswagen", "Volkswagen-Konzern", "VW"; "Bayerische Motoren Werke Aktiengesellschaft (BMW)" und "BMW"). Kanten hingen an verschiedenen Knoten, die Karte bestand aus Inseln und Pfade zwischen Firmen blieben unsichtbar.
+- **Ursache:** `normalize_entity` kannte nur wenige Rechtsformen und keine Klammer-Abkürzungen, Kürzel und Sprachvarianten ("VW") sind per Regel nicht erkennbar.
+- **Lösung (Phase A):** Mehr Rechtsformen und Zusätze, Possessiv ("Toyota's") und führendes "the" fallen weg, `abbreviation_in_parens` verbindet "X (BMW)" mit "BMW". `app/resolve.py` führt deterministisch (Schlüssel, Alias, Klammer-Abkürzung) und danach per LLM (`RESOLVE_SYSTEM`, nano, ca. 0,1 Cent je Untersuchung) zusammen: Kanten umhängen, Selbstschleifen löschen, doppelte Kanten mit Belegen zusammenlegen, alles in einer Transaktion. Läuft nach jeder Recherche, Erweiterung und jedem Import, beim Serverstart für alte Untersuchungen.
+- **Zahlen (lokale Datenbank, Kanten ohne Verworfene, Komponenten nur über Entitäten mit mindestens einer belegten/unscharfen Kante):**
+
+| Untersuchung | Entitäten | Komponenten | größte Komponente |
+|---|---|---|---|
+| 28 Batterie vorher | 132 | 9 | 72,7 % |
+| 28 Batterie nachher | 121 | 7 | 75,7 % |
+| 29 Bildsensoren vorher | 93 | 4 | 86,8 % |
+| 29 Bildsensoren nachher | 89 | 4 | 86,3 % |
+
+- **Ehrlich eingeordnet:** In diesen beiden Untersuchungen waren die Varianten kaum vorhanden, deshalb ist der Effekt klein (11 bzw. 4 Merges). Was sich zusammenfinden ließ, ist richtig (Mercedes = Mercedes-Benz, GM = General Motors, Grünheide = Grünheide factory). Die Inseln entstehen hier vor allem, weil Quellen nichts voneinander wissen. Dagegen hilft die Erweiterung (`extend`), nicht die Auflösung.
+- **Falsche Merges beim Testen:** Erster Prompt (R-V1) fasste "SEAT" und "SEAT/CUPRA" zusammen und ließ offensichtliche Varianten stehen (Gotion / Gotion High-Tech, Sunwoda / Sunwoda Electronic Co.). Ein Zwischenstand (R-V2 ohne Produktregel) fasste drei verschiedene Technologien von ProLogium zusammen. Prompt nachgeschärft (R-V2), danach in drei Läufen auf Kopien der Datenbank keine falsche Gruppe. Das Modell bleibt nicht deterministisch: je Lauf fehlen ein bis zwei Varianten (Gotion), es kam aber keine Mutter/Tochter-Verwechslung vor.
+- **Lehre:** Die Karte wächst und Namen werden bei jedem Anhängen neu abgeglichen, deshalb gehört die Auflösung in jeden Schreibpfad. Tests blocken seitdem jeden echten API-Aufruf (`tests/conftest.py`), weil ein Test beim Einbau der Auflösung unbemerkt das Modell aufrief.

@@ -3,16 +3,18 @@ from __future__ import annotations
 
 import re
 from collections import deque
+from itertools import combinations
 
 import numpy as np
 
 from . import llm
-from .normalize import normalize_entity
+from .normalize import abbreviation_in_parens, normalize_entity
 from .prompts import MATCH_ENTITIES_SCHEMA, MATCH_ENTITIES_SYSTEM
 
 STATUS_RANK = {"belegt": 2, "belegt_unscharf": 1, "unbelegt": 0}
 # Gedeckelt 05.10.: 42 Kontexte verwässerten die Antwort und kosteten doppelt
 MAX_EVIDENCE_CHUNKS = 8
+MAX_CONTEXT_EDGES = 20
 
 
 def vector_search(query_vec, ids: list[int], matrix: np.ndarray, k: int) -> list[tuple[int, float]]:
@@ -29,23 +31,40 @@ def _norm_question(question: str) -> str:
     return " ".join(normalize_entity(w) for w in question.split() if normalize_entity(w))
 
 
+# Wörter, die in Fragen vorkommen und nie als Teilwort eines Entitätsnamens gelten sollen
+_PARTIAL_STOP = {
+    "welche", "welcher", "welches", "welchen", "gibt", "eine", "einen", "einer", "zwischen", "verbindung",
+    "beliefern", "beliefert", "liefert", "liefern", "hersteller", "zulieferer", "unternehmen", "firmen",
+    "which", "what", "does", "have", "with", "from", "that", "this", "between", "connection", "connected",
+    "company", "companies", "supplier", "suppliers", "supply", "supplies",
+}
+
+
 def match_entities(question: str, entities: list[dict]) -> list[int]:
     """Entitäten, deren Name oder Alias (normalisiert) als Wortfolge in der Frage steht.
 
     entities: Liste von dicts mit id, name, aliases (Liste), optional key.
     Längere Treffer haben Vorrang, bereits abgedeckte Textstellen zählen nicht doppelt.
+    Klammer-Abkürzungen ("Bayerische Motoren Werke (BMW)") zählen als Alias. Danach Teilwort-Treffer
+    (2026-10-05): ein noch nicht abgedecktes Frage-Wort mit mindestens 4 Zeichen, das das erste Wort
+    eines mehrteiligen Schlüssels ist ("Mercedes" -> "mercedes benz"), höchstens 3 Entitäten je Wort.
     """
     nq = f" {_norm_question(question)} "
     cands: list[tuple[str, int]] = []
     for e in entities:
         keys = {normalize_entity(e["name"]), e.get("key") or ""}
         keys.update(normalize_entity(a) for a in e.get("aliases", []))
+        for n in [e["name"], *e.get("aliases", [])]:
+            ab = abbreviation_in_parens(n)
+            if ab:
+                keys.add(ab)
         for k in keys:
             if len(k) >= 2:
                 cands.append((k, e["id"]))
     cands.sort(key=lambda c: -len(c[0]))
     covered = [False] * len(nq)
     found: list[int] = []
+    pos: dict[int, int] = {}
     for key, eid in cands:
         for m in re.finditer(rf"(?<=\s){re.escape(key)}(?=\s)", nq):
             if any(covered[m.start():m.end()]):
@@ -54,8 +73,22 @@ def match_entities(question: str, entities: list[dict]) -> list[int]:
                 covered[i] = True
             if eid not in found:
                 found.append(eid)
+                pos[eid] = m.start()
             break
-    return found
+    first_word: dict[str, list[int]] = {}
+    for key, eid in cands:
+        parts = key.split(" ")
+        if len(parts) > 1 and len(parts[0]) >= 4 and eid not in first_word.setdefault(parts[0], []):
+            first_word[parts[0]].append(eid)
+    for m in re.finditer(r"\S+", nq):
+        w = m.group()
+        if any(covered[m.start():m.end()]) or len(w) < 4 or w in _PARTIAL_STOP or w not in first_word:
+            continue
+        for eid in first_word[w][:3]:
+            if eid not in found:
+                found.append(eid)
+                pos[eid] = m.start()
+    return sorted(found, key=lambda e: pos[e])  # Reihenfolge der Frage (wichtig für Pfade: A nach B)
 
 
 def match_entities_llm(tracker, settings, question: str, entities: list[dict]) -> list[int]:
@@ -118,6 +151,88 @@ def graph_neighborhood(seed_ids: list[int], relations: list[dict], max_hops: int
     return res
 
 
+def _usable_edges(relations: list[dict]) -> list[dict]:
+    return [r for r in relations if r["status"] in ("belegt", "belegt_unscharf")
+            and r.get("user_decision") != "verworfen"]
+
+
+def find_paths(seed_ids: list[int], relations: list[dict], max_hops: int = 4, max_paths: int = 6) -> list[list[int]]:
+    """Kürzeste Pfade zwischen je zwei Seeds (ungerichtet, nur belegt/unscharf, verworfene ignoriert).
+
+    Je Paar bis zu 2 verschiedene einfache Pfade, kürzeste zuerst (Breitensuche). Zwischen zwei Knoten zählt
+    nur die beste Kante (Status, dann kleinste ID). Ergebnis: Listen von Relation-IDs entlang des Pfads,
+    dedupliziert, kürzeste zuerst, höchstens max_paths. Reine Funktion."""
+    adj: dict[int, dict[int, dict]] = {}
+    for r in sorted(_usable_edges(relations), key=lambda r: (-STATUS_RANK.get(r["status"], 0), r["id"])):
+        a, b = r["subject_id"], r["object_id"]
+        if a == b:
+            continue
+        adj.setdefault(a, {}).setdefault(b, r)
+        adj.setdefault(b, {}).setdefault(a, r)
+    seeds = [s for s in dict.fromkeys(seed_ids) if s in adj]
+    found: list[tuple[int, ...]] = []
+    for a, b in combinations(seeds, 2):
+        queue = deque([(a, (a,), ())])
+        got = 0
+        steps = 0
+        while queue and got < 2 and steps < 50000:
+            node, nodes, rids = queue.popleft()
+            steps += 1
+            for nb, r in adj.get(node, {}).items():
+                if nb in nodes:
+                    continue
+                if nb == b:
+                    path = rids + (r["id"],)
+                    if path not in found and tuple(reversed(path)) not in found:
+                        found.append(path)
+                        got += 1
+                        if got >= 2:
+                            break
+                elif len(rids) + 1 < max_hops:
+                    queue.append((nb, nodes + (nb,), rids + (r["id"],)))
+    found.sort(key=len)
+    return [list(p) for p in found[:max_paths]]
+
+
+def orient_path(rids: list[int], by_id: dict[int, dict], start: int | None = None) -> list[dict]:
+    """Stationen eines Pfads in Laufrichtung: [{relation_id, from_id, to_id, direction}].
+    direction ist "vorwaerts", wenn die Kante in Laufrichtung subject -> object zeigt, sonst "rueckwaerts".
+    Der Startknoten ergibt sich aus der zweiten Kante, bei einer einzigen Kante aus start (sonst subject)."""
+    if not rids:
+        return []
+    r0 = by_id[rids[0]]
+    ends = (r0["subject_id"], r0["object_id"])
+    if len(rids) > 1:
+        r1 = by_id[rids[1]]
+        shared = {r1["subject_id"], r1["object_id"]} & set(ends)
+        cur = next((n for n in ends if n not in shared), ends[0])
+    else:
+        cur = start if start in ends else ends[0]
+    out = []
+    for rid in rids:
+        r = by_id[rid]
+        fwd = r["subject_id"] == cur
+        nxt = r["object_id"] if fwd else r["subject_id"]
+        out.append({"relation_id": rid, "from_id": cur, "to_id": nxt,
+                    "direction": "vorwaerts" if fwd else "rueckwaerts"})
+        cur = nxt
+    return out
+
+
+def _path_line(n: int, rids: list[int], by_id: dict[int, dict], start: int | None) -> str:
+    steps = orient_path(rids, by_id, start)
+    name_of: dict[int, str] = {}
+    for r in (by_id[x] for x in rids):
+        name_of[r["subject_id"]] = r["subject_name"]
+        name_of[r["object_id"]] = r["object_name"]
+    parts = [name_of[steps[0]["from_id"]]]
+    for st in steps:
+        pred = by_id[st["relation_id"]]["predicate"].replace("_", " ")
+        arrow = f"—{pred}→" if st["direction"] == "vorwaerts" else f"←{pred}—"
+        parts += [arrow, name_of[st["to_id"]]]
+    return f"Pfad {n}: " + " ".join(parts) + " [" + ", ".join(f"K{x}" for x in rids) + "]"
+
+
 def _chunk_label(cid: int, text: str, info: dict) -> str:
     title, url = info.get(cid, ("", ""))
     return f"[A{cid}] (Quelle: {title}, {url})\n{text}"
@@ -126,7 +241,7 @@ def _chunk_label(cid: int, text: str, info: dict) -> str:
 def build_context(mode: str, relations: list[dict], seed_ids: list[int], chunk_ids: list[int],
                   chunk_texts: list[str], matrix: np.ndarray, query_vec, chunk_info: dict[int, tuple[str, str]],
                   ) -> dict:
-    """Liefert {"text", "context_ids", "graph_used"}.
+    """Liefert {"text", "context_ids", "graph_used", "paths"}.
 
     relations: Relationen mit subject_name, object_name und evidences (wie load_investigation).
     chunk_info: chunk_id -> (Titel, URL).
@@ -135,13 +250,20 @@ def build_context(mode: str, relations: list[dict], seed_ids: list[int], chunk_i
     if mode == "rag":
         hits = vector_search(query_vec, chunk_ids, matrix, 8)
         parts = [_chunk_label(cid, text_of[cid], chunk_info) for cid, _ in hits]
-        return {"text": "\n\n".join(parts), "context_ids": [f"A{cid}" for cid, _ in hits], "graph_used": False}
+        return {"text": "\n\n".join(parts), "context_ids": [f"A{cid}" for cid, _ in hits], "graph_used": False,
+                "paths": []}
     if mode != "graph":
         raise ValueError(f"Unbekannter Modus: {mode}")
 
     graph_used = bool(seed_ids)
-    edge_ids = graph_neighborhood(seed_ids, relations) if graph_used else []
     by_id = {r["id"]: r for r in relations}
+    # Pfade zwischen mehreren gefragten Entitäten haben Vorrang vor der übrigen Nachbarschaft (Deckel bleibt 20)
+    paths = find_paths(seed_ids[:5], relations) if len(seed_ids) >= 2 else []
+    path_edges = list(dict.fromkeys(rid for p in paths for rid in p))[:MAX_CONTEXT_EDGES]
+    edge_ids = list(path_edges)
+    if graph_used:
+        edge_ids += [rid for rid in graph_neighborhood(seed_ids, relations, max_edges=MAX_CONTEXT_EDGES)
+                     if rid not in path_edges][: MAX_CONTEXT_EDGES - len(path_edges)]
     ctx_ids: list[str] = []
     edge_parts: list[str] = []
     ev_chunks: list[int] = []
@@ -170,7 +292,10 @@ def build_context(mode: str, relations: list[dict], seed_ids: list[int], chunk_i
         chunk_parts.append(_chunk_label(cid, text_of[cid], chunk_info))
         ctx_ids.append(f"A{cid}")
     text = ""
+    if paths:
+        text += "Pfade zwischen den gefragten Entitäten:\n" + "\n".join(
+            _path_line(i, p, by_id, seed_ids[0]) for i, p in enumerate(paths, 1)) + "\n\n"
     if edge_parts:
         text += "KANTEN\n" + "\n".join(edge_parts) + "\n\n"
     text += "ABSCHNITTE\n" + "\n\n".join(chunk_parts)
-    return {"text": text, "context_ids": ctx_ids, "graph_used": graph_used}
+    return {"text": text, "context_ids": ctx_ids, "graph_used": graph_used, "paths": paths}
