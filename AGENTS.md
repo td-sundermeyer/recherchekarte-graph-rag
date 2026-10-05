@@ -30,6 +30,7 @@ Neue Ideen nur unter „Später“ in `HANDOFF.md`.
 - Untersuchung erweitern (hängt Quellen, Knoten und Kanten an, löst danach auf): `.venv\Scripts\python -m app.cli extend <id> "Frage" --sources 10`. API: `POST /api/investigations/{id}/extend`, Pfade: `GET /api/investigations/{id}/path?a=<entity_id>&b=<entity_id>`.
 - Sichern und laden: `.venv\Scripts\python -m app.cli export <id> datei.json` und `... import datei.json`
 - E2E-Klicktest (Edge, nur dev, `requirements-dev.txt`, startet Server auf Port 8014, ein Frage-Aufruf unter 1 ct, arbeitet auf einer Kopie der Datenbank): `$env:E2E=1; .venv\Scripts\python -m pytest tests/e2e -q`
+- Tempo und Lückenprüfung: `EXTRACT_WORKERS` (parallele Extraktionsaufrufe, Default 8). `GAP_CHECK=1` schaltet die Lückenprüfung ein (Default aus, Messung siehe `docs/fehler.md`). Bericht als Markdown: `GET /api/investigations/{id}/report`.
 - Globale Kostenbremse `MAX_TOTAL_COST_USD` (Default 5.0), je Frage 0,05 USD.
 - Server: `.venv\Scripts\python -m uvicorn app.main:app --reload --port 8000`, Oberfläche unter http://127.0.0.1:8000
   (Basic Auth nur aktiv, wenn `BASIC_AUTH_USER` und `BASIC_AUTH_PASS` gesetzt sind; `/healthz` immer offen).

@@ -84,3 +84,16 @@ Format: Datum, Symptom, Ursache, Lösung.
 - **Frage:** Fehlende Kanten (z. B. Tesla und EVE Energy) wegen Vorfilter von 3 Abschnitten pro Quelle?
 - **Messung (gleiche 15 Quellen, Batterie-Frage):** 3 Abschnitte: 110 Kanten, 129 Entitäten, 3 Komponenten, 91 % im größten Netz, 4,8 Cent. 5 Abschnitte: 126 Kanten, 189 Entitäten, 9 Komponenten, 80 %, 5,6 Cent.
 - **Entscheidung:** bei 3 bleiben. Mehr Abschnitte bringen vor allem Randentitäten ohne Bezug zur Frage und zerstückeln die Karte.
+
+## 2026-10-05: Tempo (B1) und Lückenprüfung (B2)
+- **B1 Tempo:** Extraktion läuft mit `EXTRACT_WORKERS` Workern (Default 8, vorher fest 4). `CostTracker.add` ist durch eine Sperre geschützt (Test mit 8 Threads), `check()` liest nur: bei 8 Workern kann die Grenze um höchstens 8 Aufrufe überschritten werden (je unter 0,2 Cent). Fortschritt wird nur im Hauptthread geschrieben. Embedding läuft schon gebündelt (ein Aufruf für Frage und alle Abschnitte, 100 Texte je Aufruf), Abruf der Seiten läuft schon parallel (asyncio, Semaphore). Kein Rate-Limit-Fehler bei 8 Workern.
+- **Messung (gleiche 28 URLs, 15 Quellen, Batterie-Frage):** 4 Worker (Untersuchung 30) 47,5 s, 4,8 Cent. 8 Worker ohne Lückenprüfung (Untersuchung 32) 42,3 s, 4,7 Cent. Der Gewinn ist klein (ca. 11 %), weil Abruf, Embedding und Auflösung dazukommen und nur 32 Abschnitte zu extrahieren sind. Einzelmessungen, Laufzeit schwankt mit der OpenAI-Latenz.
+- **B2 Lückenprüfung:** `app/gap.py` wählt höchstens 6 Abschnitte, in denen mindestens zwei Fokus-Entitäten stehen (in der Frage genannt oder unter den 10 meistvernetzten), aber keine Relation zwischen ihnen extrahiert wurde. Erneute Extraktion mit `ESCALATE_MODEL` und Hinweis `GAP_HINT_TEMPLATE`.
+
+| Lauf | Kanten | belegt (Belege) | Komponenten | größte Komponente | Kosten | Laufzeit |
+|---|---|---|---|---|---|---|
+| 32 `GAP_CHECK=0` | 104 | 90 | 2 | 96,2 % | 4,70 Cent | 42,3 s |
+| 33 `GAP_CHECK=1` | 120 (+11 durch Lücke) | 109 | 9 | 77,0 % | 7,61 Cent (+62 %) | 40,0 s |
+
+- **Entscheidung:** Default `GAP_CHECK=0`. Kosten +62 % (Grenze war +30 %), und die Karte zerfiel stärker (mehr Randkanten, mehr Entitäten). Ehrlich eingeordnet: Je ein Lauf, die Extraktion ist nicht deterministisch, der Unterschied zwischen 32 und 33 enthält also auch Rauschen (Untersuchung 30 hatte 110 Kanten, 3 Komponenten). Ob die gesuchten Kanten (z. B. CATL liefert an Tesla und GM) fehlen oder jetzt da sind, wurde nicht einzeln geprüft. Einschaltbar mit `GAP_CHECK=1`.
+- **Kosten dieser Messung:** 12,3 Cent echte OpenAI-Aufrufe (Läufe 32 und 33), protokolliert in `llm_calls`.

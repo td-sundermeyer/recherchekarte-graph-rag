@@ -286,7 +286,11 @@ def load_investigation(inv_id: int, db_path: str | None = None) -> dict:
         inv_d = dict(inv)
         inv_d["stats"] = json.loads(inv_d.pop("stats_json") or "null")
         sources = [dict(r) for r in con.execute(
-            "SELECT id,investigation_id,url,title,fetched_at,ok,error FROM sources WHERE investigation_id=? ORDER BY id",
+            "SELECT s.id,s.investigation_id,s.url,s.title,s.fetched_at,s.ok,s.error, "
+            "(SELECT COUNT(*) FROM evidence ev JOIN chunks c ON c.id=ev.chunk_id WHERE c.source_id=s.id) AS n_evidences, "
+            "(SELECT COUNT(DISTINCT ev.relation_id) FROM evidence ev JOIN chunks c ON c.id=ev.chunk_id "
+            "WHERE c.source_id=s.id) AS n_relations "  # 2026-10-05: für die Quellenübersicht
+            "FROM sources s WHERE s.investigation_id=? ORDER BY s.id",
             (inv_id,))]
         alias_map: dict[int, list[str]] = {}
         for r in con.execute(

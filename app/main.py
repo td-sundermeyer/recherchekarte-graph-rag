@@ -306,6 +306,18 @@ def export(inv_id: int):
                     headers={"Content-Disposition": f'attachment; filename="recherche-{inv_id}.json"'})
 
 
+@app.get("/api/investigations/{inv_id}/report")
+def report(inv_id: int):
+    """Bericht als Markdown-Download, rein aus der Datenbank (2026-10-05)."""
+    from .report import build_report
+    try:
+        data = db.load_investigation(inv_id)
+    except KeyError as e:
+        raise HTTPException(404, str(e.args[0]))
+    return Response(build_report(data), media_type="text/markdown; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="recherche-{inv_id}.md"'})
+
+
 @app.post("/api/import")
 async def import_(request: Request):
     try:

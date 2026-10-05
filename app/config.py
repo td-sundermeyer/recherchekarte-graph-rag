@@ -28,6 +28,10 @@ class Settings:
     chunk_overlap: int = 100
     max_chunks_per_source: int = 8
     prefilter_top_n: int = 3
+    extract_workers: int = 8  # parallele Extraktionsaufrufe (2026-10-05, vorher fest 4)
+    # Lückenprüfung nach der Extraktion. Default AUS (2026-10-05): Messung +62 % Kosten (4,7 auf 7,6 Cent),
+    # mehr Kanten (+16), aber Karte zerfiel stärker (9 statt 2 Komponenten). Einschalten mit GAP_CHECK=1.
+    gap_check: bool = False
     basic_auth_user: str = ""
     basic_auth_pass: str = ""
     require_auth: bool = False
@@ -57,6 +61,8 @@ class Settings:
             chunk_overlap=int(_env("CHUNK_OVERLAP", str(d.chunk_overlap))),
             max_chunks_per_source=int(_env("MAX_CHUNKS_PER_SOURCE", str(d.max_chunks_per_source))),
             prefilter_top_n=int(_env("PREFILTER_TOP_N", str(d.prefilter_top_n))),
+            extract_workers=max(1, int(_env("EXTRACT_WORKERS", str(d.extract_workers)))),
+            gap_check=_env("GAP_CHECK", "1" if d.gap_check else "0").lower() in ("1", "true", "yes", "on"),
             basic_auth_user=_env("BASIC_AUTH_USER", ""),
             basic_auth_pass=_env("BASIC_AUTH_PASS", ""),
             require_auth=_env("REQUIRE_AUTH", "0").lower() in ("1", "true", "yes", "on"),

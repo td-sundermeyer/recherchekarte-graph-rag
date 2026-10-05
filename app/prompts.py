@@ -130,6 +130,14 @@ Passage:
 >>>
 """
 
+# GAP_HINT G-V1 (2026-10-05): Zusatz im User-Prompt der Lückenprüfung. Der Abschnitt wurde schon einmal
+# extrahiert, dabei fehlte eine Relation zwischen Entitäten, die im Text vorkommen. Das Modell soll
+# gezielt dort nachsehen, aber weiter nur ausdrücklich genannte Beziehungen mit wörtlichem Zitat liefern.
+GAP_HINT_TEMPLATE = """
+Pay special attention to relationships between: {names}.
+Report a relationship between these only if the passage states it explicitly; the same rules apply (verbatim quote, no inference from co-mention).
+"""
+
 PREDICATES = [
     "gehoert_zu", "besitzt_beteiligung", "liefert_an", "kooperiert_mit",
     "nutzt_technologie", "produziert", "konkurriert_mit", "sonstiges",

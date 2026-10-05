@@ -78,6 +78,7 @@ def page(server):
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="msedge", headless=True)
         ctx = browser.new_context(viewport={"width": 1500, "height": 900}, accept_downloads=True)
+        ctx.add_init_script("try { if (!sessionStorage.getItem('e2e_keep_help')) localStorage.setItem('rk_help_seen', '1'); } catch (e) {}")
         pg = ctx.new_page()
         pg.errors = []
         pg.on("console", lambda m: pg.errors.append("console: " + m.text + " " + m.location.get("url", "")) if m.type == "error" else None)
@@ -286,8 +287,10 @@ def test_05b_hinweis_und_antwortformat(page):
 
 def test_06_export_import(page, tmp_path):
     open_inv(page, 1)
+    page.locator("#export-btn").click()
+    assert page.locator("#export-report").is_visible() and page.locator("#export-json").is_visible()
     with page.expect_download() as dl:
-        page.locator("#export-btn").click()
+        page.locator("#export-json").click()
     f = tmp_path / "export.json"
     dl.value.save_as(str(f))
     data = json.loads(f.read_text(encoding="utf-8"))
@@ -491,6 +494,129 @@ def test_11_schritte_und_zentrale_akteure(page):
     page.get_by_role("button", name="Verbindung zu …").click()
     assert page.locator("#connect-bar").is_visible() and page.locator("#c-from").input_value() == name
     page.keyboard.press("Escape")
+
+
+def test_12_quellen_reiter(page):
+    open_inv(page, 28)
+    d = _inv28()
+    page.locator(".tab[data-tab=quellen]").click()
+    assert page.locator("#tab-quellen").is_visible() and not page.locator("#tab-beleg").is_visible()
+    n_ok = sum(1 for x in d["sources"] if x["ok"])
+    sm = page.locator("#quellen .q-sum").inner_text()
+    assert f"{n_ok} von {len(d['sources'])} Quellen geladen" in sm and "Domain" in sm and "Selection Bias" in sm, sm
+    rows = page.locator("#quellen .src-row:not(.failed)")
+    assert rows.count() == n_ok
+    assert rows.first.locator(".src-ava").inner_text().strip() and rows.first.locator(".pill.ok").is_visible()
+    assert "Öffnen" in rows.first.locator(".src-foot a").inner_text()
+    n_bad = len(d["sources"]) - n_ok
+    if n_bad:
+        assert f"{n_bad} " in page.locator("#quellen .src-bad summary").inner_text()
+    shot(page, "17_quellen")
+    dom = rows.first.locator(".src-dom").inner_text().split()[0].strip()
+    rows.first.locator(".src-main").click()
+    page.wait_for_function("window.__cy.edges('.fo').length > 0")
+    txt = page.locator("#focus-chip").inner_text()
+    assert f"Quelle: {dom}" in txt and "Kante" in txt, txt
+    assert page.locator("#quellen .src-row.on").count() == 1
+    page.locator("#focus-clear").click()
+    page.wait_for_function("window.__cy.elements('.dim').length === 0")
+    assert page.locator("#quellen .src-row.on").count() == 0
+
+
+def test_13_export_menue_bericht(page):
+    open_inv(page, 28)
+    page.locator("#export-btn").click()
+    assert page.locator("#export-pop").is_visible()
+    items = page.locator("#export-pop .menu-item").all_inner_texts()
+    assert any("Bericht (Markdown)" in t for t in items) and any("Daten (JSON)" in t for t in items), items
+    page.keyboard.press("Escape")
+    assert not page.locator("#export-pop").is_visible()
+    # Bericht mit gemocktem Endpunkt: Dateiname aus Content-Disposition
+    def handler(route):
+        route.fulfill(status=200, content_type="text/markdown; charset=utf-8", body="# Bericht",
+                      headers={"Content-Disposition": 'attachment; filename="recherche-28-test.md"'})
+    page.route("**/api/investigations/*/report", handler)
+    try:
+        page.locator("#export-btn").click()
+        with page.expect_download() as dl:
+            page.locator("#export-report").click()
+        assert dl.value.suggested_filename == "recherche-28-test.md"
+    finally:
+        page.unroute("**/api/investigations/*/report", handler)
+    # Fehler wird freundlich angezeigt
+    page.route("**/api/investigations/*/report", lambda r: r.fulfill(status=500, content_type="application/json", body='{"detail": "Kaputt"}'))
+    try:
+        page.locator("#export-btn").click()
+        page.locator("#export-report").click()
+        page.wait_for_selector("#toast:not([hidden])")
+        assert "Bericht nicht möglich" in page.locator("#toast").inner_text()
+        page.errors[:] = [e for e in page.errors if "/report" not in e]  # erwarteter 500er aus dem Mock
+    finally:
+        page.unroute("**/api/investigations/*/report")
+
+
+def test_14_kurzhilfe_leerzustand_kuerzel(page):
+    page.goto("about:blank")
+    page.goto(BASE + "/")
+    page.wait_for_selector("#inv-list li")
+    # Leerzustand: Chips öffnen das Modal vorbefüllt
+    assert page.locator("#empty").is_visible()
+    chips = page.locator("#empty-examples .chip")
+    assert chips.count() == 3
+    q = chips.first.inner_text()
+    chips.first.click()
+    assert page.locator("#modal").is_visible() and page.locator("#nq").input_value() == q
+    page.keyboard.press("Escape")
+    # Kurzhilfe per Knopf
+    assert not page.locator("#help-modal").is_visible()
+    page.locator("#help-btn").click()
+    assert page.locator("#help-modal").is_visible()
+    assert page.locator("#help-modal .help-steps li").count() == 4
+    assert "Tastenkürzel" in page.locator("#help-modal").inner_text()
+    shot(page, "18_kurzhilfe")
+    page.keyboard.press("Escape")
+    assert not page.locator("#help-modal").is_visible()
+    # Kürzel: N öffnet das Modal, nicht in Eingabefeldern
+    page.keyboard.press("n")
+    assert page.locator("#modal").is_visible()
+    page.fill("#nq", "nnn")
+    assert page.locator("#nq").input_value() == "nnn"
+    page.keyboard.press("Escape")
+    # Titel und Suche per "/"
+    open_inv(page, 28)
+    assert page.title().startswith("Recherchekarte · ")
+    page.locator("#center").click(position={"x": 5, "y": 5}) if False else page.evaluate("document.activeElement && document.activeElement.blur()")
+    page.keyboard.press("/")
+    assert page.evaluate("document.activeElement.id") == "search"
+    page.keyboard.press("Escape")
+    # Esc hebt Auswahl auf
+    page.evaluate("window.__cy.edges()[0].emit('tap')")
+    assert page.evaluate("window.__cy.elements(':selected').length") == 1
+    page.keyboard.press("Escape")
+    assert page.evaluate("window.__cy.elements(':selected').length") == 0
+
+
+def test_15_kurzhilfe_erster_besuch(page):
+    page.goto("about:blank")
+    page.goto(BASE + "/")
+    page.evaluate("localStorage.removeItem('rk_help_seen'); sessionStorage.setItem('e2e_keep_help', '1')")
+    page.reload()
+    page.wait_for_selector("#help-modal:not([hidden])")
+    page.locator("#help-ok").click()
+    assert not page.locator("#help-modal").is_visible()
+    page.reload()
+    page.wait_for_selector("#inv-list li")
+    assert not page.locator("#help-modal").is_visible()
+    page.evaluate("sessionStorage.removeItem('e2e_keep_help')")
+
+
+def test_16_fenstergroesse(page):
+    open_inv(page, 28)
+    page.set_viewport_size({"width": 1100, "height": 700})
+    page.wait_for_timeout(500)
+    bb = page.evaluate("(() => { const b = window.__cy.elements().not('.fhide').renderedBoundingBox(); return [b.x1, b.x2, window.__cy.width()]; })()")
+    assert bb[0] >= -5 and bb[1] <= bb[2] + 5, bb
+    page.set_viewport_size({"width": 1500, "height": 900})
 
 
 def test_99_keine_konsolenfehler(page):

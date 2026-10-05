@@ -11,7 +11,8 @@ import numpy as np
 from . import llm
 from .chunking import chunk_text
 from .config import Settings, get_settings
-from .extract import GATE_RANK, ChunkExtraction, extract_chunk
+from .extract import GATE_RANK, ChunkExtraction, extract_chunk, extract_gap
+from .gap import select_gap_chunks
 from .fetch import Source, fetch_all
 from .normalize import normalize_entity
 from .prompts import PROMPT_VERSION
@@ -205,7 +206,10 @@ def run_investigation(
         return gi, extract_chunk(tracker, settings, question, res.sources[c.source_idx], c.text)
 
     if selected and not budget_hit:
-        with ThreadPoolExecutor(max_workers=4) as ex:
+        # 2026-10-05: Workerzahl über EXTRACT_WORKERS (Default 8, vorher fest 4). CostTracker.add ist durch
+        # eine Sperre geschützt, check() liest nur; bei 8 Workern kann die Grenze um höchstens 8 Aufrufe
+        # (je unter 0,2 Cent) überschritten werden. Fortschritt wird nur im Hauptthread geschrieben.
+        with ThreadPoolExecutor(max_workers=settings.extract_workers) as ex:
             futs = [ex.submit(work, gi) for gi in selected]
             done = 0
             for gi, f in zip(selected, futs):
@@ -226,6 +230,33 @@ def run_investigation(
     if skipped_budget:
         budget_hit = True
         res.notes.append(f"Budgetgrenze erreicht, {skipped_budget} Chunks übersprungen")
+
+    # 5b. Lückenprüfung (2026-10-05): Abschnitte, in denen Fokus-Entitäten vorkommen, aber keine Relation
+    # zwischen ihnen extrahiert wurde, mit dem Eskalationsmodell und Hinweis erneut extrahieren.
+    gap_results: dict[int, ChunkExtraction] = {}
+    gap_selected: list[tuple[int, list[str]]] = []
+    if settings.gap_check and results and not budget_hit:
+        gap_selected = select_gap_chunks(question, {gi: res.chunks[gi].text for gi in results}, results)
+        if gap_selected:
+            progress(f"Lückenprüfung: {len(gap_selected)} Abschnitte")
+
+            def gap_work(item: tuple[int, list[str]]):
+                gi, names = item
+                c = res.chunks[gi]
+                return extract_gap(tracker, settings, question, res.sources[c.source_idx], c.text, names)
+
+            with ThreadPoolExecutor(max_workers=min(settings.extract_workers, len(gap_selected))) as ex:
+                gfuts = [ex.submit(gap_work, it) for it in gap_selected]
+                for (gi, _), f in zip(gap_selected, gfuts):
+                    try:
+                        ce = f.result()
+                        if ce is not None:
+                            gap_results[gi] = ce
+                    except llm.BudgetExceeded:
+                        budget_hit = True
+                        res.notes.append("Budgetgrenze in der Lückenprüfung erreicht")
+                    except Exception as e:
+                        res.notes.append(f"Lückenprüfung Chunk {gi} Fehler: {llm.safe_error(e)}")
 
     # 6. Zusammenführen
     ents: dict[str, Entity] = {}
@@ -249,10 +280,8 @@ def run_investigation(
 
     rels: dict[tuple[str, str, str], Relation] = {}
     escalations = 0
-    for gi in sorted(results):
-        ce = results[gi]
-        if ce.escalated:
-            escalations += 1
+
+    def merge(gi: int, ce: ChunkExtraction) -> None:
         for e in ce.entities:
             add_entity(e["name"], e["type"], e.get("fallback", False))
         for r in ce.relations:
@@ -262,9 +291,22 @@ def run_investigation(
             rel = rels.get(key)
             if rel is None:
                 rel = rels[key] = Relation(sk, r.predicate, ok_, r.zeitbezug, r.gate_status)
+            if any(ev.chunk_index == gi and ev.quote == r.quote for ev in rel.evidences):
+                continue  # gleiches Zitat aus demselben Abschnitt (Lückenprüfung) nicht doppelt
             rel.evidences.append(Evidence(r.quote, gi, res.sources[res.chunks[gi].source_idx].url, r.gate_status))
             if GATE_RANK[r.gate_status] > GATE_RANK[rel.status]:
                 rel.status = r.gate_status
+
+    for gi in sorted(results):
+        if results[gi].escalated:
+            escalations += 1
+        merge(gi, results[gi])
+    if settings.gap_check:
+        ok_before = {k for k, r in rels.items() if r.status != "unbelegt"}
+        for gi in sorted(gap_results):
+            merge(gi, gap_results[gi])
+        n_new = len({k for k, r in rels.items() if r.status != "unbelegt"} - ok_before)
+        res.notes.append(f"Lückenprüfung: {len(gap_selected)} Abschnitte, +{n_new} Kanten")
     res.entities = list(ents.values())
     res.relations = sorted(rels.values(), key=lambda r: -GATE_RANK[r.status])
 

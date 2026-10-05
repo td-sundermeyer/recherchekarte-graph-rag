@@ -7,7 +7,7 @@ from .config import Settings
 from .fetch import Source
 from .gate import gate
 from .normalize import normalize_entity
-from .prompts import EXTRACT_SYSTEM, EXTRACT_USER_TEMPLATE, EXTRACTION_SCHEMA
+from .prompts import EXTRACT_SYSTEM, EXTRACT_USER_TEMPLATE, EXTRACTION_SCHEMA, GAP_HINT_TEMPLATE
 
 GATE_RANK = {"unbelegt": 0, "belegt_unscharf": 1, "belegt": 2}
 
@@ -59,10 +59,10 @@ def _n_ok(rels: list[ExtractedRelation]) -> int:
     return sum(1 for r in rels if r.gate_status != "unbelegt")
 
 
-def _run(tracker, settings: Settings, model, question, source: Source, chunk: str):
+def _run(tracker, settings: Settings, model, question, source: Source, chunk: str, hint: str = ""):
     user = EXTRACT_USER_TEMPLATE.format(
         question=question, title=source.title or "", url=source.url, chunk=chunk
-    )
+    ) + hint
     data, _ = llm.structured(
         tracker, model, EXTRACT_SYSTEM, user, EXTRACTION_SCHEMA, "extraction",
         settings.extract_reasoning_effort, "extract",
@@ -90,3 +90,11 @@ def extract_chunk(tracker, settings: Settings, question: str, source: Source, ch
         return second
     first.escalated = True
     return first
+
+
+def extract_gap(tracker, settings: Settings, question: str, source: Source, chunk_text: str,
+                names: list[str]) -> ChunkExtraction | None:
+    """Lückenprüfung (2026-10-05): Abschnitt erneut mit dem Eskalationsmodell, mit Hinweis auf die Entitäten,
+    zwischen denen eine Relation fehlt. None bei Fehler. BudgetExceeded wird durchgereicht."""
+    hint = GAP_HINT_TEMPLATE.format(names=", ".join(names))
+    return _run(tracker, settings, settings.escalate_model, question, source, chunk_text, hint)

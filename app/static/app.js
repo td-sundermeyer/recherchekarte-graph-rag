@@ -455,8 +455,9 @@
     const c = relCounts(relations);
     $("head-q").textContent = inv.question;
     $("head-q").title = inv.question;
+    document.title = "Recherchekarte · " + cut(inv.question, 60);
     $("head-sub").textContent = [fmtDate(inv.created_at, false), "Untersuchung " + inv.id].join(" · ") + (inv.prompt_version ? " · Prompt " + inv.prompt_version : "");
-    $("filter-wrap").hidden = false; $("export-btn").hidden = false; $("connect-btn").hidden = false;
+    $("filter-wrap").hidden = false; $("export-wrap").hidden = false; $("connect-btn").hidden = false;
     const xe = $("extend-err");
     xe.hidden = !inv.last_extend_error;
     xe.textContent = inv.last_extend_error ? "Letzte Erweiterung fehlgeschlagen: " + inv.last_extend_error : "";
@@ -491,6 +492,70 @@
     if ((S.data.steps || []).some((x) => x.kind === "extend")) lg.append(el("span", {}, el("i", { class: "new-ring" }), "neu hinzugefügt"));
     // Gegen Automation Bias: Qualitätsprobe 05.10. zeigte, dass ein gefundenes Zitat die Aussage nicht immer trägt
     lg.append(el("span", { class: "note", text: "„belegt“ heißt: Zitat steht wörtlich in der Quelle. Ob es die Beziehung trägt, bitte im Beleg prüfen." }));
+    renderSources();
+  }
+
+  // ---- Reiter Quellen ----
+  // Belege und Kanten je Quelle: bevorzugt die Zahlen des Servers, sonst aus den Evidenzen gezählt
+  function sourceStats() {
+    const by = new Map();
+    for (const r of S.data.relations) for (const ev of r.evidences || []) {
+      const o = by.get(ev.source_url) || { ev: 0, rels: new Set() };
+      o.ev++; o.rels.add(r.id); by.set(ev.source_url, o);
+    }
+    return by;
+  }
+  function avatar(dom) {
+    let h = 0;
+    for (const c of dom) h = (h * 31 + c.charCodeAt(0)) % 360;
+    return el("span", { class: "src-ava", "aria-hidden": "true", text: (dom.replace(/^[^a-z0-9]+/i, "")[0] || "?"),
+      style: "background:hsl(" + h + ",70%,93%);color:hsl(" + h + ",55%,32%)" });
+  }
+  function focusSource(url, dom) {
+    if (S.focus && S.focus.sourceUrl === url) { clearFocus(false); return; }
+    const rels = new Set();
+    for (const r of S.data.relations) if ((r.evidences || []).some((ev) => ev.source_url === url)) rels.add(r.id);
+    if (!rels.size) return;
+    if (!setFocus({ rels, paths: [], sourceUrl: url, chipText: "Quelle: " + dom + " · " + plural(rels.size, "Kante", "Kanten") })) toast("Die Kanten dieser Quelle sind ausgeblendet. Prüfe die Filter.");
+  }
+  function markSources() {
+    for (const r of document.querySelectorAll(".src-row")) r.classList.toggle("on", !!S.focus && S.focus.sourceUrl === r.dataset.url);
+  }
+  function renderSources() {
+    const box = $("quellen"); clear(box);
+    if (!S.data) return;
+    const stats = sourceStats();
+    const rows = S.data.sources.map((s) => {
+      const st = stats.get(s.url) || { ev: 0, rels: new Set() };
+      return { s, dom: domainOf(s.url) || "Quelle", ne: s.n_evidences !== undefined && s.n_evidences !== null ? s.n_evidences : st.ev,
+        nr: s.n_relations !== undefined && s.n_relations !== null ? s.n_relations : st.rels.size };
+    });
+    const good = rows.filter((x) => x.s.ok).sort((a, b) => b.ne - a.ne || b.nr - a.nr);
+    const bad = rows.filter((x) => !x.s.ok);
+    const doms = new Set(good.map((x) => x.dom));
+    box.append(el("div", { class: "q-sum" }, el("b", { text: good.length + " von " + rows.length + " Quellen geladen · " + plural(doms.size, "Domain", "Domains") }),
+      el("p", { text: "Die Suche bestimmt, was die Karte zeigen kann (Selection Bias)." })));
+    const row = (x) => {
+      const ok = !!x.s.ok, url = x.s.url, safe = /^https?:\/\//i.test(url || "");
+      const main = el("button", { type: "button", class: "src-main", disabled: !ok || !x.nr,
+        title: ok ? (x.nr ? "Kanten dieser Quelle auf der Karte hervorheben" : "Aus dieser Quelle stammt keine Kante") : (x.s.error || "Quelle nicht geladen"),
+        "aria-label": "Kanten aus " + x.dom + " hervorheben", onclick: () => focusSource(url, x.dom) },
+        avatar(x.dom),
+        el("span", { class: "src-txt" },
+          el("span", { class: "src-dom" }, x.dom, el("span", { class: "pill " + (ok ? "ok" : "bad"), text: ok ? "geladen" : "Fehler", title: ok ? "" : (x.s.error || "Unbekannter Fehler") })),
+          el("span", { class: "src-title", text: x.s.title || "(ohne Titel)" }),
+          ok ? el("span", { class: "src-stat", text: x.ne ? plural(x.ne, "Beleg", "Belege") + " · " + plural(x.nr, "Kante", "Kanten") : "keine Belege" })
+            : el("span", { class: "src-stat", text: cut(x.s.error || "nicht geladen", 90) })));
+      return el("div", { class: "src-row" + (ok ? "" : " failed"), "data-url": url }, main,
+        safe ? el("div", { class: "src-foot" }, el("a", { href: url, target: "_blank", rel: "noopener noreferrer", text: "Öffnen ↗" })) : null);
+    };
+    for (const x of good) box.append(row(x));
+    if (bad.length) {
+      const d = el("details", { class: "src-bad" }, el("summary", { text: plural(bad.length, "Quelle", "Quellen") + " nicht ladbar" }));
+      for (const x of bad) d.append(row(x));
+      box.append(d);
+    }
+    markSources();
   }
 
   // Anteil der verbundenen Firmen im größten Netz, falls die Statistik der Untersuchung ihn nicht enthält
@@ -768,6 +833,7 @@
   }
   function markStepChips() {
     for (const c of document.querySelectorAll(".step-chip")) c.classList.toggle("on", !!S.focus && S.focus.stepId === Number(c.dataset.step));
+    markSources();
   }
   function setFocus(spec) {
     if (!S.cy) return false;
@@ -1016,6 +1082,7 @@
     for (const t of document.querySelectorAll(".tab")) t.classList.toggle("active", t.dataset.tab === name);
     $("tab-beleg").hidden = name !== "beleg";
     $("tab-fragen").hidden = name !== "fragen";
+    $("tab-quellen").hidden = name !== "quellen";
   }
   function entityById(id) { return S.data.entities.find((e) => e.id === Number(id)); }
   function relById(id) { return S.data.relations.find((r) => r.id === Number(id)); }
@@ -1325,11 +1392,63 @@
   }
 
   // ---- Export / Import ----
+  function closeExport() { $("export-pop").hidden = true; $("export-btn").setAttribute("aria-expanded", "false"); }
   function doExport() {
     if (S.id === null) return;
     const a = el("a", { href: "/api/investigations/" + S.id + "/export", download: "recherche-" + S.id + ".json" });
     document.body.append(a); a.click(); a.remove();
   }
+  async function doReport() {
+    if (S.id === null) return;
+    const id = S.id, btn = $("export-btn");
+    btn.disabled = true;
+    try {
+      let res;
+      try { res = await fetch("/api/investigations/" + id + "/report"); } catch (e) { throw new Error("Server nicht erreichbar"); }
+      if (!res.ok) {
+        let msg = "Der Bericht konnte nicht erstellt werden (" + res.status + ").";
+        try { const j = await res.json(); if (j.detail && typeof j.detail === "string") msg = j.detail; } catch (_) { /* kein JSON */ }
+        throw new Error(msg);
+      }
+      const m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(res.headers.get("Content-Disposition") || "");
+      let name = "recherche-" + id + ".md";
+      if (m) { try { name = decodeURIComponent(m[1]); } catch (_) { name = m[1]; } }
+      const url = URL.createObjectURL(await res.blob());
+      const a = el("a", { href: url, download: name });
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    } catch (e) { toast("Bericht nicht möglich: " + e.message); }
+    finally { btn.disabled = false; }
+  }
+  function onResize() {
+    clearTimeout(onResize.t);
+    onResize.t = setTimeout(() => {
+      if (!S.cy || S.cy.destroyed()) return;
+      S.cy.resize();
+      if (!S.focus) fitView();
+    }, 150);
+  }
+  // ---- Kurzhilfe und Startansicht ----
+  const HELP_KEY = "rk_help_seen";
+  function openHelp() { $("help-modal").hidden = false; $("help-ok").focus(); }
+  function closeHelp() {
+    $("help-modal").hidden = true;
+    try { localStorage.setItem(HELP_KEY, "1"); } catch (_) { /* privater Modus */ }
+    $("help-btn").focus();
+  }
+  function renderEmptyStart() {
+    const box = $("empty"); clear(box);
+    box.classList.add("start");
+    box.append(svgIcon(["M14 33 24 15l10 18", "M9 33a5 5 0 1 0 10 0a5 5 0 1 0-10 0", "M19 15a5 5 0 1 0 10 0a5 5 0 1 0-10 0", "M29 33a5 5 0 1 0 10 0a5 5 0 1 0-10 0"], 44),
+      el("p", {}, el("strong", { text: "Welche Beziehungen willst du belegen?" })),
+      el("p", { class: "lead", text: "Stelle eine Frage nach Firmen und ihren Verbindungen. Die Karte zeigt nur, was in den Quellen mit Zitat steht." }),
+      el("button", { type: "button", id: "empty-new", class: "btn primary", text: "Neue Recherche", onclick: () => openModal() }),
+      el("div", { class: "eg-label", text: "Oder starte mit einer Beispielfrage" }),
+      el("div", { class: "chips", id: "empty-examples" }, EXAMPLES.map((q) => el("button", { type: "button", class: "chip", text: q, onclick: () => openModal(q) }))),
+      el("p", { class: "small-text muted", style: "margin-top:12px", text: "Oder links eine Untersuchung öffnen." }));
+    box.hidden = false;
+  }
+  function isTyping(t) { return !!t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable); }
   async function doImport(file) {
     if (!file) return;
     try {
@@ -1360,16 +1479,41 @@
     $("nn").addEventListener("input", () => { $("nn-out").textContent = $("nn").value; });
     $("import-btn").addEventListener("click", () => $("import-file").click());
     $("import-file").addEventListener("change", (ev) => doImport(ev.target.files[0]));
-    $("export-btn").addEventListener("click", doExport);
+    $("export-btn").addEventListener("click", () => {
+      const open = $("export-pop").hidden;
+      closeFilter(); $("export-pop").hidden = !open; $("export-btn").setAttribute("aria-expanded", String(open));
+    });
+    $("export-json").addEventListener("click", () => { closeExport(); doExport(); });
+    $("export-report").addEventListener("click", () => { closeExport(); doReport(); });
+    $("help-btn").addEventListener("click", openHelp);
+    $("help-close").addEventListener("click", closeHelp);
+    $("help-ok").addEventListener("click", closeHelp);
+    $("help-modal").addEventListener("mousedown", (ev) => { if (ev.target === $("help-modal")) closeHelp(); });
+    renderEmptyStart();
     $("filter-btn").addEventListener("click", () => {
       const open = $("filter-pop").hidden;
       $("filter-pop").hidden = !open; $("filter-btn").setAttribute("aria-expanded", String(open));
     });
-    document.addEventListener("mousedown", (ev) => { if (!$("filter-pop").hidden && !$("filter-wrap").contains(ev.target)) closeFilter(); });
+    document.addEventListener("mousedown", (ev) => {
+      if (!$("filter-pop").hidden && !$("filter-wrap").contains(ev.target)) closeFilter();
+      if (!$("export-pop").hidden && !$("export-wrap").contains(ev.target)) closeExport();
+    });
     document.addEventListener("keydown", (ev) => {
-      if (ev.key !== "Escape") return;
-      if (!$("modal").hidden) closeModal(); else if (!$("filter-pop").hidden) closeFilter();
-      else if (!$("connect-bar").hidden) $("connect-bar").hidden = true; else closeDrawers();
+      if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      const overlay = !$("modal").hidden || !$("help-modal").hidden;
+      if (ev.key !== "Escape") {
+        if (isTyping(ev.target) || overlay) return;
+        if (ev.key === "/" && S.data) { ev.preventDefault(); $("search").focus(); }
+        else if (ev.key.toLowerCase() === "n") { ev.preventDefault(); closeDrawers(); openModal(); }
+        return;
+      }
+      if (!$("help-modal").hidden) closeHelp();
+      else if (!$("modal").hidden) closeModal(); else if (!$("filter-pop").hidden) closeFilter();
+      else if (!$("export-pop").hidden) closeExport();
+      else if (!$("connect-bar").hidden) $("connect-bar").hidden = true;
+      else if (S.focus) clearFocus(false);
+      else if (S.cy && S.cy.elements(":selected").nonempty()) { S.cy.elements().unselect(); resetHighlight(); resetBeleg(); }
+      else closeDrawers();
     });
     for (const t of document.querySelectorAll(".tab")) t.addEventListener("click", () => {
       if (t.dataset.tab === "beleg" && t.classList.contains("active")) resetBeleg();
@@ -1395,12 +1539,16 @@
     });
     $("legend-box").open = false; // eingeklappt, damit die Karte frei bleibt
     resetBeleg();
-    window.addEventListener("resize", () => { if (S.cy) S.cy.resize(); });
+    window.addEventListener("resize", onResize);
     loadList();
     // Direktlink: /#5 öffnet Untersuchung 5 (für Demo und Screenshots)
     const fromHash = () => { const n = parseInt(location.hash.slice(1), 10); if (n > 0) openInvestigation(n); };
     window.addEventListener("hashchange", fromHash);
     fromHash();
+    // Erster Besuch ohne offene Untersuchung: Kurzhilfe einmal zeigen
+    let seen = true;
+    try { seen = localStorage.getItem(HELP_KEY) === "1"; } catch (_) { seen = true; }
+    if (!seen && !(parseInt(location.hash.slice(1), 10) > 0)) openHelp();
   }
   init();
 })();

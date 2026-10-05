@@ -52,7 +52,7 @@ def main(inv_id: int, questions=None, out=None) -> None:
          f"- Datum: {date.today().isoformat()}",
          f"- Untersuchung: {inv_id}",
          f"- Untersuchungsfrage: {inv['question']}",
-         f"- Kennzahlen: {st.get('n_sources_ok')} von {inv['n_sources']} Quellen gelesen, {st.get('n_chunks')} Abschnitte, "
+         f"- Kennzahlen: {sum(1 for x in data['sources'] if x['ok'])} von {len(data['sources'])} Quellen gelesen, {st.get('n_chunks')} Abschnitte, "
          f"{len(data['entities'])} Entitäten, {st.get('n_relations')} Kanten "
          f"(belegt {st.get('n_belegt')}, unscharf {st.get('n_unscharf')}, unbelegt {st.get('n_unbelegt')}), "
          f"Gate-Zitatquote {st.get('gate_quote')}",
