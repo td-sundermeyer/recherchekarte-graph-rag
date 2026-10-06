@@ -78,6 +78,8 @@
             <div id="export-pop" class="popover menu" role="menu" hidden>
               <button type="button" id="export-report" class="menu-item" role="menuitem"><b>Bericht (Markdown)</b><span>Lesbarer Bericht mit Belegen</span></button>
               <button type="button" id="export-json" class="menu-item" role="menuitem"><b>Daten (JSON)</b><span>Zum Sichern und Importieren</span></button>
+              <button type="button" id="export-png" class="menu-item" role="menuitem"><b>Karte als Bild (PNG)</b><span>Der sichtbare Ausschnitt</span></button>
+              <button type="button" id="export-png-full" class="menu-item" role="menuitem"><b>Ganze Karte als Bild</b><span>Alle sichtbaren Knoten und Kanten</span></button>
             </div>
           </div>
           <button type="button" id="theme-btn" class="btn icon theme-btn" aria-label="Dunkelmodus einschalten" title="Dunkelmodus einschalten">
@@ -105,6 +107,7 @@
         <button type="button" id="firm-btn" class="chip-toggle" aria-pressed="false" hidden>Nur Firmen</button>
         <div id="verify-hint" class="verify-hint" role="status" hidden></div>
         <div id="head-steps" class="head-steps" aria-label="Rechercheschritte" hidden></div>
+        <button type="button" id="tl-btn" class="chip-toggle tl-btn" hidden title="Spielt ab, wie die Karte Schritt für Schritt gewachsen ist (Esc beendet)"><span class="tl-ico" aria-hidden="true"></span>Zeitraffer</button>
         <div id="core-row" class="core-row" hidden></div>
       </div>
       <div id="metrics" class="metrics" hidden></div>
@@ -153,6 +156,10 @@
         </div>
         <div id="story-body" class="story-body"></div>
         <div id="story-dots" class="story-dots" aria-hidden="true"></div>
+      </div>
+      <div class="float tl-box" id="tl-box" hidden role="status" aria-live="off">
+        <div class="tl-text"><span id="tl-title" class="tl-title"></span><span id="tl-count" class="tl-count"></span></div>
+        <button type="button" id="tl-stop" class="btn small">Stopp</button>
       </div>
       <div id="progress" class="progress-view" role="group" aria-label="Fortschritt" hidden></div>
     </div>

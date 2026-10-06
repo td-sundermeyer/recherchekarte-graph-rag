@@ -139,3 +139,14 @@ Format: Datum, Symptom, Ursache, Lösung.
 - **Ursache:** `build_context` lieferte Kanten als „A —besitzt_beteiligung→ B (Status: belegt_unscharf; …)“. Das Modell hat dieses Format in die Antwort kopiert.
 - **Lösung:** Kontext in Klartext (Prädikate ausformuliert, Prüfstand als Wörter, Gate-2-Urteil mit Grund), Prompt A-V5 verbietet Rohbegriffe ausdrücklich und begrenzt die Kurzantwort auf 2 Sätze. Kanten mit „trägt nicht“ stehen im Kontext zuletzt. Siehe `docs/prompts.md`.
 - **Lehre:** Alles, was im Kontext steht, kann im Antworttext landen. Kontext so schreiben, wie die Antwort klingen soll.
+
+## 2026-10-06 spätabends: Code-Review der Runden Tiefe, Löschen, Gate-2-Nachprüfung, Lagebild
+Separater Review-Agent (nur lesend), 12 Funde, die relevanten behoben (`tests/test_review_fixes.py`, 6 Tests):
+- **Kostenschutz umgehbar:** parallele Aufrufe von „Jetzt prüfen“ oder „Lagebild neu“ bestanden alle die Budgetprüfung und bezahlten dieselben Kanten mehrfach. Lösung: Sperre je Untersuchung (409), währenddessen auch kein Löschen und Erweitern.
+- **CSRF:** Basic Auth schickt der Browser automatisch mit, ein POST ohne Body von einer fremden Seite hätte Prüfung oder Lagebild auslösen können. Lösung: schreibende Anfragen mit fremdem `Origin` oder `Sec-Fetch-Site: cross-site` werden mit 403 abgewiesen.
+- **Lagebild-Cache zu grob:** Zusammenführung benennt Firmen um und biegt Kanten um, ohne den Status zu ändern, das alte Lagebild galt weiter. Signatur umfasst jetzt Namen, Endpunkte, Prädikat, Zeitbezug, Beleganzahl, Prompt-Version und Modell.
+- **Belegpflicht nur formal:** eine Aussage durfte beliebige erlaubte Kanten zitieren. Jetzt zählt ein Verweis nur, wenn Subjekt oder Objekt der Kante im Satz vorkommt; versteckte Verbindungen nur mit Kanten der gemeinsamen Partner.
+- **Verify verwarf bezahlte Urteile**, wenn ein einziger Batch eine kaputte Antwort lieferte (Ausnahme im Thread-Pool). Jetzt fällt nur dieser Batch aus.
+- **Gesamtbudget in Pipeline-Verify und Tiefenrunden** nicht geprüft, Tiefenrecherche ohne Obergrenze über alle Runden. Jetzt `check_total_budget` in `verify_investigation` und `MAX_DEEP_COST_USD` (0,60 USD, aus dem Aufrufprotokoll gezählt).
+- **Löschen nicht atomar** gegenüber gleichzeitig startender Erweiterung, halbe Schritte nach Neustart mitten in einer Tiefenrunde. Beides behoben.
+- **Lehre:** Neue Kostenendpunkte brauchen dieselben drei Schutzschichten wie die alten: Sperre, Budget, Herkunft.

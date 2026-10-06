@@ -192,9 +192,13 @@ def delete_investigation(inv_id: int, db_path: str | None = None) -> str:
                 return "nicht_gefunden"
             if row["status"] == "laeuft" or row["extending"]:
                 return "laeuft"
+            # atomar: nur löschen, wenn sie in diesem Moment nicht läuft (Review 06.10.)
+            cur = con.execute("DELETE FROM investigations WHERE id=? AND status<>'laeuft' AND COALESCE(extending,0)=0",
+                              (inv_id,))
+            if cur.rowcount == 0:
+                return "laeuft"
             con.execute("UPDATE llm_calls SET investigation_id=NULL, question_id=NULL WHERE investigation_id=?",
                         (inv_id,))
-            con.execute("DELETE FROM investigations WHERE id=?", (inv_id,))
         return "ok"
     finally:
         con.close()
@@ -256,7 +260,10 @@ def fail_stale_running(db_path: str | None = None) -> int:
                             "AND n_sources_ok IS NULL", (i,))
                 con.execute("UPDATE investigations SET status='fertig', step='Fertig', extending=0, "
                             "last_extend_error='Abgebrochen (Server-Neustart)' WHERE id=?", (i,))
-            # Tiefenrecherche nach Runde 1 abgebrochen: Daten sind brauchbar, Status fertig mit Hinweis
+            # Tiefenrecherche nach Runde 1 abgebrochen: Daten sind brauchbar, Status fertig mit Hinweis,
+            # halbe Erweiterungsschritte der abgebrochenen Runde entfallen
+            con.execute("DELETE FROM research_steps WHERE kind='extend' AND n_sources_ok IS NULL AND investigation_id IN "
+                        "(SELECT id FROM investigations WHERE status='laeuft' AND COALESCE(round,1)>1)")
             con.execute("UPDATE investigations SET status='fertig', step='Fertig', "
                         "last_extend_error='Tiefenrecherche abgebrochen (Server-Neustart)' "
                         "WHERE status='laeuft' AND COALESCE(round,1)>1")
@@ -559,6 +566,17 @@ def load_chunks(inv_id: int, db_path: str | None = None) -> tuple[list[int], lis
     texts = [r["text"] for r in rows]
     mat = np.stack([_blob_to_vec(r["embedding"]) for r in rows]).astype(np.float32)
     return ids, texts, mat
+
+
+def investigation_cost(inv_id: int, db_path: str | None = None) -> float:
+    """Bisherige Kosten einer Untersuchung laut Aufrufprotokoll (wird je Aufruf sofort geschrieben)."""
+    con = _open(db_path)
+    try:
+        row = con.execute("SELECT COALESCE(SUM(cost_usd),0) AS c FROM llm_calls WHERE investigation_id=?",
+                          (inv_id,)).fetchone()
+        return float(row["c"]) if row else 0.0
+    finally:
+        con.close()
 
 
 def total_cost_usd(db_path: str | None = None) -> float:

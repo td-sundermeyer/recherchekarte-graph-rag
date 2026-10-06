@@ -21,6 +21,8 @@ class Settings:
     max_cost_per_investigation_usd: float = 0.25
     max_total_cost_usd: float = 5.0
     max_cost_per_question_usd: float = 0.05
+    # Obergrenze für eine ganze Tiefenrecherche über alle Runden (Review 06.10., gemessen: Tiefe 3 kostete 14 Cent)
+    max_deep_cost_usd: float = 0.60
     extract_reasoning_effort: str = "low"
     answer_reasoning_effort: str = "low"
     fetch_timeout: float = 10.0
@@ -60,6 +62,7 @@ class Settings:
             max_cost_per_question_usd=float(
                 _env("MAX_COST_PER_QUESTION_USD", str(d.max_cost_per_question_usd))
             ),
+            max_deep_cost_usd=float(_env("MAX_DEEP_COST_USD", str(d.max_deep_cost_usd))),
             extract_reasoning_effort=_env("EXTRACT_REASONING_EFFORT", d.extract_reasoning_effort),
             answer_reasoning_effort=_env("ANSWER_REASONING_EFFORT", d.answer_reasoning_effort),
             fetch_timeout=float(_env("FETCH_TIMEOUT", str(d.fetch_timeout))),

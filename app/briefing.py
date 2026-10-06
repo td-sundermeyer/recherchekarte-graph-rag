@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from itertools import combinations
 
 from . import db, llm
@@ -51,11 +52,32 @@ def _score(r: dict) -> tuple:
     return (r.get("user_decision") == "bestaetigt", v, r["status"] == "belegt", _n_domains(r))
 
 
-def signature(relations: list[dict]) -> str:
-    """Ändert sich, sobald Kanten, Urteile oder Entscheidungen sich ändern."""
-    key = sorted((r["id"], r["status"], r.get("verify_verdict") or "", r.get("user_decision") or "")
-                 for r in relations)
-    return hashlib.sha1(json.dumps(key).encode()).hexdigest()[:16]
+def signature(relations: list[dict], model: str = "") -> str:
+    """Ändert sich, sobald Kanten, Namen, Urteile, Entscheidungen, Belege, Prompt-Version oder Modell sich ändern
+    (Review 06.10.: Zusammenführung benennt um und biegt Kanten um, ohne den Status zu ändern)."""
+    key = sorted((r["id"], r["subject_id"], r["object_id"], r.get("subject_name") or "", r.get("object_name") or "",
+                  r["predicate"], r.get("zeitbezug") or "", r["status"], r.get("verify_verdict") or "",
+                  r.get("user_decision") or "", len(r.get("evidences") or [])) for r in relations)
+    raw = json.dumps([BRIEFING_PROMPT_VERSION, model, key], ensure_ascii=False)
+    return hashlib.sha1(raw.encode()).hexdigest()[:16]
+
+
+def _one_line(text: str) -> str:
+    return re.sub(r"\s+", " ", text or "").strip()
+
+
+_WORD = re.compile(r"[\wÄÖÜäöüß&]+")
+
+
+def _tokens(name: str) -> set[str]:
+    return {w.lower() for w in _WORD.findall(name or "") if len(w) >= 3}
+
+
+def _mentions(text: str, name: str) -> bool:
+    """Kommt die Firma (ein markantes Wort ihres Namens) im Satz vor? Groß/klein egal."""
+    words = {w.lower() for w in _WORD.findall(text or "")}
+    toks = _tokens(name) or {(name or "").lower()}
+    return bool(toks & words)
 
 
 def prepare(data: dict) -> dict:
@@ -98,21 +120,24 @@ def prepare(data: dict) -> dict:
         weak = " | teilweise" if r.get("verify_verdict") == "teilweise" else ""
         zeit = ZEIT_TEXT.get(r.get("zeitbezug") or "unklar", "")
         n = _n_domains(r)
-        return (f"[K{r['id']}] {r['subject_name']} {PRED_TEXT.get(r['predicate'], r['predicate'])} {r['object_name']}"
+        return (f"[K{r['id']}] {_one_line(r['subject_name'])} {PRED_TEXT.get(r['predicate'], r['predicate'])} "
+                f"{_one_line(r['object_name'])}"
                 f" | {zeit} | {n} {'Quelle' if n == 1 else 'Quellen'}{weak}")
 
     lines = [f"Forschungsfrage: {data['investigation']['question']}", "",
              "Akteure mit den meisten belegten Verbindungen:"]
-    lines += [f"- {ents[i]['name']} ({deg[i]} Verbindungen)" for i in actors]
+    lines += [f"- {_one_line(ents[i]['name'])} ({deg[i]} Verbindungen)" for i in actors]
     if shared:
         lines += ["", "Gemeinsame Partner (keine direkte Kante zwischen den beiden):"]
         for x in shared:
-            via = ", ".join(ents[c]["name"] for c in x["via"])
+            via = ", ".join(_one_line(ents[c]["name"]) for c in x["via"])
             refs = ", ".join(f"K{e}" for e in x["edges"])
-            lines.append(f"- {ents[x['a']]['name']} und {ents[x['b']]['name']} über {via} ({refs})")
+            lines.append(f"- {_one_line(ents[x['a']]['name'])} und {_one_line(ents[x['b']]['name'])} über {via} ({refs})")
     lines += ["", f"Kanten ({len(chosen)} von {len(rels)} belastbaren):"]
     lines += [edge_line(r) for r in chosen]
     return {"text": "\n".join(lines), "allowed": allowed, "actor_names": [ents[i]["name"] for i in actors],
+            "edge_names": {r["id"]: (r["subject_name"], r["object_name"]) for r in chosen},
+            "shared_edges": {e for x in shared for e in x["edges"]},
             "n_usable": len(rels), "n_total": len(data["relations"]),
             "entity_by_name": {ents[i]["name"].lower(): i for i in deg}}
 
@@ -120,12 +145,16 @@ def prepare(data: dict) -> dict:
 def clean(raw: dict, prep: dict) -> dict:
     """Belegpflicht durchsetzen: Verweise filtern, Aussagen ohne Beleg verwerfen, Akteure auf echte Namen prüfen."""
     allowed = prep["allowed"]
+    names = prep.get("edge_names") or {}
 
-    def cited(items: list[dict], limit: int) -> list[dict]:
+    def cited(items: list[dict], limit: int, pool: set[int]) -> list[dict]:
+        """Nur Verweise auf erlaubte Kanten, deren Subjekt oder Objekt im Satz vorkommt (Review 06.10.:
+        sonst konnte eine Aussage beliebige Kanten zitieren). Ohne passenden Verweis fällt die Aussage weg."""
         out = []
         for it in items or []:
-            edges = [e for e in dict.fromkeys(it.get("edges") or []) if e in allowed]
             text = (it.get("text") or "").strip()
+            edges = [e for e in dict.fromkeys(it.get("edges") or []) if e in pool
+                     and (e not in names or _mentions(text, names[e][0]) or _mentions(text, names[e][1]))]
             if edges and text:
                 out.append({"text": text, "edges": edges})
         return out[:limit]
@@ -135,15 +164,17 @@ def clean(raw: dict, prep: dict) -> dict:
         eid = prep["entity_by_name"].get((p.get("name") or "").strip().lower())
         if eid is not None and (p.get("role") or "").strip():
             players.append({"name": p["name"].strip(), "entity_id": eid, "role": p["role"].strip()})
-    findings = cited(raw.get("findings"), 5)
+    findings = cited(raw.get("findings"), 5, allowed)
+    connections = cited(raw.get("connections"), 3, prep.get("shared_edges", allowed))
     return {
         "headline": (raw.get("headline") or "").strip() if findings else "",
         "findings": findings,
         "players": players[:6],
-        "connections": cited(raw.get("connections"), 3),
+        "connections": connections,
         "gaps": [g.strip() for g in raw.get("gaps") or [] if g and g.strip()][:3],
         "next_questions": [q.strip() for q in raw.get("next_questions") or [] if q and q.strip()][:3],
-        "dropped": len(raw.get("findings") or []) - len(findings),
+        "dropped": min(len(raw.get("findings") or []), 5) - len(findings)
+                   + min(len(raw.get("connections") or []), 3) - len(connections),
     }
 
 
@@ -162,7 +193,7 @@ def build_briefing(inv_id: int, settings: Settings | None = None, force: bool = 
     """Lagebild für eine Untersuchung. KeyError, wenn sie fehlt; ValueError, wenn zu wenig belastbare Kanten."""
     settings = settings or get_settings()
     data = db.load_investigation(inv_id, db_path=db_path, with_relevance=False)
-    sig = signature(data["relations"])
+    sig = signature(data["relations"], settings.answer_model)
     con = db.connect(db_path)
     try:
         if not force:

@@ -27,6 +27,31 @@ MAX_IMPORT_BYTES = 30 * 1024 * 1024
 log = logging.getLogger("recherchekarte")
 # Höchstens eine Recherche gleichzeitig (Kostenschutz)
 _run_lock = threading.Semaphore(1)
+# Kostenaufrufe je Untersuchung (Prüfen, Lagebild) nie parallel, und währenddessen kein Löschen/Erweitern (Review 06.10.)
+_inv_busy: set[int] = set()
+_inv_busy_guard = threading.Lock()
+
+
+class _InvBusy:
+    def __init__(self, inv_id: int):
+        self.inv_id = inv_id
+
+    def __enter__(self):
+        with _inv_busy_guard:
+            if self.inv_id in _inv_busy:
+                raise HTTPException(409, "Für diese Untersuchung läuft gerade schon eine Prüfung oder ein Lagebild.")
+            _inv_busy.add(self.inv_id)
+        return self
+
+    def __exit__(self, *exc):
+        with _inv_busy_guard:
+            _inv_busy.discard(self.inv_id)
+        return False
+
+
+def _is_inv_busy(inv_id: int) -> bool:
+    with _inv_busy_guard:
+        return inv_id in _inv_busy
 
 
 def _resolve_pending() -> None:
@@ -72,6 +97,21 @@ def _unauthorized() -> Response:
                     headers={"WWW-Authenticate": 'Basic realm="Recherchekarte"'})
 
 
+def _cross_site(request: Request) -> bool:
+    """Schreibende Anfragen von fremden Seiten abweisen (CSRF): Basic Auth schickt der Browser sonst mit.
+    Ohne Origin und Sec-Fetch-Site (curl, Tests) wird nichts abgewiesen."""
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return False
+    if request.headers.get("sec-fetch-site", "") in ("cross-site", "same-site"):
+        return True
+    origin = request.headers.get("origin")
+    if origin:
+        from urllib.parse import urlsplit
+        if origin == "null" or urlsplit(origin).netloc.lower() != request.headers.get("host", "").lower():
+            return True
+    return False
+
+
 @app.middleware("http")
 async def basic_auth(request: Request, call_next):
     s = get_settings()
@@ -80,6 +120,8 @@ async def basic_auth(request: Request, call_next):
     if not (s.basic_auth_user and s.basic_auth_pass):
         if s.require_auth:
             return Response("Zugangsschutz nicht konfiguriert", status_code=503)
+        if _cross_site(request):
+            return Response("Anfrage von fremder Seite abgelehnt", status_code=403)
         return await call_next(request)
     header = request.headers.get("authorization", "")
     if not header.lower().startswith("basic "):
@@ -92,6 +134,8 @@ async def basic_auth(request: Request, call_next):
     ok_pw = secrets.compare_digest(pw.encode(), s.basic_auth_pass.encode())
     if not (ok_user and ok_pw):
         return _unauthorized()
+    if _cross_site(request):
+        return Response("Anfrage von fremder Seite abgelehnt", status_code=403)
     return await call_next(request)
 
 
@@ -193,6 +237,8 @@ def extend_investigation(inv_id: int, body: ExtendBody):
         if not (u.lower().startswith("http://") or u.lower().startswith("https://")):
             raise HTTPException(400, f"Nur http(s)-URLs erlaubt: {u[:80]}")
     _require(inv_id)
+    if _is_inv_busy(inv_id):
+        raise HTTPException(409, "Für diese Untersuchung läuft gerade eine Prüfung oder ein Lagebild.")
     try:
         check_total_budget(get_settings())
     except TotalBudgetExceeded as e:
@@ -239,6 +285,8 @@ def get_investigation(inv_id: int):
 def delete_investigation(inv_id: int):
     """Löscht eine Untersuchung samt Quellen, Abschnitten, Graph und Fragen. 409 solange sie läuft.
     Aufrufprotokoll (llm_calls) bleibt ohne Bezug erhalten, damit die Gesamtkosten stimmen."""
+    if _is_inv_busy(inv_id):
+        raise HTTPException(409, "Für diese Untersuchung läuft gerade eine Prüfung oder ein Lagebild.")
     res = db.delete_investigation(inv_id)
     if res == "nicht_gefunden":
         raise HTTPException(404, f"Untersuchung {inv_id} nicht gefunden")
@@ -283,7 +331,12 @@ def verify_investigation_endpoint(inv_id: int):
     except TotalBudgetExceeded as e:
         raise HTTPException(402, str(e))
     try:
-        return verify_mod.verify_investigation(inv_id, get_settings())
+        with _InvBusy(inv_id):
+            return verify_mod.verify_investigation(inv_id, get_settings())
+    except HTTPException:
+        raise
+    except TotalBudgetExceeded as e:
+        raise HTTPException(402, str(e))
     except llm.BudgetExceeded as e:
         raise HTTPException(402, f"Kostenbremse: {e}")
     except Exception as e:
@@ -307,7 +360,10 @@ def create_briefing(inv_id: int, body: BriefingBody | None = None):
     if _busy(inv_id):
         raise HTTPException(409, "Die Untersuchung läuft noch. Das Lagebild ist danach möglich.")
     try:
-        return briefing_mod.build_briefing(inv_id, get_settings(), force=bool(body and body.force))
+        with _InvBusy(inv_id):
+            return briefing_mod.build_briefing(inv_id, get_settings(), force=bool(body and body.force))
+    except HTTPException:
+        raise
     except KeyError as e:
         raise HTTPException(404, str(e.args[0]))
     except TotalBudgetExceeded as e:
@@ -324,7 +380,7 @@ def _cached_briefing(inv_id: int) -> dict | None:
     """Gespeichertes Lagebild, wenn es zum aktuellen Kartenstand passt. Kein LLM. KeyError, wenn die Untersuchung fehlt."""
     from . import briefing as briefing_mod
     data = db.load_investigation(inv_id, with_relevance=False)
-    sig = briefing_mod.signature(data["relations"])
+    sig = briefing_mod.signature(data["relations"], get_settings().answer_model)
     con = db.connect()
     try:
         return briefing_mod._cached(con, inv_id, sig)

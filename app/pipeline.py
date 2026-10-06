@@ -482,6 +482,10 @@ def deep_rounds(inv_id: int, base_question: str, depth: int, settings: Settings 
                 user_progress(msg)
                 db.update_progress(inv_id, msg)
                 check_total_budget(settings)
+                spent = db.investigation_cost(inv_id)
+                if spent >= settings.max_deep_cost_usd:
+                    raise llm.BudgetExceeded(f"Obergrenze Tiefenrecherche {settings.max_deep_cost_usd:.2f} USD "
+                                             f"erreicht (bisher {spent:.4f} USD)")
                 q = DEEP_TEMPLATE.format(name=t["name"])
                 step_id = db.create_step(inv_id, q, "extend")
                 tracker = llm.CostTracker(settings.max_cost_per_investigation_usd,

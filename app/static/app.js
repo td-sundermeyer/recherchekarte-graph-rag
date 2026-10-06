@@ -181,6 +181,26 @@
     return d.toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });
   }
   function cents(usd) { return usd === null || usd === undefined ? "-" : (usd * 100).toFixed(2) + " ct"; }
+  // Text-Fragment-Link: öffnet die Quelle und markiert das Zitat (Chrome, Edge, Safari). Reine Funktion.
+  const QUOTE_TIP = "Öffnet die Quelle und markiert das Zitat (Chrome, Edge, Safari)";
+  const firstWords = (t, n) => String(t || "").split(/\s+/).filter(Boolean).slice(0, n).join(" ");
+  function quoteLink(url, quote) {
+    url = String(url || "");
+    if (!/^https?:\/\//i.test(url)) return url;
+    const base = url.split("#")[0];
+    const enc = (t) => encodeURIComponent(t).replace(/[-!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
+    const edge = /^[\s"'„“”‚‘’«»‹›.…]+|[\s"'„“”‚‘’«»‹›.…]+$/g;
+    // Auslassungen im Zitat trennen das Zitat in Stücke, die einzeln nicht in einem Block stehen: das längste Stück nehmen
+    const parts = String(quote || "").replace(/\s+/g, " ").split(/\s*(?:\[\s*(?:…|\.\.\.)\s*\]|…|\.{3})\s*/).map((x) => x.replace(edge, "")).filter(Boolean);
+    if (!parts.length) return url;
+    const text = parts.reduce((a, b) => (b.split(" ").length > a.split(" ").length ? b : a));
+    const w = text.split(" ");
+    let frag;
+    if (w.length <= 10) frag = enc(text);
+    else frag = enc(w.slice(0, 7).join(" ")) + "," + enc(w.slice(-4).join(" "));
+    return base + "#:~:text=" + frag;
+  }
+  window.__quoteLink = quoteLink; // Debug-Referenz für den E2E-Test
   function cut(s, n) { s = (s || "").replace(/\s+/g, " "); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
   function predLabel(p) { return PRED[p] || p || ""; }
   // Belegstärke: Anzahl unabhängiger Quellen-Domains der Evidenzen
@@ -1398,6 +1418,7 @@
       box.append(el("button", { type: "button", class: "step-chip" + (s.kind === "extend" ? " ext" : ""), "data-step": s.id, title: tip,
         text: s.kind === "extend" ? "+ " + cut(s.question, 30) : "Start", onclick: () => focusStep(s) }));
     });
+    updateTlBtn();
   }
   function focusStep(s) {
     if (S.focus && S.focus.stepId === s.id) { clearFocus(false); return; }
@@ -1457,12 +1478,13 @@
         { selector: "edge.rejected.hl", style: { opacity: 0.5 } },
         { selector: "edge.hl, edge.hover, edge:selected", style: { "text-opacity": 1, "z-index": 10 } },
         { selector: "edge.hl", style: { width: "data(wh)" } },
+        { selector: ".tlhide", style: { opacity: 0, "text-opacity": 0, "underlay-opacity": 0, "source-text-opacity": 0, events: "no" } },
     ];
   }
   function renderMap(opts) {
     opts = opts || {};
     const prev = opts.prev || null;
-    stopStory(true); stopFlow(); S.focus = null; $("focus-chip").hidden = true; hideTip();
+    stopTimelapse(true); stopStory(true); stopFlow(); S.focus = null; $("focus-chip").hidden = true; hideTip();
     clearTimeout(S.pulseT);
     const { entities, relations } = S.data;
     $("empty").hidden = entities.length > 0;
@@ -1558,6 +1580,7 @@
     }
     updateCoreRow();
     updateEmptyHint();
+    updateTlBtn();
     const cyEl = $("cy");  // Karte blendet sanft ein (ohne Animation sofort sichtbar)
     cyEl.classList.remove("cy-in"); void cyEl.offsetWidth; cyEl.classList.add("cy-in");
   }
@@ -1750,6 +1773,7 @@
   }
   function setFocus(spec) {
     if (!S.cy) return false;
+    stopTimelapse(true);
     clearPreview();
     clearFocus(true);
     // Betroffene Elemente aus Inseln und Bündeln holen
@@ -2001,6 +2025,7 @@
   }
   function startStory(plan, title) {
     if (!S.cy || !plan || !plan.stops.length) return;
+    stopTimelapse(true);
     stopStory(true);
     clearPreview(); clearFocus(true); resetHighlight(); hoverNode(null);
     reveal(plan.stops.flatMap((s) => [s.from, s.to]));
@@ -2429,7 +2454,7 @@
           el("div", { class: "src-card-title", text: cut(ev.source_title || "(ohne Titel)", 90) }),
           el("div", { class: "src-card-meta" }, ev.source_fetched_at ? "Abgerufen " + fmtDate(ev.source_fetched_at, false) + " · " : "",
             el("button", { type: "button", class: "link-btn", title: "Ganzen Textabschnitt lesen", text: "Abschnitt A" + ev.chunk_id, onclick: () => showChunk(ev.chunk_id) }))),
-        okUrl ? el("a", { class: "src-open", href: ev.source_url, target: "_blank", rel: "noopener noreferrer", text: "Quelle öffnen ↗" }) : null));
+        okUrl ? el("a", { class: "src-open", href: quoteLink(ev.source_url, ev.quote), title: QUOTE_TIP, target: "_blank", rel: "noopener noreferrer", text: "Quelle öffnen ↗" }) : null));
   }
   function infoTip(text, g2) {
     const tip = el("span", { class: g2 ? "g2-tip" : "info-tip", role: "tooltip", text });
@@ -2613,7 +2638,7 @@
       box.append(el("h2", { text: "Abschnitt A" + c.id }),
         el("div", { class: "src", style: "margin-top:8px" }, el("b", { text: domainOf(c.source_url) || "Quelle" }), " ", el("span", { class: "muted", text: c.source_title || "(ohne Titel)" })),
         c.source_url && /^https?:\/\//i.test(c.source_url)
-          ? el("div", { class: "link-line" }, el("a", { href: c.source_url, target: "_blank", rel: "noopener noreferrer", text: "Quelle öffnen ↗" })) : null,
+          ? el("div", { class: "link-line" }, el("a", { href: quoteLink(c.source_url, firstWords((c.text || "").split(/\n+/).map((x) => x.trim()).find(Boolean) || "", 8)), title: QUOTE_TIP, target: "_blank", rel: "noopener noreferrer", text: "Quelle öffnen ↗" })) : null,
         el("blockquote", { class: "chunk-text", text: c.text }));
     } catch (e) { clear(box); box.append(el("p", { class: "err", text: "Abschnitt nicht ladbar: " + friendlyError(e) })); }
   }
@@ -2950,8 +2975,145 @@
     if (S.data) renderFollowups();
   }
 
+  // ---- Zeitraffer: die Karte wächst Schritt für Schritt (nur ein-/ausblenden, Positionen bleiben) ----
+  function updateTlBtn() {
+    const b = $("tl-btn");
+    if (!b) return;
+    if (!b.firstChild.firstChild) b.firstChild.append(svgIcon(["M17 13.5v21l18-10.5z"], 14));
+    b.hidden = !S.data || !S.cy || !((S.data.steps || []).length >= 2 || (S.data.relations || []).length >= 15);
+  }
+  // Stufen der Karte: je Schritt (ab 2 Schritten mit Kanten) oder in 6 Wellen nach Grad der Knoten
+  function tlPlan() {
+    const cy = S.cy;
+    const edges = cy.edges("[status]").not(".fhide").toArray();
+    if (!edges.length) return null;
+    const steps = S.data.steps || [];
+    const idx = new Map(steps.map((s, i) => [s.id, i]));
+    const stepIdx = (sid) => (sid === null || sid === undefined || !idx.has(sid) ? 0 : idx.get(sid));
+    const relOf = (e) => relById(e.id().slice(1));
+    const eStep = new Map(edges.map((e) => [e.id(), stepIdx((relOf(e) || {}).step_id)]));
+    const used = [...new Set(eStep.values())].sort((a, b) => a - b);
+    let mode, stages, eStage = new Map();
+    if (used.length >= 2) {
+      mode = "steps";
+      stages = used.map((si) => ({ step: steps[si] }));
+      for (const e of edges) eStage.set(e.id(), used.indexOf(eStep.get(e.id())));
+    } else {
+      mode = "waves";
+      const sc = (e) => Math.max(S.deg.get(Number(e.source().id().slice(1))) || 0, S.deg.get(Number(e.target().id().slice(1))) || 0);
+      const sorted = edges.slice().sort((a, b) => sc(b) - sc(a));
+      const n = Math.min(6, sorted.length);
+      stages = Array.from({ length: n }, () => ({}));
+      sorted.forEach((e, i) => eStage.set(e.id(), Math.min(n - 1, Math.floor((i * n) / sorted.length))));
+    }
+    const last = stages.length - 1;
+    const nStage = new Map();
+    for (const e of edges) for (const nd of [e.source(), e.target()]) {
+      const cur = nStage.get(nd.id());
+      const v = eStage.get(e.id());
+      if (cur === undefined || v < cur) nStage.set(nd.id(), v);
+    }
+    for (const nd of cy.nodes("[type]").not(".fhide").toArray()) {
+      if (nStage.has(nd.id())) continue;
+      let v = last;
+      if (mode === "steps") {
+        const own = stepIdx((entityById(Number(nd.id().slice(1))) || {}).step_id);
+        const k = used.findIndex((si) => si >= own);
+        v = k < 0 ? last : k;
+      }
+      nStage.set(nd.id(), v);
+    }
+    const els = stages.map(() => ({ nodes: cy.collection(), edges: cy.collection(), firms: 0 }));
+    for (const e of edges) els[eStage.get(e.id())].edges = els[eStage.get(e.id())].edges.union(e);
+    for (const nd of cy.nodes("[type]").not(".fhide").toArray()) {
+      const st = els[nStage.get(nd.id())];
+      st.nodes = st.nodes.union(nd);
+      if (nd.data("type") === "unternehmen") st.firms++;
+    }
+    // Bündelknoten folgen ihrer Firma
+    for (const be of cy.edges(".bedge").not(".fhide").toArray()) {
+      const st = els[nStage.has(be.source().id()) ? nStage.get(be.source().id()) : last];
+      st.nodes = st.nodes.union(be.target());
+      st.edges = st.edges.union(be);
+    }
+    return { mode, stages: stages.map((s, i) => Object.assign(s, els[i])) };
+  }
+  function tlRender(t, i, f) {
+    const cum = (k) => t.plan.stages.slice(0, k + 1).reduce((a, s) => [a[0] + s.firms, a[1] + s.nEdges], [0, 0]);
+    const cur = cum(i), prev = i ? cum(i - 1) : [0, 0];
+    const fi = Math.round(prev[0] + (cur[0] - prev[0]) * f), ki = Math.round(prev[1] + (cur[1] - prev[1]) * f);
+    $("tl-count").textContent = "Firmen " + fi + " · Kanten " + ki;
+  }
+  function startTimelapse() {
+    if (!S.cy || S.cy.destroyed() || S.tl) return;
+    stopStory(true); clearPreview(); hideTip(); closeFilter(); closeExport();
+    clearFocus(false); resetHighlight(); hoverNode(null);
+    S.cy.stop(); fitView();
+    const plan = tlPlan();
+    if (!plan) { toast("Es gibt keine sichtbaren Kanten für den Zeitraffer."); return; }
+    for (const st of plan.stages) st.nEdges = st.edges.filter("[status]").length;
+    const n = plan.stages.length;
+    const dur = Math.max(1400, Math.min(3200, Math.round(10000 / n)));
+    const t = { plan, i: -1, dur, timers: [], tick: 0, t0: 0, pulse: null };
+    S.tl = t;
+    S.cy.batch(() => { for (const st of plan.stages) { st.nodes.addClass("tlhide"); st.edges.addClass("tlhide"); } });
+    $("tl-btn").classList.add("active"); $("tl-box").hidden = false;
+    const go = (i) => {
+      if (S.tl !== t || !S.cy || S.cy.destroyed()) return;
+      if (i >= n) { clearInterval(t.tick); tlRender(t, n - 1, 1); t.timers.push(setTimeout(() => { if (S.tl === t) stopTimelapse(); }, 1400)); return; }
+      const st = plan.stages[i];
+      t.i = i; t.t0 = performance.now();
+      S.cy.batch(() => { st.nodes.removeClass("tlhide"); st.edges.removeClass("tlhide"); });
+      if (t.pulse) t.pulse.removeClass("pulse");
+      t.pulse = st.nodes.union(st.edges).addClass("pulse");
+      const pulse = t.pulse;
+      t.timers.push(setTimeout(() => pulse.removeClass("pulse"), reduced() ? 900 : 1300));
+      const q = plan.mode === "steps" ? cut(st.step.question, 60) : "";
+      $("tl-title").textContent = (plan.mode === "steps" ? "Schritt " : "Etappe ") + (i + 1) + " von " + n + (q ? ": " + q : "") + " · +" + st.nEdges + (st.nEdges === 1 ? " Kante" : " Kanten");
+      clearInterval(t.tick);
+      if (reduced()) { tlRender(t, i, 1); }
+      else {
+        tlRender(t, i, 0);
+        t.tick = setInterval(() => { tlRender(t, i, Math.min(1, (performance.now() - t.t0) / (dur * 0.65))); }, 60);
+      }
+      t.timers.push(setTimeout(() => go(i + 1), dur));
+    };
+    go(0);
+  }
+  function stopTimelapse(silent) {
+    const t = S.tl;
+    if (!t) return;
+    S.tl = null;
+    clearInterval(t.tick); for (const x of t.timers) clearTimeout(x);
+    $("tl-box").hidden = true; $("tl-btn").classList.remove("active");
+    if (S.cy && !S.cy.destroyed()) S.cy.batch(() => { S.cy.elements(".tlhide, .pulse").removeClass("tlhide pulse"); });
+    if (!silent) announce("Zeitraffer beendet");
+  }
+
   // ---- Export / Import ----
   function closeExport() { $("export-pop").hidden = true; $("export-btn").setAttribute("aria-expanded", "false"); }
+  function mapBg() {
+    for (const n of [$("map-wrap"), document.body]) {
+      const c = getComputedStyle(n).backgroundColor;
+      if (c && c !== "transparent" && !/rgba\(.*,\s*0\)$/.test(c)) return c;
+    }
+    return theme() === "dark" ? "#0f1218" : "#ffffff";
+  }
+  function exportPng(full) {
+    if (!S.cy || S.cy.destroyed() || S.id === null) { toast("Es ist keine Karte geöffnet."); return; }
+    stopTimelapse(true);
+    try {
+      const opts = { output: "blob", full: !!full, scale: 2, bg: mapBg() };
+      if (full) { opts.maxWidth = 8000; opts.maxHeight = 8000; }
+      const blob = S.cy.png(opts);
+      const d = new Date(), pad = (x) => String(x).padStart(2, "0");
+      const name = "recherchekarte-" + S.id + "-" + d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + ".png";
+      const url = URL.createObjectURL(blob);
+      const a = el("a", { href: url, download: name });
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    } catch (e) { toast("Bild nicht möglich: " + friendlyError(e)); }
+  }
   function doExport() {
     if (S.id === null) return;
     const a = el("a", { href: "/api/investigations/" + S.id + "/export", download: "recherche-" + S.id + ".json" });
@@ -3106,6 +3268,10 @@
     });
     $("export-json").addEventListener("click", () => { closeExport(); doExport(); });
     $("export-report").addEventListener("click", () => { closeExport(); doReport(); });
+    $("export-png").addEventListener("click", () => { closeExport(); exportPng(false); });
+    $("export-png-full").addEventListener("click", () => { closeExport(); exportPng(true); });
+    $("tl-btn").addEventListener("click", () => { if (S.tl) stopTimelapse(); else startTimelapse(); });
+    $("tl-stop").addEventListener("click", () => stopTimelapse());
     $("help-btn").addEventListener("click", openHelp);
     $("help-close").addEventListener("click", closeHelp);
     $("help-ok").addEventListener("click", closeHelp);
@@ -3122,6 +3288,7 @@
     document.addEventListener("keydown", (ev) => {
       if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
       const overlay = !$("modal").hidden || !$("help-modal").hidden || !$("del-modal").hidden;
+      if (S.tl && ev.key === "Escape") { ev.preventDefault(); stopTimelapse(); return; }
       if (S.story && !overlay && (ev.key === "Escape" || !isTyping(ev.target))) {
         const k = ev.key;
         if (k === "Escape") { ev.preventDefault(); stopStory(false); return; }

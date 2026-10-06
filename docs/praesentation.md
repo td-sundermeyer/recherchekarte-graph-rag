@@ -144,9 +144,10 @@ Folienidee: je Version eine Karte mit „Problem“, „Änderung im Prompt“, 
 |---|---|---|---|
 | V1 | Ausgangsbasis. 29 Kanten, alle „belegt“, aber 7 aus Aufzählungen („Die Platzhirsche heißen CATL und LG Chem“ als `sonstiges`), `produziert` statt `liefert_an` bei „Zellen für BMW“, Zitate ohne eine der beiden Entitäten | Erste Fassung: nur explizite Beziehungen, wörtliches Zitat, feste Prädikate | Basis: 29 Kanten, 7 Aufzählungskanten |
 | V2 | siehe V1 | Gemeinsame Nennung ist keine Beziehung. Zitat muss beide Namen enthalten. Prädikate mit Richtung und Beispiel | 21 Kanten, 17 belegt, 5 unscharf, 0 Aufzählungskanten, Kosten gleich (0,71 Cent) |
-| V3 (aktiv) | „VW gründete 2022 Power-Co“ als historisch gelesen, Mutter und Tochter vertauscht | Zeitbezug heißt: besteht die Beziehung noch. Richtungsbeispiel für `gehoert_zu` | 2 von 2 Läufen auf demselben Abschnitt korrekt, 0,14 bis 0,16 Cent je Abschnitt |
+| V3 | „VW gründete 2022 Power-Co“ als historisch gelesen, Mutter und Tochter vertauscht | Zeitbezug heißt: besteht die Beziehung noch. Richtungsbeispiel für `gehoert_zu` | 2 von 2 Läufen auf demselben Abschnitt korrekt, 0,14 bis 0,16 Cent je Abschnitt |
 | V4 (verworfen) | KI-Richter: bei `belegt` nur 64 % inhaltlich getragen | V3 plus Regeln gegen Spekulation und für Richtungsprüfung | Gemessen schlechter: 30 % statt 64 % getragen. Lehre: bei kleinen Modellen ist mehr Regeltext nicht automatisch besser, jede Änderung messen (`docs/qualitaet.md`) |
 
+| V5 (aktiv, 06.10.) | Live-Untersuchung Küchenindustrie: 30 von 59 Kanten laut Gate 2 nicht getragen („Nobilia nutzt Gabelstapler“, Wettbewerberliste als Konkurrenz, Personen als Knoten) | V3 plus zwei kurze Regeln: nur Eigennamen als Subjekt/Objekt, Wettbewerberliste ergibt keine Kante | Gleiche Abschnitte, Gate 2 als Prüfer (`scripts/extract_compare.py`): Küche nicht getragen 14 → 4, Batterie 22 → 7, getragene Firma-zu-Firma-Kanten Batterie 3 → 7, Kosten gleich. mini nicht besser bei 3- bis 4-fachen Kosten. Lehre aus V4 bestätigt: wenige gezielte Sätze statt vieler Regeln |
 Hinweis: Die Zahl 29 Kanten (V1) steht nur in `prompts.md`, nicht in der heutigen DB.
 
 ### Antwort
@@ -361,6 +362,15 @@ Alle in `docs/screenshots/`, 1920 mal 1080 (Bild 10 kleiner), aus Untersuchung 2
 | `10_firma_uebersicht.png` | Firmen-Kurzübersicht BMW: „Bezieht von“, „Beteiligt an“, „Kooperiert mit“, „Verbindung zu ...“, „Zur Karte hinzufügen“ | 7, 9 |
 | `11_antwort_pfade.png` | Antwortkarte: große Kurzantwort, Pfad-Chips mit Richtung, Belege mit Kantennummern, Pfade auf der Karte (A-V4.2) | 8 |
 | `12_vorschlagsfragen.png` | Reiter „Fragen“ mit „Vorschläge zu dieser Karte“ (ohne Modell erzeugt, kostenlos) | 10 |
+
+| `13_` bis `16_` | Wow-Runde 06.10. morgens: Antwort abspielen, überraschende Verbindungen, Startseite, Gate-2-Plakette am Beleg | 8, 9 |
+| `17_lagebild.png` | Lagebild der Tiefen-Recherche (Untersuchung 36, 212 Kanten): Überschrift, nummerierte Kernaussagen | Höhepunkt Demo |
+| `18_lagebild_belege.png` | „Belege zeigen“ bei Kernaussage 1: genau die zitierten Kanten im Fokus | Höhepunkt Demo |
+| `19_lagebild_dunkel.png` | Lagebild im Dunkelmodus | Backup |
+| `20_nur_firmen.png` | Ansicht „Nur Firmen“ auf der Tiefen-Recherche (Kernnetz 57 Firmen, Vernetzung 97 %) | 3 |
+| `21_inhalt_pruefen.png` | Hinweis „45 Kanten sind noch nicht inhaltlich geprüft“ mit Knopf „Jetzt prüfen“ | 9 |
+| `22_zeitraffer.png` | Zeitraffer der Tiefen-Recherche: „Schritt 3 von 5 … +19 Kanten“, neue Kanten leuchten | Höhepunkt Demo, 7 |
+| `23_export_karte.png` | Export „Karte als Bild“ (PNG, doppelte Auflösung), direkt als Folienbild nutzbar | 3 |
 
 Ältere Bilder `karte_batterie.png`, `karte_kamera.png`, `karte_tsmc.png` stammen aus der ersten Fassung der Oberfläche (nicht mehr als Hauptbilder).
 

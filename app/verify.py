@@ -28,15 +28,20 @@ def verify_edges(tracker: llm.CostTracker, model: str, edges: list[dict], effort
     chunks = [edges[i:i + batch_size] for i in range(0, len(edges), batch_size)]
 
     def run(chunk: list[dict]) -> dict[int, dict] | None:
+        # Fehler eines Batches dürfen die bereits bezahlten Urteile der anderen nicht verwerfen (Review 06.10.)
         try:
             data, _ = llm.structured(tracker, model, VERIFY_SYSTEM, format_batch(chunk), VERIFY_SCHEMA,
                                      "verify", effort, "verify")
         except llm.BudgetExceeded:
             return None
+        except Exception:
+            return None
+        if not isinstance(data, dict):
+            return None
         ids = {e["id"] for e in chunk}
         res: dict[int, dict] = {}
-        for r in (data or {}).get("results", []):
-            if r.get("id") in ids and r.get("verdict") in VERDICTS and r["id"] not in res:
+        for r in data.get("results") or []:
+            if isinstance(r, dict) and r.get("id") in ids and r.get("verdict") in VERDICTS and r["id"] not in res:
                 res[r["id"]] = r
         return res
 
@@ -79,6 +84,8 @@ def verify_investigation(inv_id: int, settings: Settings | None = None, only_mis
     und die Kosten auf die Untersuchung addiert. Gibt Verteilung und Kosten zurück."""
     settings = settings or get_settings()
     db.init_db(db_path)
+    from .answer import check_total_budget
+    check_total_budget(settings)  # auch in Pipeline und Tiefenrunden (Review 06.10.)
     edges = pending_edges(inv_id, only_missing, db_path)
     tracker = llm.CostTracker(settings.max_cost_per_investigation_usd,
                               on_call=lambda c: db.log_calls([c], investigation_id=inv_id, db_path=db_path))
@@ -87,7 +94,7 @@ def verify_investigation(inv_id: int, settings: Settings | None = None, only_mis
     try:
         for rid, r in res.items():
             con.execute("UPDATE relations SET verify_verdict=?, verify_issue=?, verify_note=? WHERE id=?",
-                        (r["verdict"], r["issue"], (r.get("note") or "")[:300], rid))
+                        (r["verdict"], r.get("issue") or "keins", (r.get("note") or "")[:300], rid))
         if tracker.calls:
             tk = tracker.tokens()
             db.add_cost(con, inv_id, tracker.total_usd, tk["input"], tk["output"])
@@ -98,7 +105,8 @@ def verify_investigation(inv_id: int, settings: Settings | None = None, only_mis
     for r in res.values():
         dist[r["verdict"]] += 1
     return {"checked": len(res), "pending": len(edges), "failed": len(edges) - len(res),
-            "distribution": dist, "cost_usd": tracker.total_usd}
+            "distribution": dist, "cost_usd": tracker.total_usd,
+            "budget_hit": tracker.total_usd >= tracker.limit_usd * 0.98 if tracker.limit_usd else False}
 
 
 def verify_safely(inv_id: int, settings: Settings | None = None, db_path: str | None = None) -> dict | None:

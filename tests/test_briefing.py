@@ -78,12 +78,12 @@ def test_build_caches_until_graph_changes(inv, monkeypatch):
         calls.append(user)
         c = llm.LLMCall(purpose, model, 10, 0, 5, 0.001, 0.1)
         tracker.add(c)
-        return {"headline": "H", "findings": [{"text": "F", "edges": [rid[("CATL", "BMW")]]}], "players": [],
+        return {"headline": "H", "findings": [{"text": "CATL liefert an BMW.", "edges": [rid[("CATL", "BMW")]]}], "players": [],
                 "connections": [], "gaps": [], "next_questions": []}, c
     monkeypatch.setattr(briefing.llm, "structured", fake)
     s = Settings()
     a = briefing.build_briefing(inv, s)
-    assert not a["cached"] and a["findings"][0]["text"] == "F" and len(calls) == 1
+    assert not a["cached"] and a["findings"][0]["text"] == "CATL liefert an BMW." and len(calls) == 1
     assert briefing.build_briefing(inv, s)["cached"] and len(calls) == 1
     db.set_decision(rid[("Samsung", "BMW")], "verworfen")
     assert not briefing.build_briefing(inv, s)["cached"] and len(calls) == 2
@@ -99,3 +99,38 @@ def test_build_rejects_tiny_map_and_missing(inv, monkeypatch):
     con.close()
     with pytest.raises(ValueError):
         briefing.build_briefing(inv, Settings())
+
+
+def test_clean_drops_unrelated_citations_and_restricts_connections(inv):
+    d, rid = _ids(inv)
+    p = briefing.prepare(d)
+    cb, cm, sb = rid[("CATL", "BMW")], rid[("CATL", "Mercedes")], rid[("Samsung", "BMW")]
+    raw = {"headline": "H",
+           "findings": [{"text": "Samsung beliefert BMW.", "edges": [cb, sb]},   # cb passt (BMW), sb passt
+                        {"text": "Tesla ist wichtig.", "edges": [cm]}],           # sachfremd
+           "players": [], "gaps": [], "next_questions": [],
+           "connections": [{"text": "BMW und Mercedes teilen CATL.", "edges": [cb, cm]},
+                           {"text": "Samsung und Tesla über BMW.", "edges": [sb]}]}  # sb ist kein gemeinsamer-Partner-Edge?
+    out = briefing.clean(raw, p)
+    assert [f["text"] for f in out["findings"]] == ["Samsung beliefert BMW."]
+    assert out["connections"][0]["edges"] == [cb, cm]
+    assert all(set(c["edges"]) <= p["shared_edges"] for c in out["connections"])
+    assert out["dropped"] >= 1
+
+
+def test_signature_changes_on_rename_evidence_and_model(inv):
+    d, _ = _ids(inv)
+    base = briefing.signature(d["relations"], "m1")
+    assert briefing.signature(d["relations"], "m2") != base
+    r2 = [dict(r) for r in d["relations"]]
+    r2[0]["subject_name"] = "CATL Ltd"
+    assert briefing.signature(r2, "m1") != base
+    r3 = [dict(r) for r in d["relations"]]
+    r3[0]["evidences"] = list(r3[0]["evidences"]) + [{}]
+    assert briefing.signature(r3, "m1") != base
+
+
+def test_mentions_matches_name_words():
+    assert briefing._mentions("LG beliefert Tesla", "Tesla Inc.")
+    assert briefing._mentions("Die Mercedes-Benz Group", "Mercedes-Benz")
+    assert not briefing._mentions("BMW kauft ein", "CATL")

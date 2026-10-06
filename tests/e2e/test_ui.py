@@ -1790,5 +1790,156 @@ def test_42_lagebild(page):
         page.unroute("**/api/investigations/28/briefing", handler)
 
 
+def _tl_visible(page):
+    return page.evaluate("window.__cy.edges('[status]').not('.fhide').not('.tlhide').length")
+
+
+def _tl_total(page):
+    return page.evaluate("window.__cy.edges('[status]').not('.fhide').length")
+
+
+def test_45_zeitraffer_schritte_und_esc(page):
+    open_inv(page, 36)
+    btn = page.locator("#tl-btn")
+    assert btn.is_visible() and "Zeitraffer" in btn.inner_text()
+    total = _tl_total(page)
+    assert total > 20
+    pos_js = "JSON.stringify(window.__cy.nodes('[type]').map(n => [n.id(), Math.round(n.position().x), Math.round(n.position().y)]))"
+    pos_before = page.evaluate(pos_js)
+    btn.click()
+    page.wait_for_selector("#tl-box:not([hidden])")
+    page.wait_for_timeout(400)
+    first = _tl_visible(page)
+    assert 0 < first < total
+    title = page.locator("#tl-title").inner_text()
+    assert re.match(r"Schritt 1 von \d+: .+ · \+\d+ Kanten?$", title), title
+    assert re.match(r"Firmen \d+ · Kanten \d+$", page.locator("#tl-count").inner_text())
+    shot(page, "45_zeitraffer")
+    seen = [first]
+    for _ in range(4):
+        page.wait_for_timeout(1000)
+        seen.append(_tl_visible(page))
+    assert seen == sorted(seen) and seen[-1] > first, seen
+    # Layout bleibt stabil
+    assert page.evaluate(pos_js) == pos_before
+    page.keyboard.press("Escape")
+    assert not page.locator("#tl-box").is_visible()
+    assert _tl_visible(page) == total
+    assert page.evaluate("window.__cy.elements('.tlhide').length") == 0
+    # zweiter Lauf, Abbruch per Stopp-Knopf
+    btn.click()
+    page.wait_for_selector("#tl-box:not([hidden])")
+    page.locator("#tl-stop").click()
+    assert not page.locator("#tl-box").is_visible() and _tl_visible(page) == total
+
+
+def test_45b_zeitraffer_wellen_ansicht_und_reduziert(page):
+    open_inv(page, 8)  # ein Schritt: Wellen nach Grad
+    total = _tl_total(page)
+    page.locator("#tl-btn").click()
+    page.wait_for_selector("#tl-box:not([hidden])")
+    page.wait_for_timeout(300)
+    title = page.locator("#tl-title").inner_text()
+    assert re.match(r"Etappe 1 von 6 · \+\d+ Kanten?$", title), title
+    assert 0 < _tl_visible(page) < total
+    page.keyboard.press("Escape")
+    # respektiert die Ansicht: Nur Firmen
+    page.locator("#firm-btn").click()
+    page.wait_for_timeout(300)
+    firm_total = _tl_total(page)
+    assert firm_total < total
+    page.locator("#tl-btn").click()
+    page.wait_for_timeout(500)
+    assert 0 < _tl_visible(page) <= firm_total
+    page.keyboard.press("Escape")
+    assert _tl_visible(page) == firm_total
+    page.locator("#firm-btn").click()
+    page.wait_for_timeout(300)
+    # reduzierte Bewegung: trotzdem nacheinander
+    page.emulate_media(reduced_motion="reduce")
+    try:
+        page.locator("#tl-btn").click()
+        page.wait_for_selector("#tl-box:not([hidden])")
+        page.wait_for_timeout(300)
+        assert 0 < _tl_visible(page) < total
+        page.keyboard.press("Escape")
+        assert _tl_visible(page) == total
+    finally:
+        page.emulate_media(reduced_motion="no-preference")
+
+
+def test_46_quote_link(page):
+    open_inv(page, 8)
+
+    def ql(u, q):
+        return page.evaluate("([u, q]) => window.__quoteLink(u, q)", [u, q])
+
+    u = "https://example.com/a?x=1"
+    # kurzes Zitat komplett, Rand-Zeichen und Punkt entfernt
+    assert ql(u, "„Siemens liefert an BMW.“") == u + "#:~:text=Siemens%20liefert%20an%20BMW"
+    # genau 10 Wörter: noch komplett
+    ten = "eins zwei drei vier fünf sechs sieben acht neun zehn"
+    assert ql(u, ten) == u + "#:~:text=eins%20zwei%20drei%20vier%20f%C3%BCnf%20sechs%20sieben%20acht%20neun%20zehn"
+    # langes Zitat: erste 7 und letzte 4 Wörter
+    long_q = ten + " elf zwölf dreizehn vierzehn"
+    assert ql(u, long_q) == u + "#:~:text=eins%20zwei%20drei%20vier%20f%C3%BCnf%20sechs%20sieben,elf%20zw%C3%B6lf%20dreizehn%20vierzehn"
+    # Komma, Bindestrich, & und Klammern werden kodiert
+    r = ql(u, "Müller-Werke, Köln & Co (Ost) liefert an Meyer-Stahl, Essen, und weitere Partner in Europa, Asien-Pazifik")
+    start, end = r.split("#:~:text=")[1].split(",")
+    assert "%2D" in start and "%2C" in start and "%26" in start and "%28" in start
+    assert "-" not in start and "&" not in start and "(" not in start
+    assert end.endswith("Asien%2DPazifik") and "-" not in end
+    # vorhandenes # wird ersetzt
+    r = ql("https://example.com/a#abschnitt-2", "Kurzes Zitat hier")
+    assert r == "https://example.com/a#:~:text=Kurzes%20Zitat%20hier" and r.count("#") == 1
+    # Auslassung: längstes Stück
+    assert ql(u, "Kurz […] dies ist das deutlich längere Stück").endswith("#:~:text=dies%20ist%20das%20deutlich%20l%C3%A4ngere%20St%C3%BCck")
+    # leeres Zitat oder keine http-URL bleibt unverändert
+    assert ql(u, "  “ … ”  ") == u and ql("javascript:alert(1)", "abc") == "javascript:alert(1)"
+
+
+def _png_corner(page, path):
+    import base64
+    b64 = base64.b64encode(Path(path).read_bytes()).decode()
+    return page.evaluate("""async (b64) => {
+        const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+        const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+        const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+        return Array.from(x.getImageData(2, 2, 1, 1).data);
+    }""", b64)
+
+
+def test_47_karte_als_bild_export(page):
+    from datetime import date
+    open_inv(page, 28)
+    page.locator("#export-btn").click()
+    items = page.locator("#export-pop .menu-item").all_inner_texts()
+    assert any("Karte als Bild (PNG)" in t for t in items) and any("Ganze Karte als Bild" in t for t in items), items
+    with page.expect_download() as dl:
+        page.locator("#export-png").click()
+    assert dl.value.suggested_filename == f"recherchekarte-28-{date.today().isoformat()}.png"
+    p = dl.value.path()
+    assert Path(p).read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    light = _png_corner(page, p)
+    assert min(light[:3]) > 200, light
+    page.locator("#export-btn").click()
+    with page.expect_download() as dl2:
+        page.locator("#export-png-full").click()
+    assert dl2.value.suggested_filename.endswith(".png") and Path(dl2.value.path()).stat().st_size > 1000
+    # Dunkelmodus: dunkler Hintergrund
+    page.locator("#theme-btn").click()
+    try:
+        page.wait_for_timeout(300)
+        page.locator("#export-btn").click()
+        with page.expect_download() as dl3:
+            page.locator("#export-png").click()
+        dark = _png_corner(page, dl3.value.path())
+        assert max(dark[:3]) < 80, dark
+        shot(page, "47_export_dunkel")
+    finally:
+        page.locator("#theme-btn").click()
+        page.wait_for_timeout(200)
+
+
 def test_99_keine_konsolenfehler(page):
     assert page.errors == []
