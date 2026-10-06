@@ -26,6 +26,7 @@ Zum Ausdrucken, eine Seite. Live: https://recherche.td-sundermeyer.de (Basic Aut
 | 8 | Zeitfilter „Früher“ (dann „Alle“) | „Beziehungen tragen einen Zeitbezug: besteht sie noch oder ist sie historisch.“ | „Früher 14“: nur beendete Beziehungen bleiben sichtbar (z. B. frühere Lieferungen an Stellantis, GM) |
 | 9 | Reiter „Quellen“ | „Die Karte bildet ab, was die Suche fand. Das ist Selection Bias: andere Suchbegriffe, andere Karte.“ | Belege je Quelle, 23 von 33 Quellen gelesen, Klick hebt Kanten hervor |
 | 10 | Optional: „Zur Karte hinzufügen“ (kostet 1 bis 4 Cent), sonst Chip „+ Erweiterung“ | „Die Karte wächst, statt dass jede Frage bei null beginnt.“ | Neue Kanten hervorgehoben |
+| 10b | Knopf „Lagebild“ (oben, lila), bei Kernaussage 1 „Belege zeigen“ | „Auf Knopfdruck ein Lagebild wie für eine Beratung: Kernaussagen, Schlüsselakteure, Lücken. Jede Aussage hängt an geprüften Kanten, Aussagen ohne Beleg verwirft der Code.“ | Kernaussagen, „Belege zeigen“ fokussiert die Kanten, Fußzeile „N von M Kanten belastbar“, ca. 1 Cent |
 | 11 | „Export“, Bericht als Markdown | „Der Bericht nimmt Zitate und Quellen mit.“ | Datei öffnen |
 
 Getestet in Demo 28: die Pfade BMW–Volkswagen (Screenshots 03, 04, 11) und kein Pfad zwischen GM und BMW. Nicht live zeigen: „Welche Zulieferer haben Tesla früher beliefert und welche heute?“ (Graph ordnete den Zeitbezug in Demo 35 falsch zu, `docs/eval_v3.md` Frage 5).
@@ -47,9 +48,10 @@ Getestet in Demo 28: die Pfade BMW–Volkswagen (Screenshots 03, 04, 11) und kei
 | Entwicklung gesamt | 1,35 USD bei 1268 Modellaufrufen (04. bis 05.10.) | `llm_calls`, Summe |
 | Tiefe Recherche | 3 Runden, 212 Kanten, 94,8 % im größten Netz, 13,7 Cent | `demo/demo_tief.json` |
 | Vernetzung | Untersuchung 28: 72,7 % (9 Inseln) vor der Zusammenführung, 75,7 % danach. Demo 35: 85,5 % vor, 67,7 % nach der Erweiterung (5 Inseln) | `docs/fehler.md`, `demo/README.md`, stats_json |
-| Tests | 202 Unit-Tests grün, dazu E2E-Klicktest mit 44 Schritten | `pytest -q` am 06.10., `HANDOFF.md` |
-| Prompt-Versionen | 18 Einträge: Extraktion V1 bis V4 (V4 verworfen), Antwort A-V1 bis A-V5, Suche S-V1 bis S-V3, Zusammenführung R-V1 bis R-V3, Lückenprüfung G-V1 | `docs/prompts.md` |
+| Tests | 215 Unit-Tests grün, dazu E2E-Klicktest mit 48 Schritten | `pytest -q` am 06.10. abends, `HANDOFF.md` |
+| Prompt-Versionen | über 20 Einträge: Extraktion V1 bis V5 (V4 verworfen, V5 aktiv), Antwort A-V1 bis A-V5, Suche S-V1 bis S-V3, Zusammenführung R-V1 bis R-V3, Lückenprüfung G-V1 | `docs/prompts.md` |
 | Qualitätsprobe | „belegt“: 14 von 22 Kanten inhaltlich getragen (64 %), „unscharf“: 0 von 11 | `docs/qualitaet.md` (KI-Richter, Stichprobe) |
+| Extraktion V5 | nicht getragene Kanten Küche 14 → 4, Batterie 22 → 7 bei gleichen Kosten | `docs/prompts.md`, `scripts/extract_compare.py` |
 | Gate 2 | erkennt 14 von 15 schlechten Kanten, verwirft 0 von 14 guten, 2 bis 3 Cent je Untersuchung | `docs/qualitaet.md`, Abschnitt Gate 2 |
 | Ohne Quellen | nur ca. 1/3 der Modellaussagen belegbar, 10 % widersprechen, 3 von 5 genannten Links tot | `docs/baseline.md` |
 | RAG gegen Graph | V3: RAG 2 korrekt, 3 teilweise, 1 falsch. Graph 3, 2, 1. V2: RAG 3, 2, 1, Graph 4, 2, 0 | `docs/eval_v3.md`, `docs/eval_v2.md` |

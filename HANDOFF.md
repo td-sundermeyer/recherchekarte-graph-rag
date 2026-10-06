@@ -45,6 +45,7 @@ Stand: 2026-10-06 abends | Zuletzt: Claude Code (Opus als Planer, Arbeit über S
 - Wow-Runde am 06.10. morgens deployt.
 - 06.10. abends (nach Dorians Kritik: Kanten „trägt nicht“, Antworten nicht direkt, Modi unklar, kein großes Netz): **Tiefe Recherche** (Tiefe 1 bis 3, automatische Erweiterungsrunden, Demo `demo/demo_tief.json`: 212 Kanten, 94,8 % im größten Netz, 13,7 Cent), **Untersuchungen löschen** (DELETE plus Dialog), **Antwort-Prompt A-V5** (direkte Kurzantwort, Kontext in Klartext), Ansicht **„Verlässlich“** als Standard (blendet von Gate 2 verworfene Kanten aus, Zähler), **Moduskarten** mit Beispiel („Dem Netz folgen / Textstellen suchen / Beides vergleichen“), „× Antwort schließen“ plus Esc, **Dunkelmodus**, Legende 50 % größer.
 - Tests: 202 Unit-Tests, 44 E2E-Schritte grün. Commit `7f2e36d`, mit Dorians Freigabe deployt.
+- 06.10. spätabends: **Extraktion V5** (nur Eigennamen, keine Wettbewerberlisten; gemessen mit Gate 2 auf gleichen Abschnitten: Küche 14 → 4, Batterie 22 → 7 nicht getragene Kanten, `scripts/extract_compare.py`), **Lagebild** (`app/briefing.py`, Knopf oben, Kernaussagen mit Belegpflicht, ca. 1 Cent, Cache je Kartenstand, auch im Bericht), **„Jetzt prüfen“** (Gate 2 nachträglich für alte Untersuchungen, live haben 1 bis 7 noch keine Prüfung), **„Nur Firmen“**. 215 Unit-Tests, 48 E2E-Schritte grün. Commit `359783b`, deployt. Screenshots 17 bis 21.
 
 ## Lokal starten
 - `.venv\Scripts\python -m uvicorn app.main:app --port 8000`, dann http://127.0.0.1:8000
@@ -56,7 +57,7 @@ Stand: 2026-10-06 abends | Zuletzt: Claude Code (Opus als Planer, Arbeit über S
 - OpenAI-Kosten Entwicklung gesamt laut `llm_calls`: ca. 1,06 USD (Stand 05.10. nachmittags, plus wenige Cent aus frühen CLI-Läufen ohne DB).
 
 ## Prompt-Versionen
-Extraktion V3, Antwort A-V5, Suche S-V3, Zusammenführung R-V3, Gate 2 V-V1. Siehe `docs/prompts.md`.
+Extraktion V5, Antwort A-V5, Lagebild B-V2, Suche S-V3, Zusammenführung R-V3, Gate 2 V-V1. Siehe `docs/prompts.md`.
 
 ## Bekannte Schwächen (bewusst, Bauplan: nach dem Kurs)
 - Entitätsauflösung einfach (Abkürzungen wie TSMC und Taiwan Semiconductor Manufacturing getrennt).
