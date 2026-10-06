@@ -269,6 +269,80 @@ def ask(inv_id: int, body: AskBody):
         raise HTTPException(502, llm.safe_error(e))
 
 
+@app.post("/api/investigations/{inv_id}/verify")
+def verify_investigation_endpoint(inv_id: int):
+    """Holt die inhaltliche Prüfung (Gate 2) für Kanten ohne Urteil nach. Läuft synchron (bis etwa eine Minute)."""
+    from . import verify as verify_mod
+    row = next((r for r in db.list_investigations() if r["id"] == inv_id), None)
+    if row is None:
+        raise HTTPException(404, f"Untersuchung {inv_id} nicht gefunden")
+    if row["status"] == "laeuft" or row.get("extending"):
+        raise HTTPException(409, "Die Untersuchung läuft noch und kann gerade nicht geprüft werden.")
+    try:
+        check_total_budget(get_settings())
+    except TotalBudgetExceeded as e:
+        raise HTTPException(402, str(e))
+    try:
+        return verify_mod.verify_investigation(inv_id, get_settings())
+    except llm.BudgetExceeded as e:
+        raise HTTPException(402, f"Kostenbremse: {e}")
+    except Exception as e:
+        raise HTTPException(502, llm.safe_error(e))
+
+
+class BriefingBody(BaseModel):
+    force: bool = False
+
+
+def _busy(inv_id: int) -> bool:
+    row = next((r for r in db.list_investigations() if r["id"] == inv_id), None)
+    return bool(row and (row["status"] == "laeuft" or row.get("extending")))
+
+
+@app.post("/api/investigations/{inv_id}/briefing")
+def create_briefing(inv_id: int, body: BriefingBody | None = None):
+    """Lagebild (Analysten-Zusammenfassung mit Belegpflicht). Aus dem Cache, solange die Karte gleich bleibt."""
+    from . import briefing as briefing_mod
+    _require(inv_id)
+    if _busy(inv_id):
+        raise HTTPException(409, "Die Untersuchung läuft noch. Das Lagebild ist danach möglich.")
+    try:
+        return briefing_mod.build_briefing(inv_id, get_settings(), force=bool(body and body.force))
+    except KeyError as e:
+        raise HTTPException(404, str(e.args[0]))
+    except TotalBudgetExceeded as e:
+        raise HTTPException(402, str(e))
+    except llm.BudgetExceeded as e:
+        raise HTTPException(402, f"Kostenbremse: {e}")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        raise HTTPException(502, llm.safe_error(e))
+
+
+def _cached_briefing(inv_id: int) -> dict | None:
+    """Gespeichertes Lagebild, wenn es zum aktuellen Kartenstand passt. Kein LLM. KeyError, wenn die Untersuchung fehlt."""
+    from . import briefing as briefing_mod
+    data = db.load_investigation(inv_id, with_relevance=False)
+    sig = briefing_mod.signature(data["relations"])
+    con = db.connect()
+    try:
+        return briefing_mod._cached(con, inv_id, sig)
+    finally:
+        con.close()
+
+
+@app.get("/api/investigations/{inv_id}/briefing")
+def get_briefing(inv_id: int):
+    try:
+        hit = _cached_briefing(inv_id)
+    except KeyError as e:
+        raise HTTPException(404, str(e.args[0]))
+    if hit is None:
+        raise HTTPException(404, "kein aktuelles Lagebild")
+    return hit
+
+
 @app.get("/api/investigations/{inv_id}/path")
 def entity_path(inv_id: int, a: int, b: int):
     """Pfade zwischen zwei Entitäten (bis 6 Stationen, höchstens 3 Pfade) für die Oberfläche."""
@@ -344,7 +418,11 @@ def report(inv_id: int):
         data = db.load_investigation(inv_id, with_relevance=False)
     except KeyError as e:
         raise HTTPException(404, str(e.args[0]))
-    return Response(build_report(data), media_type="text/markdown; charset=utf-8",
+    try:
+        brief = _cached_briefing(inv_id)
+    except Exception:  # der Bericht darf nie am Lagebild scheitern
+        brief = None
+    return Response(build_report(data, briefing=brief), media_type="text/markdown; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="recherche-{inv_id}.md"'})
 
 

@@ -78,7 +78,8 @@
     core: true, revealed: new Set(), openB: new Set(), comps: [], compOf: new Map(), bundles: new Map(), bundleOf: new Map(), inq: new Set(),
     entRel: new Map(), beleg: "overview", sugg: null, suggFor: null,
     time: "all", progShown: false, prog: null, extRun: null, runId: null, relsOf: new Map(), lastReq: null, opener: null,
-    story: null, surp: null, surpFor: null, surpCache: new Map(), countUp: false };
+    story: null, surp: null, surpFor: null, surpCache: new Map(), countUp: false, firmsOnly: false, verifying: false };
+  try { S.firmsOnly = localStorage.getItem("rk_firms") === "1"; } catch (_) { /* Speicher nicht verfügbar */ }
   function syncPalette() {
     P = THEME[theme()];
     ACC = P.acc; TRACK = P.track;
@@ -339,12 +340,12 @@
   }
   // Zurück zur Startseite, ohne Untersuchung
   function showStart() {
-    stopStory(true); stopFlow(); clearTimeout(S.pulseT); hideTip();
+    stopStory(true); stopFlow(); clearTimeout(S.pulseT); hideTip(); closeBrief(true);
     if (S.cy) { S.cy.destroy(); S.cy = null; }
     window.__cy = null;
     S.id = null; S.data = null; S.latest = []; S.focus = null; S.extending = null; S.peek = new Set(); S.peekN = new Set();
     $("progress").hidden = true; S.progShown = false; $("focus-chip").hidden = true; $("connect-bar").hidden = true;
-    for (const id of ["filter-wrap", "export-wrap", "connect-btn", "time-wrap", "view-wrap", "head-steps", "core-row", "metrics", "search-box", "legend-box", "zoom-box", "extend-err"]) $(id).hidden = true;
+    for (const id of ["brief-btn", "filter-wrap", "export-wrap", "connect-btn", "time-wrap", "view-wrap", "firm-btn", "verify-hint", "head-steps", "core-row", "metrics", "search-box", "legend-box", "zoom-box", "extend-err"]) $(id).hidden = true;
     $("head-q").textContent = "Keine Untersuchung geöffnet"; $("head-q").title = ""; $("head-sub").textContent = "";
     document.title = "Recherchekarte";
     if (location.hash) history.replaceState(null, "", location.pathname + location.search);
@@ -634,8 +635,20 @@
   const opOf = (rel) => (isNum(rel) ? Math.max(0.35, Math.min(1, 0.35 + 0.65 * rel)) : 1);
   // fraglich: unbelegt oder von der KI-Prüfung als "trägt nicht" eingestuft (außer von Hand bestätigt)
   const questionable = (r) => r.user_decision !== "bestaetigt" && (r.status === "unbelegt" || r.verify_verdict === "traegt_nicht");
-  const viewHidden = (r) => S.view === "reliable" && questionable(r) && !S.peek.has(r.id);
-  const viewRels = () => (S.data ? (S.view === "reliable" ? S.data.relations.filter((r) => !questionable(r)) : S.data.relations) : []);
+  // Ansicht „Nur Firmen“: Produkte, Technologien und sonstige Personen kommen nicht in die Karte (vor Kernnetz, Komponenten und Bündeln)
+  const NON_FIRM = new Set(["produkt", "technologie", "person_sonstiges"]);
+  const firmHiddenType = (t) => S.firmsOnly && NON_FIRM.has(t);
+  let typeMapFor = null, typeMap = null;
+  const firmHiddenId = (id) => {
+    if (!S.firmsOnly || !S.data) return false;
+    if (typeMapFor !== S.data.entities) { typeMapFor = S.data.entities; typeMap = new Map(typeMapFor.map((e) => [e.id, e.type])); }
+    return NON_FIRM.has(typeMap.get(Number(id)));
+  };
+  const firmEdge = (r) => S.firmsOnly && (firmHiddenId(r.subject_id) || firmHiddenId(r.object_id));
+  const viewHidden = (r) => !S.peek.has(r.id) && ((S.view === "reliable" && questionable(r)) || firmEdge(r));
+  const viewRels = () => (S.data ? S.data.relations.filter((r) => !(S.view === "reliable" && questionable(r)) && !firmEdge(r)) : []);
+  // Kanten ohne inhaltliche Prüfung (Gate 2), die geprüft werden können (wie pending_edges im Server)
+  const unchecked = (r) => r.status !== "unbelegt" && !r.verify_verdict && r.user_decision !== "verworfen";
   function prepareGraph() {
     const { entities } = S.data;
     const relations = viewRels();
@@ -772,9 +785,13 @@
   }
   function zoomToEles(eles, pad, maxZ) {
     if (!S.cy || !eles || eles.empty()) return;
-    const bb = eles.boundingBox({ includeLabels: false }), w = S.cy.width(), h = S.cy.height();
+    const bb = eles.boundingBox({ includeLabels: false }), h = S.cy.height();
+    // liegt das Lagebild links über der Karte, nur die freie Fläche rechts davon nutzen
+    const bx = $("brief"), inset = bx && !bx.hidden && S.brief ? Math.min(bx.offsetLeft + bx.offsetWidth, S.cy.width() * 0.7) : 0;
+    const w = S.cy.width() - inset;
     const z = Math.max(S.cy.minZoom(), Math.min(maxZ || 1.3, w / (bb.w + 2 * pad), h / (bb.h + 2 * pad)));
-    S.cy.animate({ zoom: z, center: { eles } }, { duration: reduced() ? 0 : 550, easing: "ease-in-out-cubic" });
+    const opt = inset ? { zoom: z, pan: { x: inset + w / 2 - (bb.x1 + bb.w / 2) * z, y: h / 2 - (bb.y1 + bb.h / 2) * z } } : { zoom: z, center: { eles } };
+    S.cy.animate(opt, { duration: reduced() ? 0 : 550, easing: "ease-in-out-cubic" });
   }
 
   // ---- Texte: Sätze, Plaketten, Zusammenfassung ----
@@ -872,7 +889,7 @@
   async function openInvestigation(id) {
     try {
       const data = await api("/api/investigations/" + id);
-      S.id = id; S.data = data; S.latest = []; S.extending = null; $("connect-bar").hidden = true;
+      closeBrief(true); S.id = id; S.data = data; S.latest = []; S.extending = null; $("connect-bar").hidden = true;
       S.hidden = { type: new Set(), pred: new Set(), status: new Set() }; S.hideRej = false; S.hideIso = true; S.time = "all";
       S.core = true; S.revealed = new Set(); S.openB = new Set(); S.openIslands = false; S.sugg = null; S.suggFor = null;
       S.view = "reliable"; S.peek = new Set(); S.peekN = new Set(); S.countUp = true; stopStory(true);
@@ -945,10 +962,72 @@
     const nQ = S.data ? S.data.relations.filter(questionable).length : 0;
     wrap.hidden = !nQ;
     for (const b of wrap.querySelectorAll(".seg-btn")) { const on = b.dataset.view === S.view; b.classList.toggle("active", on); b.setAttribute("aria-pressed", String(on)); }
+    renderFirmBar();
+    renderVerifyHint();
     const note = $("view-note"); clear(note);
     if (!nQ) return;
     note.append(el("b", { text: String(nQ) }), " " + (nQ === 1 ? "fragliche Kante " : "fragliche Kanten ") + (S.view === "reliable" ? "ausgeblendet" : "eingeblendet"));
     note.title = "Fraglich heißt: unbelegt oder von der KI-Prüfung als „trägt nicht“ eingestuft";
+  }
+  function renderFirmBar() {
+    const b = $("firm-btn");
+    if (!b) return;
+    const n = S.data ? S.data.entities.filter((e) => NON_FIRM.has(e.type)).length : 0;
+    b.hidden = !n;
+    b.classList.toggle("active", S.firmsOnly); b.setAttribute("aria-pressed", String(S.firmsOnly));
+    b.title = "Blendet Produkte, Technologien und sonstige Personen (" + n + ") samt ihrer Kanten aus, übrig bleibt das Firmennetz";
+  }
+  function setFirms(on) {
+    if (!S.data || S.firmsOnly === on) return;
+    S.firmsOnly = on;
+    try { localStorage.setItem("rk_firms", on ? "1" : "0"); } catch (_) { /* Speicher nicht verfügbar */ }
+    S.peek = new Set(); S.peekN = new Set(); S.revealed = new Set(); S.openB = new Set(); S.openIslands = false;
+    S.surpCache.delete(S.id);
+    prepareGraph();
+    renderHead(); renderFilters(); renderMap(); resetBeleg();
+    announce(on ? "Nur Firmen eingeschaltet" : "Nur Firmen ausgeschaltet");
+  }
+  // Hinweis auf Kanten ohne inhaltliche Prüfung mit Knopf zum Nachholen (kostet etwa 0,03 Cent je Kante)
+  function renderVerifyHint() {
+    const box = $("verify-hint");
+    if (!box) return;
+    const n = S.data ? S.data.relations.filter(unchecked).length : 0;
+    box.hidden = !n && !S.verifying;
+    if (box.hidden) { clear(box); return; }
+    if (S.verifying) return;
+    clear(box);
+    const cost = Math.max(1, Math.round(n * 0.03));
+    box.append(el("span", { class: "vh-text", text: (n === 1 ? "1 Kante ist" : n + " Kanten sind") + " noch nicht inhaltlich geprüft." }),
+      el("button", { type: "button", class: "btn small", id: "verify-btn", text: "Jetzt prüfen (ca. " + cost + " Cent)",
+        title: "Die KI-Prüfung (nano) liest die Zitate nach. Das Ergebnis ändert nur die Ansicht Verlässlich, nicht den Status.", onclick: runVerify }));
+  }
+  async function runVerify() {
+    const id = S.id, box = $("verify-hint");
+    if (!id || S.verifying) return;
+    S.verifying = true;
+    clear(box); box.hidden = false;
+    box.append(el("span", { class: "vh-text", text: "Prüfe … (dauert bis zu einer Minute)" }), el("button", { type: "button", class: "btn small", id: "verify-btn", text: "Prüfe …", disabled: true }));
+    try {
+      const res = await post("/api/investigations/" + id + "/verify", {});
+      S.verifying = false;
+      const d = res.distribution || {};
+      if (S.id === id) {
+        const data = await api("/api/investigations/" + id);
+        if (S.id === id) {
+          const snap = snapshotExt(id);
+          S.data = data; S.surpCache.delete(id);
+          S.peek = new Set(); S.peekN = new Set();
+          prepareGraph();
+          renderHead(); renderFilters(); renderMap({ prev: snap }); renderHistory(); renderScope(); resetBeleg();
+        }
+      }
+      toast("Geprüft: " + (d.traegt || 0) + " tragen, " + (d.teilweise || 0) + " teilweise, " + (d.traegt_nicht || 0) + " tragen nicht"
+        + (res.failed ? " (" + res.failed + " ohne Urteil)" : ""), "ok");
+    } catch (e) {
+      S.verifying = false;
+      if (S.data && S.id === id) renderVerifyHint();
+      toast("Prüfung fehlgeschlagen: " + friendlyError(e));
+    }
   }
   function clearPeek() {
     if (!S.peek.size && !S.peekN.size) return;
@@ -1038,7 +1117,7 @@
     cy.batch(() => {
       cy.nodes("[type]").forEach((n) => {
         const id = Number(n.id().slice(1)), b = S.bundleOf.get(id);
-        n.toggleClass("fhide", S.hidden.type.has(n.data("type")) || !compVisible(id) || !!(b && !b.open));
+        n.toggleClass("fhide", S.hidden.type.has(n.data("type")) || (firmHiddenType(n.data("type")) && !S.peekN.has(id)) || !compVisible(id) || !!(b && !b.open));
       });
       for (const r of S.data.relations) {
         const e = cy.getElementById("k" + r.id);
@@ -1113,7 +1192,7 @@
     $("head-q").title = inv.question;
     document.title = "Recherchekarte · " + cut(inv.question, 60);
     $("head-sub").textContent = [fmtDate(inv.created_at, false), "Untersuchung " + inv.id].join(" · ") + (inv.prompt_version ? " · Prompt " + inv.prompt_version : "");
-    $("filter-wrap").hidden = false; $("export-wrap").hidden = false; $("connect-btn").hidden = false;
+    $("brief-btn").hidden = false; $("filter-wrap").hidden = false; $("export-wrap").hidden = false; $("connect-btn").hidden = false;
     const xe = $("extend-err");
     xe.hidden = !inv.last_extend_error;
     clear(xe);
@@ -1136,7 +1215,7 @@
     const checked = relations.filter((r) => verdictOf(r)), nTr = checked.filter((r) => r.verify_verdict === "traegt").length;
     const nBelTr = relations.filter((r) => r.status === "belegt" && r.verify_verdict === "traegt").length;
     m.append(
-      tile("Kanten", nView, "", nView < total ? "von " + total : "", S.view === "reliable" && nView < total ? "Verlässliche Ansicht: fragliche Kanten sind ausgeblendet" : undefined),
+      tile("Kanten", nView, "", nView < total ? "von " + total : "", nView < total ? [S.view === "reliable" ? "Verlässliche Ansicht: fragliche Kanten sind ausgeblendet" : "", S.firmsOnly ? "Nur Firmen: Kanten zu Produkten und Technologien sind ausgeblendet" : ""].filter(Boolean).join("\n") : undefined),
       tile("Belegt", c.belegt, "ok", pct(c.belegt), (gate || "Zitat wörtlich in der Quelle") + (checked.length ? "\ndavon inhaltlich tragend: " + nBelTr : "")),
       // Anteil tragender Kanten unter den geprüften (aussagekräftiger als der Prüfanteil, 06.10.)
       ...(checked.length ? [tile("Inhalt trägt", nTr, "ok", Math.round((nTr / checked.length) * 100) + " %", "KI-Prüfung (nano): " + checked.length + " von " + total
@@ -1665,6 +1744,7 @@
     S.flow = requestAnimationFrame(step);
   }
   function markStepChips() {
+    markBriefBtns();
     for (const c of document.querySelectorAll(".step-chip")) c.classList.toggle("on", !!S.focus && S.focus.stepId === Number(c.dataset.step));
     markSources();
   }
@@ -1680,7 +1760,7 @@
     const allRids = [...new Set([...(spec.rels || []), ...(spec.paths || []).flat()])];
     if (spec.peek !== false) {
       let pk = false;
-      for (const rid of allRids) { const r = relById(rid); if (r && viewHidden(r)) { S.peek.add(r.id); pk = true; } }
+      for (const rid of allRids) { const r = relById(rid); if (r && viewHidden(r)) { S.peek.add(r.id); if (firmEdge(r)) { S.peekN.add(r.subject_id); S.peekN.add(r.object_id); } pk = true; } }
       for (const id of spec.nodes || []) { if (!S.peekN.has(id)) { S.peekN.add(id); pk = true; } }
       if (pk) applyFilters();
     }
@@ -1792,6 +1872,106 @@
     S.cy.animate({ center: { eles: n } }, { duration: reduced() ? 0 : 250 });
   }
 
+  // ---- Lagebild (Analysten-Zusammenfassung mit Belegpflicht) ----
+  function sparkIcon(size) {
+    const ns = "http://www.w3.org/2000/svg";
+    const s = document.createElementNS(ns, "svg");
+    s.setAttribute("viewBox", "0 0 20 20"); s.setAttribute("width", size || 16); s.setAttribute("height", size || 16); s.setAttribute("aria-hidden", "true");
+    const g = document.createElementNS(ns, "g");
+    g.setAttribute("fill", "none"); g.setAttribute("stroke", "currentColor"); g.setAttribute("stroke-width", "1.7"); g.setAttribute("stroke-linecap", "round"); g.setAttribute("stroke-linejoin", "round");
+    for (const d of ["M8.5 3 10 7.6l4.5 1.6-4.5 1.6L8.5 15.4 7 10.8 2.5 9.2 7 7.6z", "M15.5 2.5v3M14 4h3M15.5 13.5v3M14 15h3"]) { const p = document.createElementNS(ns, "path"); p.setAttribute("d", d); g.append(p); }
+    s.append(g);
+    return s;
+  }
+  function briefShell(...kids) {
+    const box = $("brief"); clear(box);
+    box.append(el("div", { class: "brief-bar" }, el("span", { class: "brief-tag" }, sparkIcon(15), " Lagebild"),
+      el("button", { type: "button", class: "btn icon ghost brief-close", "aria-label": "Lagebild schließen", title: "Schließen (Esc)", onclick: () => closeBrief(), text: "×" })));
+    box.append(el("div", { class: "brief-scroll" }, kids.flat()));
+    box.hidden = false;
+  }
+  function closeBrief(silent) {
+    S.briefReq = (S.briefReq || 0) + 1;
+    const box = $("brief");
+    if (box) box.hidden = true;
+    if (S.focus && S.brief && S.focus.src === S.brief) clearFocus(!!silent);
+    S.brief = null;
+    const b = $("brief-btn"); if (b) b.setAttribute("aria-expanded", "false");
+  }
+  function markBriefBtns() {
+    for (const b of document.querySelectorAll("#brief .brief-show")) b.setAttribute("aria-pressed", String(!!(S.focus && S.brief && S.focus.src === S.brief && S.focus.briefKey === b.dataset.key)));
+  }
+  function showBriefEdges(key, edges, label) {
+    if (!S.cy || !S.brief) return;
+    const rels = new Set(edges.filter((id) => relById(id)));
+    if (!rels.size || !setFocus({ rels, paths: [], src: S.brief, briefKey: key, peek: true, chipText: label + " · " + plural(rels.size, "Beleg", "Belege") })) {
+      clearFocus(true); toast("Diese Kanten sind ausgeblendet. Prüfe die Filter.");
+    }
+    markBriefBtns();
+  }
+  function renderBrief(b) {
+    S.brief = b;
+    let n = 0;
+    const delay = () => ({ style: "--i:" + (n++) });
+    const showBtn = (key, edges, label, text) => el("button", { type: "button", class: "btn small brief-show", "data-key": key, "aria-pressed": "false",
+      title: "Hebt genau diese Kanten auf der Karte hervor", onclick: () => showBriefEdges(key, edges, label) }, text);
+    const sec = (title, kids, cls) => el("section", { class: "brief-sec " + (cls || "") }, el("h4", { text: title }), kids);
+    const parts = [el("h3", Object.assign({ class: "brief-head in" }, delay()), b.headline)];
+    if ((b.findings || []).length) parts.push(sec("Kernaussagen", b.findings.map((f, i) => el("div", Object.assign({ class: "brief-card in" }, delay()),
+      el("span", { class: "no", text: String(i + 1) }),
+      el("div", { class: "bc-body" }, el("p", { text: f.text }), showBtn("f" + i, f.edges, "Kernaussage " + (i + 1), "Belege zeigen (" + f.edges.length + ")"))))));
+    if ((b.players || []).length) parts.push(sec("Schlüsselakteure", el("div", { class: "brief-chips" }, b.players.map((p) =>
+      el("button", Object.assign({ type: "button", class: "brief-chip player in", title: "Knoten auf der Karte wählen", onclick: () => focusEntity(p.entity_id) }, delay()),
+        el("b", { text: p.name }), " · ", el("span", { text: p.role }))))));
+    if ((b.connections || []).length) parts.push(sec("Versteckte Verbindungen", b.connections.map((c, i) => el("div", Object.assign({ class: "brief-card conn in" }, delay()),
+      el("span", { class: "no" }, sparkIcon(12)),
+      el("div", { class: "bc-body" }, el("p", { text: c.text }), showBtn("c" + i, c.edges, "Versteckte Verbindung", "Auf Karte zeigen"))))));
+    if ((b.gaps || []).length) parts.push(sec("Lücken", el("ul", { class: "brief-gaps" }, b.gaps.map((g) => el("li", Object.assign({ class: "in" }, delay()),
+      el("span", { class: "gap-ico", "aria-hidden": "true", text: "!" }), el("span", { text: g })))), "gaps"));
+    if ((b.next_questions || []).length) parts.push(sec("Nächste Fragen", el("div", { class: "brief-chips" }, b.next_questions.map((q) =>
+      el("button", Object.assign({ type: "button", class: "brief-chip question in", title: "In das Fragefeld übernehmen", onclick: () => {
+        $("aq").value = q; switchTab("fragen"); openDrawer(); $("aq").focus();
+      } }, delay()), q)))));
+    const foot = ["Jede Aussage verweist auf geprüfte Kanten.", (b.n_usable || 0) + " von " + (b.n_total || 0) + " Kanten belastbar",
+      b.model || "", b.created_at ? "erstellt " + fmtDate(b.created_at, true) : "", ((b.cost_usd || 0) * 100).toFixed(1).replace(".", ",") + " Cent"].filter(Boolean);
+    parts.push(el("footer", { class: "brief-foot" }, el("p", { class: "small-text muted", text: foot.join(" · ") }),
+      b.dropped > 0 ? el("p", { class: "small-text muted", text: plural(b.dropped, "Aussage", "Aussagen") + " ohne Beleg verworfen" }) : null,
+      el("button", { type: "button", class: "btn small brief-renew", text: "Neu erstellen", title: "Erstellt das Lagebild neu (ca. 1 Cent)", onclick: () => loadBrief(true) })));
+    briefShell(parts);
+    $("brief").querySelector(".brief-scroll").scrollTop = 0;
+  }
+  function briefLoading() {
+    briefShell(el("div", { class: "brief-loading", role: "status" }, el("span", { class: "spin", "aria-hidden": "true" }),
+      el("p", {}, el("b", { text: "Lagebild wird erstellt …" })), el("p", { class: "small-text muted", text: "ca. 10 Sekunden, ca. 1 Cent" }),
+      el("div", { class: "skel" }), el("div", { class: "skel s2" }), el("div", { class: "skel s3" })));
+  }
+  async function loadBrief(force) {
+    if (!S.id || !S.cy) return;
+    const id = S.id, req = (S.briefReq = (S.briefReq || 0) + 1);
+    if (S.focus && S.brief && S.focus.src === S.brief) clearFocus(true);
+    S.brief = null;
+    $("connect-bar").hidden = true;
+    $("brief-btn").setAttribute("aria-expanded", "true");
+    const ok = () => req === S.briefReq && S.id === id;
+    try {
+      briefLoading();
+      if (!force) {
+        try {
+          const hit = await api("/api/investigations/" + id + "/briefing");
+          if (!ok()) return;
+          renderBrief(hit); return;
+        } catch (e) { if (!ok()) return; if (e.status !== 404) throw e; }
+      }
+      const b = await post("/api/investigations/" + id + "/briefing", { force: !!force });
+      if (!ok()) return;
+      renderBrief(b);
+    } catch (e) {
+      if (!ok()) return;
+      closeBrief(true);
+      toast("Lagebild fehlgeschlagen: " + friendlyError(e), undefined, { label: "Erneut versuchen", fn: () => loadBrief(force) });
+    }
+  }
+
   // ---- Antwort abspielen (Story-Modus) ----
   const playButton = (fn) => el("button", { type: "button", class: "btn small play-btn", onclick: fn,
     title: "Spielt die Verbindung Kante für Kante auf der Karte ab" }, el("span", { "aria-hidden": "true", text: "▶" }), " Abspielen");
@@ -1825,7 +2005,7 @@
     clearPreview(); clearFocus(true); resetHighlight(); hoverNode(null);
     reveal(plan.stops.flatMap((s) => [s.from, s.to]));
     let pk = false;
-    for (const s of plan.stops) { const r = relById(s.rid); if (r && viewHidden(r)) { S.peek.add(r.id); pk = true; } }
+    for (const s of plan.stops) { const r = relById(s.rid); if (r && viewHidden(r)) { S.peek.add(r.id); if (firmEdge(r)) { S.peekN.add(r.subject_id); S.peekN.add(r.object_id); } pk = true; } }
     if (pk) applyFilters();
     S.cy.resize();
     const stops = plan.stops.filter((s) => { const e = S.cy.getElementById("k" + s.rid); return e.nonempty() && !e.hasClass("fhide"); });
@@ -2187,7 +2367,7 @@
     if (!q || !S.cy) return [];
     return S.data.entities.filter((e) => {
       const n = S.cy.getElementById("e" + e.id);
-      if (n.empty() || S.hidden.type.has(e.type) || (S.hideIso && !(S.deg.get(e.id) || 0))) return false;
+      if (n.empty() || S.hidden.type.has(e.type) || (firmHiddenType(e.type) && !S.peekN.has(e.id)) || (S.hideIso && !(S.deg.get(e.id) || 0))) return false;
       return e.name.toLowerCase().includes(q) || (e.aliases || []).some((a) => String(a).toLowerCase().includes(q));
     }).slice(0, 7);
   }
@@ -2353,7 +2533,14 @@
     const ts = TYPE_STYLE[e.type];
     const rels = S.data.relations.filter((r) => r.subject_id === e.id || r.object_id === e.id);
     const aliases = e.aliases || [];
-    const sum = summaryOf(e);
+    const sum0 = summaryOf(e);
+    // Nur Firmen: Nachbarn vom Typ Produkt, Technologie, sonstige Person stehen nicht in der Karte, sie kommen in eine eigene Zeile
+    const hiddenNb = [];
+    const sum = {};
+    for (const k of Object.keys(sum0)) {
+      if (!Array.isArray(sum0[k])) { sum[k] = sum0[k]; continue; }
+      sum[k] = sum0[k].filter((x) => { if (!firmHiddenId(x.id)) return true; if (!hiddenNb.some((h) => h.id === x.id)) hiddenNb.push(x); return false; });
+    }
     const keys = [...GROUP_ORDER, ...Object.keys(sum).filter((k) => !GROUP_ORDER.includes(k))].filter((k) => Array.isArray(sum[k]) && sum[k].length);
     const panel = el("div", { class: "node-panel" });
     panel.append(
@@ -2377,7 +2564,12 @@
       }
       sumBox.append(el("div", { class: "sum-row" }, el("div", { class: "sum-k", text: GROUP_LABEL[k] || (k[0].toUpperCase() + k.slice(1).replace(/_/g, " ")) }), vbox));
     }
-    if (!keys.length) sumBox.append(el("p", { class: "muted", text: "Keine Verbindungen." }));
+    if (hiddenNb.length) {
+      const names = hiddenNb.slice(0, 8).map((x) => x.name).join(", ");
+      sumBox.append(el("div", { class: "sum-row" },
+        el("div", { class: "sum-v firm-hid", text: "Produkte und Technologien: " + names + (hiddenNb.length > 8 ? " und " + (hiddenNb.length - 8) + " weitere" : "") })));
+    }
+    if (!keys.length && !hiddenNb.length) sumBox.append(el("p", { class: "muted", text: "Keine Verbindungen." }));
     panel.append(sumBox,
       el("div", { class: "node-actions" },
         el("button", { type: "button", class: "btn small", text: "Verbindung zu …", title: "Zeigt, wie " + e.name + " mit einer anderen Firma zusammenhängt",
@@ -2881,6 +3073,7 @@
       });
     } catch (_) { /* ältere Browser */ }
     for (const b of document.querySelectorAll("#view-seg .seg-btn")) b.addEventListener("click", () => setView(b.dataset.view));
+    $("firm-btn").addEventListener("click", () => setFirms(!S.firmsOnly));
     $("del-ok").addEventListener("click", confirmDelete);
     $("del-cancel").addEventListener("click", closeDel);
     $("del-close").addEventListener("click", closeDel);
@@ -2888,6 +3081,7 @@
     $("del-modal").addEventListener("keydown", (ev) => trapTab(ev, $("del-modal")));
     $("new-form").addEventListener("submit", startNew);
     for (const b of document.querySelectorAll("#modal-mode .seg-btn")) b.addEventListener("click", () => setModalMode(b.dataset.mm));
+    $("brief-btn").addEventListener("click", () => { if ($("brief").hidden) loadBrief(false); else closeBrief(); });
     $("connect-btn").addEventListener("click", () => { if ($("connect-bar").hidden) openConnect(null); else $("connect-bar").hidden = true; });
     $("connect-close").addEventListener("click", () => { $("connect-bar").hidden = true; });
     $("connect-go").addEventListener("click", runConnect);
@@ -2946,6 +3140,7 @@
       else if (!$("modal").hidden) closeModal(); else if (!$("filter-pop").hidden) closeFilter();
       else if (!$("export-pop").hidden) closeExport();
       else if (!$("connect-bar").hidden) $("connect-bar").hidden = true;
+      else if (!$("brief").hidden) closeBrief();
       else if (S.focus && S.latest.includes(S.focus.src)) closeAllAnswers();
       else if (S.focus) clearFocus(false);
       else if (S.cy && S.cy.elements(":selected").nonempty()) { S.cy.elements().unselect(); resetHighlight(); clearPeek(); resetBeleg(); }

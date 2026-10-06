@@ -1,4 +1,4 @@
-PROMPT_VERSION = "V3"
+PROMPT_VERSION = "V5"
 
 EXTRACT_SYSTEM_V1 = """You extract business relationships from a text passage for a research map.
 
@@ -117,7 +117,20 @@ zeitbezug describes whether the RELATIONSHIP still holds, not when it started:
 - unklar: the text gives no indication.
 """
 
-EXTRACT_SYSTEM = EXTRACT_SYSTEM_V3
+# V5 (2026-10-06): Live-Untersuchung Küchenindustrie: 30 von 59 Kanten laut Gate 2 nicht getragen.
+# Ursachen: Gattungsbegriffe als Objekt ("Nobilia nutzt Gabelstapler"), Aufzählungen als konkurriert_mit,
+# Personen als Knoten. V5 ersetzt die erste Regel (benannte Einheiten) und schärft die Aufzählungsregel,
+# sonst wie V3 (V4 zeigte: mehr Regeln machen nano schlechter).
+EXTRACT_SYSTEM_V5 = EXTRACT_SYSTEM_V3.replace(
+    "- Extract only relationships between companies, brands, products, technologies or organizations that are EXPLICITLY stated in the passage.",
+    "- Extract only relationships that are EXPLICITLY stated in the passage between NAMED companies, brands, organizations, products or technologies. Both subject and object must be proper names (e.g. a company or product name). Generic nouns (machines, materials, product categories, \"kitchens\", \"sensors\", \"plant\") and persons are never subject or object.",
+).replace(
+    "(at most konkurriert_mit if the text says they compete).",
+    "(at most konkurriert_mit if the text says these two compete; a list of competitors or market players gives no relation).",
+)
+assert EXTRACT_SYSTEM_V5 != EXTRACT_SYSTEM_V3
+
+EXTRACT_SYSTEM = EXTRACT_SYSTEM_V5
 
 EXTRACT_USER_TEMPLATE = """Investigation question (focus): {question}
 
@@ -445,3 +458,42 @@ VERIFY_SCHEMA = {
 }
 
 VERIFY_BATCH = 15
+
+
+# ---- Lagebild (B-V1, 2026-10-06; B-V2: Überschrift kürzer, Verweise nur direkt stützend, Lücken als klare Sätze) ----
+# Analysten-Zusammenfassung der ganzen Karte. Jede Aussage muss auf Kanten-IDs aus dem Kontext verweisen,
+# der Code verwirft Aussagen ohne gültigen Verweis (gleiches Prinzip wie das Evidenz-Gate).
+BRIEFING_PROMPT_VERSION = "B-V2"
+BRIEFING_SYSTEM = """You write a short situation briefing (German) for a consultant about a map of business relationships.
+You get: the research question, the most connected actors, shared partners between actors, and a numbered list of edges [K<id>] (each already checked against a verbatim source quote).
+
+Rules:
+- Use ONLY the given edges. No world knowledge, no guesses. If something is not in the edges, it does not exist for you.
+- Every finding and every connection cites in "edges" exactly the ids of the edges that directly support that sentence (integers, without "K"). Do not cite edges about other actors.
+- Write plain German sentences for a business reader. No raw labels like liefert_an or besitzt_beteiligung, no ids in the text, no arrows. Never write "Edges" or "Kanten" in the text; say "in den untersuchten Quellen" or "auf der Karte".
+- headline: one sentence, max. 22 words, that answers the research question as directly as the edges allow. No caveats in the headline.
+- findings: 3 to 5 key insights, most important first, each max. 30 words. Prefer patterns over single facts (who depends on whom, who is a hub, concentrations).
+- players: 3 to 6 actors from the actor list with a role of max. 8 words (e.g. "zentraler Zellieferant für drei Hersteller").
+- connections: up to 3 non-obvious indirect links via a shared partner, only from the shared-partner list, each max. 25 words.
+- gaps: 1 to 3 concrete things the question asks about that the edges do not cover, each a clear sentence naming what is missing (e.g. "Eine Beteiligung von Tesla an einem Zellhersteller wurde in den untersuchten Quellen nicht gefunden."). Never "gibt es nicht".
+- next_questions: 2 to 3 short follow-up questions that the map could answer or that would need new research.
+- Edges marked "teilweise" are weaker: phrase them cautiously ("laut einer Quelle")."""
+
+BRIEFING_SCHEMA = {
+    "type": "object", "additionalProperties": False,
+    "required": ["headline", "findings", "players", "connections", "gaps", "next_questions"],
+    "properties": {
+        "headline": {"type": "string"},
+        "findings": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False, "required": ["text", "edges"],
+            "properties": {"text": {"type": "string"}, "edges": {"type": "array", "items": {"type": "integer"}}}}},
+        "players": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False, "required": ["name", "role"],
+            "properties": {"name": {"type": "string"}, "role": {"type": "string"}}}},
+        "connections": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False, "required": ["text", "edges"],
+            "properties": {"text": {"type": "string"}, "edges": {"type": "array", "items": {"type": "integer"}}}}},
+        "gaps": {"type": "array", "items": {"type": "string"}},
+        "next_questions": {"type": "array", "items": {"type": "string"}},
+    },
+}

@@ -104,3 +104,47 @@ def test_export_import_roundtrip_and_old_export(dbp, monkeypatch):
             r.pop(k)
     old = db.import_investigation(data, dbp)
     assert all(r["verify_verdict"] is None for r in db.load_investigation(old, dbp, with_relevance=False)["relations"])
+
+
+def test_parallel_batches_same_result_as_sequential(dbp, monkeypatch):
+    import threading
+    import time
+    edges = [dict(id=i, subject="A", predicate="liefert_an", object="B", zeitbezug="unklar", quote="q")
+             for i in range(1, 91)]
+    verdicts = {i: (("traegt", "keins") if i % 3 else ("traegt_nicht", "spekulation")) for i in range(1, 91)}
+    threads, active, peak = set(), [0], [0]
+    lock = threading.Lock()
+    base_calls = []
+    _fake(monkeypatch, verdicts, base_calls)
+    seq = verify.verify_edges(llm.CostTracker(1.0), "m", edges, "low")
+    inner = verify.llm.structured
+
+    def slow(*a, **k):
+        with lock:
+            threads.add(threading.get_ident()); active[0] += 1; peak[0] = max(peak[0], active[0])
+        time.sleep(0.05)
+        try:
+            return inner(*a, **k)
+        finally:
+            with lock:
+                active[0] -= 1
+    monkeypatch.setattr(verify.llm, "structured", slow)
+    par = verify.verify_edges(llm.CostTracker(1.0), "m", edges, "low")
+    assert par == seq and len(par) == 90
+    assert 1 < peak[0] <= verify.MAX_WORKERS
+
+
+def test_parallel_budget_exceeded_ends_quietly(dbp, monkeypatch):
+    edges = [dict(id=i, subject="A", predicate="liefert_an", object="B", zeitbezug="unklar", quote="q")
+             for i in range(1, 61)]
+
+    def structured(tracker, *a, **k):
+        tracker.check()
+        call = llm.LLMCall("verify", "m", input_tokens=1, output_tokens=1, cost_usd=0.5)
+        tracker.add(call)
+        import re
+        ids = [int(x) for x in re.findall(r"\[id (\d+)\]", a[2])]
+        return {"results": [{"id": i, "verdict": "traegt", "issue": "keins", "note": ""} for i in ids]}, call
+    monkeypatch.setattr(verify.llm, "structured", structured)
+    res = verify.verify_edges(llm.CostTracker(0.5), "m", edges, "low", batch_size=15)
+    assert 0 < len(res) < 60

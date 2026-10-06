@@ -3,10 +3,13 @@
 Zusätzliches Merkmal, ändert den Status nicht (das Gate bleibt deterministisch)."""
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+
 from . import db, llm
 from .config import Settings, get_settings
 from .prompts import VERIFY_BATCH, VERIFY_SCHEMA, VERIFY_SYSTEM
 
+MAX_WORKERS = 4
 VERDICTS = ("traegt", "teilweise", "traegt_nicht")
 
 
@@ -22,18 +25,30 @@ def verify_edges(tracker: llm.CostTracker, model: str, edges: list[dict], effort
                  batch_size: int = VERIFY_BATCH) -> dict[int, dict]:
     """edges: Liste mit id, subject, predicate, object, zeitbezug, quote. Gibt {id: Urteil} zurück.
     Fehlgeschlagene oder fehlende Urteile fehlen im Ergebnis. Budgetende beendet die Schleife still."""
-    out: dict[int, dict] = {}
-    for i in range(0, len(edges), batch_size):
-        chunk = edges[i:i + batch_size]
-        ids = {e["id"] for e in chunk}
+    chunks = [edges[i:i + batch_size] for i in range(0, len(edges), batch_size)]
+
+    def run(chunk: list[dict]) -> dict[int, dict] | None:
         try:
             data, _ = llm.structured(tracker, model, VERIFY_SYSTEM, format_batch(chunk), VERIFY_SCHEMA,
                                      "verify", effort, "verify")
         except llm.BudgetExceeded:
-            break
+            return None
+        ids = {e["id"] for e in chunk}
+        res: dict[int, dict] = {}
         for r in (data or {}).get("results", []):
-            if r.get("id") in ids and r.get("verdict") in VERDICTS and r["id"] not in out:
-                out[r["id"]] = r
+            if r.get("id") in ids and r.get("verdict") in VERDICTS and r["id"] not in res:
+                res[r["id"]] = r
+        return res
+
+    out: dict[int, dict] = {}
+    if not chunks:
+        return out
+    # Batches parallel (höchstens 4), Ergebnisse in Batch-Reihenfolge zusammengeführt. Budgetende lässt Batches still aus.
+    with ThreadPoolExecutor(max_workers=min(MAX_WORKERS, len(chunks))) as pool:
+        for res in pool.map(run, chunks):
+            if res:
+                for k, v in res.items():
+                    out.setdefault(k, v)
     return out
 
 

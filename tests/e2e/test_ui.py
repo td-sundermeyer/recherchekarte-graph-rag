@@ -6,6 +6,7 @@ Die Frage-Funktion kostet unter 1 Cent. Die echte Datenbank bleibt unberührt.
 """
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -84,7 +85,7 @@ def page(server):
         ctx.add_init_script("try { if (!sessionStorage.getItem('e2e_keep_help')) localStorage.setItem('rk_help_seen', '1'); } catch (e) {}")
         pg = ctx.new_page()
         pg.errors = []
-        pg.on("console", lambda m: pg.errors.append("console: " + m.text + " " + m.location.get("url", "")) if m.type == "error" and "/suggestions" not in (m.text + m.location.get("url", "")) else None)
+        pg.on("console", lambda m: pg.errors.append("console: " + m.text + " " + m.location.get("url", "")) if m.type == "error" and "/suggestions" not in (m.text + m.location.get("url", "")) and "/briefing" not in (m.text + m.location.get("url", "")) else None)
         pg.on("pageerror", lambda e: pg.errors.append("pageerror: " + str(e)))
         yield pg
         browser.close()
@@ -1587,6 +1588,206 @@ def test_41_tiefe_im_modal(page):
     finally:
         page.unroute("**/api/investigations", post_handler)
         page.unroute("**/api/investigations/9997/status")
+
+
+def test_42_pruefhinweis_ungeprueft(page):
+    """Untersuchung 5 hat keine KI-Prüfung: Hinweis mit Kostenschätzung, Klick ruft POST /verify (gefaked) und lädt neu."""
+    state = {"posted": 0, "done": False}
+
+    def verify_handler(route):
+        state["posted"] += 1
+        state["done"] = True
+        time.sleep(0.4)
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(
+            {"checked": 45, "pending": 45, "failed": 0, "distribution": {"traegt": 30, "teilweise": 10, "traegt_nicht": 5}, "cost_usd": 0.01}))
+
+    def inv_handler(route):
+        resp = route.fetch()
+        data = resp.json()
+        if state["done"]:
+            for i, r in enumerate(data["relations"]):
+                if r["status"] != "unbelegt":
+                    r["verify_verdict"] = "traegt_nicht" if i % 9 == 0 else "traegt"
+        route.fulfill(response=resp, body=json.dumps(data))
+
+    page.route("**/api/investigations/5/verify", verify_handler)
+    page.route(re.compile(r".*/api/investigations/5$"), inv_handler)
+    try:
+        open_inv(page, 5)
+        hint = page.locator("#verify-hint")
+        assert hint.is_visible()
+        assert _norm(hint.inner_text()) == "45 Kanten sind noch nicht inhaltlich geprüft. Jetzt prüfen (ca. 1 Cent)", hint.inner_text()
+        shot(page, "42_pruefhinweis")
+        before = page.evaluate("window.__cy.nodes('[type]').length")
+        page.locator("#verify-btn").click()
+        page.wait_for_function("document.querySelector('#verify-btn') && document.querySelector('#verify-btn').disabled")
+        assert "Prüfe …" in hint.inner_text() and "bis zu einer Minute" in hint.inner_text()
+        page.wait_for_selector("#toast:not([hidden])")
+        page.wait_for_function("document.querySelector('#toast').innerText.includes('Geprüft')")
+        assert "Geprüft: 30 tragen, 10 teilweise, 5 tragen nicht" in page.locator("#toast").inner_text()
+        assert state["posted"] == 1
+        assert not hint.is_visible()
+        assert page.evaluate("window.__cy.nodes('[type]').length") == before
+        assert "Inhalt trägt" in page.locator("#metrics").inner_text()
+    finally:
+        page.unroute("**/api/investigations/5/verify")
+        page.unroute(re.compile(r".*/api/investigations/5$"))
+    # Untersuchung mit vollständiger Prüfung (28) zeigt keinen Hinweis
+    open_inv(page, 28)
+    assert not page.locator("#verify-hint").is_visible()
+
+
+def test_43_pruefung_fehler_402(page):
+    page.route("**/api/investigations/5/verify", lambda route: route.fulfill(
+        status=402, content_type="application/json", body=json.dumps({"detail": "Gesamtbudget 5.00 USD erreicht"})))
+    try:
+        open_inv(page, 5)
+        page.locator("#verify-btn").click()
+        page.wait_for_function("document.querySelector('#toast').innerText.includes('Prüfung fehlgeschlagen')")
+        assert "Das Kostenlimit ist erreicht." in page.locator("#toast").inner_text()
+        assert page.locator("#verify-btn").is_enabled()
+        page.errors[:] = [e for e in page.errors if "402" not in e]  # erwartete Browser-Meldung des gefakten Fehlers
+    finally:
+        page.unroute("**/api/investigations/5/verify")
+
+
+def _nonfirm_visible(page):
+    return page.evaluate("window.__cy.nodes('[type]').filter(n => n.style('display') !== 'none' && "
+                         "['produkt','technologie','person_sonstiges'].includes(n.data('type'))).length")
+
+
+def test_44_nur_firmen(page):
+    open_inv(page, 8)
+    page.evaluate("try { localStorage.removeItem('rk_firms'); } catch (e) {}")
+    page.reload()
+    page.wait_for_function("window.__cy && window.__cy.nodes().length > 0")
+    btn = page.locator("#firm-btn")
+    assert btn.is_visible() and btn.get_attribute("aria-pressed") == "false"
+    assert _norm(btn.inner_text()) == "Nur Firmen"
+    vis_before = _nonfirm_visible(page)
+    edges_before = len(_visible_edge_ids(page))
+    kanten_tile_before = page.locator("#metrics .tile").first.inner_text()
+    assert vis_before > 0
+    shot(page, "44_firmen_aus")
+    btn.click()
+    page.wait_for_function("document.querySelector('#firm-btn').getAttribute('aria-pressed') === 'true'")
+    page.wait_for_timeout(300)
+    assert _nonfirm_visible(page) == 0
+    assert len(_visible_edge_ids(page)) < edges_before
+    # alle sichtbaren Kanten verbinden nur Firmen, Organisationen oder Marken
+    assert page.evaluate("window.__cy.edges('[status]').filter(e => e.style('display') !== 'none').filter(e => "
+                         "['produkt','technologie','person_sonstiges'].includes(e.source().data('type')) || "
+                         "['produkt','technologie','person_sonstiges'].includes(e.target().data('type'))).length") == 0
+    assert page.evaluate("localStorage.getItem('rk_firms')") == "1"
+    assert page.locator("#metrics .tile").first.inner_text() != kanten_tile_before
+    shot(page, "44_firmen_an")
+    # Firmen-Panel nennt die ausgeblendeten Produkte und Technologien
+    data = httpx.get(f"{BASE}/api/investigations/8").json()
+    ents = {e["id"]: e for e in data["entities"]}
+    hid = {"produkt", "technologie", "person_sonstiges"}
+    cand = None
+    for r in data["relations"]:
+        a, b = ents[r["subject_id"]], ents[r["object_id"]]
+        if r["status"] != "unbelegt" and a["type"] == "unternehmen" and b["type"] in hid:
+            cand = a
+            break
+    assert cand
+    on_map = page.evaluate(f"window.__cy.getElementById('e{cand['id']}').style('display') !== 'none'")
+    if on_map:
+        page.evaluate(f"window.__cy.getElementById('e{cand['id']}').emit('tap'), null")
+        page.wait_for_selector("#beleg .node-panel")
+        assert "Produkte und Technologien:" in page.locator("#beleg .node-panel").inner_text()
+        page.locator("#beleg .back-link").click()
+    # Reload behält den Schalter
+    page.reload()
+    page.wait_for_function("window.__cy && window.__cy.nodes().length > 0")
+    page.wait_for_timeout(300)
+    assert page.locator("#firm-btn").get_attribute("aria-pressed") == "true" and _nonfirm_visible(page) == 0
+    # aus: Produkte sind wieder da
+    page.locator("#firm-btn").click()
+    page.wait_for_function("document.querySelector('#firm-btn').getAttribute('aria-pressed') === 'false'")
+    page.wait_for_timeout(300)
+    assert _nonfirm_visible(page) == vis_before
+    assert len(_visible_edge_ids(page)) == edges_before
+    assert page.evaluate("localStorage.getItem('rk_firms')") == "0"
+
+
+def test_42_lagebild(page):
+    data = httpx.get(f"{BASE}/api/investigations/28").json()
+    good = [r for r in data["relations"] if r["status"] == "belegt"]
+    assert len(good) >= 4
+    ids = [r["id"] for r in good[:4]]
+    players = [e for e in data["entities"] if e["type"] == "unternehmen"][:2]
+    brief = {"headline": "Testlagebild: Wer hängt woran?",
+             "findings": [{"text": "Erste Kernaussage.", "edges": ids[:2]}, {"text": "Zweite Kernaussage.", "edges": ids[2:4]}],
+             "players": [{"name": e["name"], "entity_id": e["id"], "role": "Testrolle"} for e in players],
+             "connections": [{"text": "Versteckte Verbindung.", "edges": ids[1:3]}],
+             "gaps": ["Eine Lücke."], "next_questions": ["Wer liefert noch an diese Firmen?"],
+             "dropped": 1, "n_usable": 30, "n_total": 40, "prompt_version": "B1", "model": "test-modell",
+             "cached": True, "created_at": "2026-10-06T10:00:00", "cost_usd": 0.01}
+    calls = []
+
+    def handler(route):
+        calls.append(route.request.method)
+        if route.request.method == "GET" and len([c for c in calls if c == "GET"]) == 1:
+            route.fulfill(status=404, content_type="application/json", body='{"detail": "kein aktuelles Lagebild"}')
+        else:
+            route.fulfill(status=200, content_type="application/json", body=json.dumps(brief))
+    page.route("**/api/investigations/28/briefing", handler)
+    try:
+        open_inv(page, 28)
+        assert page.locator("#brief-btn").is_visible() and not page.locator("#brief").is_visible()
+        page.locator("#brief-btn").click()
+        page.wait_for_selector("#brief .brief-head")  # GET 404, dann POST
+        assert calls == ["GET", "POST"]
+        assert "Testlagebild" in page.locator("#brief .brief-head").inner_text()
+        assert page.locator("#brief .brief-card").count() == 3
+        foot = page.locator("#brief .brief-foot").inner_text()
+        assert "30 von 40 Kanten belastbar" in foot and "1 Aussage ohne Beleg verworfen" in foot and "1,0 Cent" in foot
+        page.wait_for_timeout(900)
+        shot(page, "46_lagebild")
+        # Belege zeigen hebt genau die Kanten hervor
+        page.locator("#brief .brief-show").first.click()
+        page.wait_for_function("window.__cy.edges('.fo').length > 0")
+        fo = page.evaluate("window.__cy.edges('.fo').map(e => e.id())")
+        assert sorted(fo) == sorted(f"k{i}" for i in ids[:2])
+        assert page.locator("#brief .brief-show").first.get_attribute("aria-pressed") == "true"
+        assert page.locator("#focus-chip").is_visible() and "2 Belege" in page.locator("#focus-text").inner_text()
+        shot(page, "47_lagebild_belege")
+        # Kante tippen öffnet das Belegpanel
+        page.evaluate(f"window.__cy.getElementById('k{ids[0]}').emit('tap'), null")
+        page.wait_for_selector("#beleg .ev-card, #beleg .ev, #beleg blockquote")
+        # Schlüsselakteur wählt den Knoten
+        page.locator("#brief .brief-chip.player").first.click()
+        page.wait_for_selector("#beleg .node-panel")
+        # Nächste Frage füllt das Fragefeld, ohne abzusenden
+        page.locator("#brief .brief-chip.question").click()
+        assert page.locator("#aq").input_value() == "Wer liefert noch an diese Firmen?"
+        assert page.locator("#tab-fragen").is_visible()
+        assert page.locator("#answers .answer").count() == 0
+        # Esc schließt und setzt die Hervorhebung zurück
+        page.locator("body").click(position={"x": 5, "y": 5})
+        page.keyboard.press("Escape")
+        assert not page.locator("#brief").is_visible()
+        assert page.evaluate("window.__cy.edges('.fo').length") == 0
+        # zweiter Klick: GET liefert jetzt den Cache, kein POST mehr
+        page.locator("#brief-btn").click()
+        page.wait_for_selector("#brief .brief-head")
+        assert calls == ["GET", "POST", "GET"]
+        page.locator("#brief .brief-show").nth(2).click()  # versteckte Verbindung
+        page.wait_for_function("window.__cy.edges('.fo').length === 2")
+        page.locator("#brief .brief-close").click()
+        assert not page.locator("#brief").is_visible() and page.evaluate("window.__cy.edges('.fo').length") == 0
+        # Neu erstellen sendet force=true
+        page.locator("#brief-btn").click()
+        page.wait_for_selector("#brief .brief-renew")
+        with page.expect_request(lambda r: r.method == "POST" and r.url.endswith("/28/briefing")) as rq:
+            page.locator("#brief .brief-renew").click()
+        assert json.loads(rq.value.post_data)["force"] is True
+        page.wait_for_selector("#brief .brief-head")
+        page.keyboard.press("Escape")
+    finally:
+        page.unroute("**/api/investigations/28/briefing", handler)
 
 
 def test_99_keine_konsolenfehler(page):

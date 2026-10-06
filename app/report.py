@@ -97,7 +97,32 @@ def _relation_line(rel: dict) -> str:
     return f"{head}: „{quote}“ {link}, abgerufen am {_day(ev.get('source_fetched_at'))}{tail}"
 
 
-def build_report(data: dict) -> str:
+def _briefing_section(b: dict) -> list[str]:
+    def refs(edges: list[int]) -> str:
+        return " (Belege: " + ", ".join(f"K{e}" for e in edges) + ")" if edges else ""
+    L = ["## Lagebild", "", f"**{_one_line(b.get('headline'))}**", ""]
+    if b.get("findings"):
+        L += ["### Kernaussagen", ""]
+        L += [f"- {_one_line(f['text'])}{refs(f.get('edges') or [])}" for f in b["findings"]]
+        L.append("")
+    if b.get("players"):
+        L += ["### Schlüsselakteure", ""]
+        L += [f"- {_one_line(p['name'])}: {_one_line(p['role'])}" for p in b["players"]]
+        L.append("")
+    if b.get("connections"):
+        L += ["### Versteckte Verbindungen", ""]
+        L += [f"- {_one_line(c['text'])}{refs(c.get('edges') or [])}" for c in b["connections"]]
+        L.append("")
+    if b.get("gaps"):
+        L += ["### Lücken", ""]
+        L += [f"- {_one_line(g)}" for g in b["gaps"]]
+        L.append("")
+    L += [f"*Lagebild vom {_day(b.get('created_at'))}, Modell {b.get('model') or 'unbekannt'}. {b.get('n_usable', 0)} von "
+          f"{b.get('n_total', 0)} Kanten belastbar. K12 steht für Kante 12 der Karte.*", ""]
+    return L
+
+
+def build_report(data: dict, briefing: dict | None = None) -> str:
     inv = data["investigation"]
     st = inv.get("stats") or {}
     sources = data["sources"]
@@ -119,6 +144,9 @@ def build_report(data: dict) -> str:
             kind = "Start" if s.get("kind") == "start" else "Erweiterung"
             L.append(f"{i}. {kind} ({_day(s.get('created_at'))}): {_one_line(s.get('question'))}")
         L.append("")
+
+    if briefing and briefing.get("findings"):
+        L += _briefing_section(briefing)
 
     by_status = {k: sum(1 for r in rels if r["status"] == k) for k in STATUS_NAMES}
     L += ["## Kennzahlen", "",
