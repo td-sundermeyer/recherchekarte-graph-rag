@@ -21,12 +21,13 @@ Sprechtext: Ich zeige heute die Recherchekarte. Sie macht aus vielen Quellen ein
 - KI-Antworten sind schnell, aber nicht prüfbar
 - Jede Folgefrage beginnt bei null
 - Indirekte Verbindungen über Dritte bleiben unsichtbar
+- Test ohne Quellen: nur ein Drittel der Aussagen belegbar, 3 von 5 Links tot
 - Prinzip: keine Aussage ohne Beleg, wie in Projekt 1 (Make) und 2 (n8n)
 - Leitfrage: Wann hilft graphgestützte Suche gegenüber RAG?
 
 Bild: Screenshot der ChatGPT-Antwort zur Batterie-Frage, Fließtext ohne Belege [Dorian ergänzen, Aufnahme selbst machen]
 
-Sprechtext: Ein Chatbot antwortet flüssig, aber ich kann nicht nachprüfen, welche Verbindung auf welcher Quelle beruht. Wer wissen will, wie zwei Firmen über Dritte zusammenhängen, bekommt oft nur „keine direkte Beziehung“. Mein Bewerbungsassistent in Make und PROVENANCE in n8n folgen schon dem Prinzip „keine Aussage ohne Beleg“. Hier übertrage ich es auf Recherche, als eigenen Code.
+Sprechtext: Ein Chatbot antwortet flüssig, aber ich kann nicht nachprüfen, welche Verbindung auf welcher Quelle beruht. Wer wissen will, wie zwei Firmen über Dritte zusammenhängen, bekommt oft nur „keine direkte Beziehung“. Ich habe das gemessen: Ohne Recherche war nur etwa ein Drittel der Modellaussagen durch meine Quellen gedeckt, zehn Prozent widersprachen ihnen, etwa CATL und BYD als „frühere“ Tesla-Lieferanten, obwohl beide aktuell liefern, und von fünf genannten Links liefen drei ins Leere (`docs/baseline.md`). Mein Bewerbungsassistent in Make und PROVENANCE in n8n folgen schon dem Prinzip „keine Aussage ohne Beleg“. Hier übertrage ich es auf Recherche, als eigenen Code.
 
 ---
 
@@ -64,11 +65,12 @@ Sprechtext: Jetzt zeige ich es live, Ablauf nach Spickzettel (`docs/spickzettel.
 - Reine Funktion ohne Modell, 14 Tests
 - Aber: nur 64 % der „belegt“-Kanten inhaltlich getragen
 - „Wörtlich belegt“ heißt nicht „wahr“
-- Folge: Automation Bias, Mensch bestätigt oder verwirft
+- Lösung: Gate 2 prüft den Inhalt mit nano, erkennt 14 von 15 schlechten Kanten
+- Mensch bestätigt oder verwirft, gegen Automation Bias
 
 Bild: `09_kante_klartext.png`
 
-Sprechtext: Das Gate garantiert, dass das Zitat in der Quelle steht, nicht dass es die Beziehung trägt. Ein KI-Richter fand bei „belegt“ 14 von 22 Kanten inhaltlich getragen, das sind 64 Prozent. Genau das ist die Gefahr des Automation Bias, deshalb gibt es den Status „unscharf“ und die Entscheidung durch den Menschen. Die Probe ist eine Stichprobe mit KI-Bewertung, kein Beweis.
+Sprechtext: Das Gate garantiert, dass das Zitat in der Quelle steht, nicht dass es die Beziehung trägt. Ein KI-Richter fand bei „belegt“ 14 von 22 Kanten inhaltlich getragen, das sind 64 Prozent. Genau das ist die Gefahr des Automation Bias, deshalb gibt es den Status „unscharf“ und die Entscheidung durch den Menschen. Darauf habe ich eine zweite Prüfung gebaut: nano liest jede Kante noch einmal und sagt, ob das Zitat sie trägt. Gegen den Richter erkannte es 14 von 15 schlechten Kanten und verwarf keine gute, für etwa 2 bis 3 Cent je Untersuchung. Im Demo-Pfad trägt der Weg über CATL voll, der über Samsung SDI nur teilweise. Beides sind Stichproben mit KI-Bewertung, kein Beweis.
 
 ---
 
