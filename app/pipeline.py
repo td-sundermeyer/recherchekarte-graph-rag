@@ -99,8 +99,12 @@ def run_investigation(
     investigation_id: int | None = None,
     tracker: "llm.CostTracker | None" = None,
     skip_urls: "set[str] | None" = None,
+    context: str | None = None,
+    step_prefix: str = "",
 ) -> InvestigationResult:
-    """skip_urls: bereits bekannte URLs (Erweiterung), werden weder gesucht noch geladen."""
+    """skip_urls: bereits bekannte URLs (Erweiterung), werden weder gesucht noch geladen.
+    context: Ausgangsfrage der Untersuchung (Tiefenrecherche), nur für die Suchanfragen (Gegenstand übernehmen).
+    step_prefix: Text vor jedem Fortschrittseintrag in der Datenbank ("Runde 2 von 3: ")."""
     settings = settings or get_settings()
     user_progress = progress or _noop
     if investigation_id is not None:
@@ -109,7 +113,7 @@ def run_investigation(
         def progress(msg: str) -> None:
             user_progress(msg)
             try:
-                db.update_progress(investigation_id, msg)
+                db.update_progress(investigation_id, step_prefix + msg)
             except Exception:  # Fortschritt darf den Lauf nie abbrechen
                 pass
     else:
@@ -128,14 +132,18 @@ def run_investigation(
         progress(f"Suche über SearXNG ({n_sources - len(all_urls)} Treffer gesucht)")
         queries: list[str] = []
         try:
-            data, _ = llm.structured(tracker, settings.extract_model, QUERY_SYSTEM, question,
+            q_user = question if not context else (
+                f"{question}\n\nBackground (the original research question; take the product or component it is "
+                f"about into the queries, but search for the question above): {context}")
+            name_basis = question if not context else f"{question} {context}"
+            data, _ = llm.structured(tracker, settings.extract_model, QUERY_SYSTEM, q_user,
                                      QUERY_SCHEMA, "queries", settings.extract_reasoning_effort, "query")
             raw = [q for q in (data or {}).get("queries", []) if q.strip()][:4]
             queries = []
-            for q in (strip_added_names(x, question) for x in raw):
+            for q in (strip_added_names(x, name_basis) for x in raw):
                 if q and q.lower() not in (y.lower() for y in queries):  # doppelte Anfragen weglassen
                     queries.append(q)
-            dropped = [x for x in raw if strip_added_names(x, question) != x]
+            dropped = [x for x in raw if strip_added_names(x, name_basis) != x]
             if dropped:
                 res.notes.append("Ergänzte Namen entfernt aus: " + " | ".join(dropped))
         except llm.BudgetExceeded:
@@ -353,8 +361,10 @@ def run_investigation(
 
 def run_and_store(question: str, n_sources: int = 10, urls: list[str] | None = None,
                   settings: Settings | None = None, progress: ProgressFn | None = None,
-                  investigation_id: int | None = None) -> int:
-    """Legt die Untersuchung an (oder nutzt investigation_id), führt sie aus und speichert. Gibt die ID zurück."""
+                  investigation_id: int | None = None, depth: int = 1) -> int:
+    """Legt die Untersuchung an (oder nutzt investigation_id), führt sie aus und speichert. Gibt die ID zurück.
+
+    depth > 1 (2026-10-06, B1): danach depth-1 Erweiterungsrunden (siehe deep_rounds)."""
     from . import db
     from .answer import check_total_budget
 
@@ -362,13 +372,15 @@ def run_and_store(question: str, n_sources: int = 10, urls: list[str] | None = N
     inv_id = investigation_id
     if inv_id is None:
         check_total_budget(settings)
-        inv_id = db.create_investigation(question, n_sources)
+        inv_id = db.create_investigation(question, n_sources, depth=depth)
+    prefix = f"Runde 1 von {depth}: " if depth > 1 else ""
     # Jeder Aufruf wird sofort protokolliert, so gehen Kosten auch bei Abbruch nicht verloren.
     tracker = llm.CostTracker(settings.max_cost_per_investigation_usd,
                               on_call=lambda c: db.log_calls([c], investigation_id=inv_id))
     try:
+        extra_kw = {"step_prefix": prefix} if prefix else {}
         res = run_investigation(question, n_sources, urls, settings, progress,
-                                investigation_id=inv_id, tracker=tracker)
+                                investigation_id=inv_id, tracker=tracker, **extra_kw)
         db.save_result(inv_id, res, write_calls=False, mark_done=False)
     except Exception as e:
         db.mark_failed(inv_id, llm.safe_error(e))
@@ -376,17 +388,133 @@ def run_and_store(question: str, n_sources: int = 10, urls: list[str] | None = N
     # Namen zusammenführen: Fehler machen die fertige Untersuchung nicht kaputt
     from .resolve import resolve_safely
     (progress or _noop)("Namen zusammenführen")
-    db.update_progress(inv_id, "Namen zusammenführen")
+    db.update_progress(inv_id, prefix + "Namen zusammenführen")
     try:
         resolve_safely(inv_id, settings=settings)
         if settings.verify:
             from .verify import verify_safely
             (progress or _noop)("Kanten prüfen")
-            db.update_progress(inv_id, "Kanten prüfen")
+            db.update_progress(inv_id, prefix + "Kanten prüfen")
             verify_safely(inv_id, settings=settings)
+        if depth > 1:
+            deep_rounds(inv_id, question, depth, settings=settings, progress=progress)
     finally:
         db.mark_done(inv_id)
     return inv_id
+
+
+# ---- B1: gründliche Recherche ----
+
+DEEP_QUESTIONS_PER_ROUND = 2
+DEEP_SOURCES = 8
+DEEP_TEMPLATE = "Welche Lieferanten, Kunden und Beteiligungen hat {name}?"
+DEEP_STEP_TEMPLATE = "Lieferanten, Kunden und Beteiligungen von {name}"
+
+
+def pick_targets(entities: list[dict], relations: list[dict], question: str, used: set[str],
+                 n: int = DEEP_QUESTIONS_PER_ROUND) -> list[dict]:
+    """Wählt Firmen (unternehmen/marke) für die nächste Erweiterungsrunde. Reine Funktion.
+
+    Grad zählt über verlässliche Kanten (belegt/unscharf, nicht verworfen, Gate 2 nicht "traegt_nicht").
+    Auswahl je Runde gemischt: zuerst eine in der Frage genannte Firma mit den wenigsten Kanten (Netz ausbauen),
+    dann die Firma aus den 10 gradstärksten, die noch die wenigsten Kanten hat. Nie zweimal derselbe Name."""
+    from .graphinfo import entity_in_question
+
+    deg: dict[int, int] = {}
+    for r in relations:
+        if (r["status"] not in ("belegt", "belegt_unscharf") or r.get("user_decision") == "verworfen"
+                or r.get("verify_verdict") == "traegt_nicht"):
+            continue
+        for k in (r["subject_id"], r["object_id"]):
+            deg[k] = deg.get(k, 0) + 1
+    inq = entity_in_question([question], entities)
+    cands = [e for e in entities if e["type"] in ("unternehmen", "marke") and deg.get(e["id"], 0) >= 1
+             and (e["name"] or "").strip().lower() not in used]
+    picked: list[dict] = []
+
+    def take(e: dict) -> None:
+        picked.append(e)
+        used.add((e["name"] or "").strip().lower())
+
+    q_c = sorted((e for e in cands if e["id"] in inq), key=lambda e: (deg[e["id"]], e["id"]))
+    if q_c and n > 0:
+        take(q_c[0])
+    top = sorted((e for e in cands if e not in picked), key=lambda e: (-deg[e["id"]], e["id"]))[:10]
+    top.sort(key=lambda e: (deg[e["id"]], -e["id"]))
+    for e in top:
+        if len(picked) >= n:
+            break
+        take(e)
+    rest = sorted((e for e in cands if e not in picked),
+                  key=lambda e: (e["id"] not in inq, -deg[e["id"]], e["id"]))
+    for e in rest:
+        if len(picked) >= n:
+            break
+        take(e)
+    return picked
+
+
+def deep_rounds(inv_id: int, base_question: str, depth: int, settings: Settings | None = None,
+                progress: ProgressFn | None = None) -> None:
+    """Erweiterungsrunden 2..depth nach dem ersten Lauf. Status bleibt laeuft (der Aufrufer setzt fertig).
+    Fehler einer Runde (auch Kostenbremse) beenden die Tiefenrecherche, die Untersuchung bleibt brauchbar,
+    eine Notiz landet in stats_json.notes und in last_extend_error."""
+    from . import db
+    from .answer import check_total_budget
+    from .resolve import resolve_safely
+
+    settings = settings or get_settings()
+    user_progress = progress or _noop
+    used: set[str] = set()
+    for rnd in range(2, depth + 1):
+        db.set_round(inv_id, rnd)
+        prefix = f"Runde {rnd} von {depth}: "
+        data = db.load_investigation(inv_id, with_relevance=False)
+        targets = pick_targets(data["entities"], data["relations"], base_question, used)
+        if not targets:
+            db.add_note(inv_id, f"Tiefenrecherche: Runde {rnd} ohne geeignete Firma übersprungen")
+            break
+        step_ids: list[int] = []
+        try:
+            for t in targets:
+                label = DEEP_STEP_TEMPLATE.format(name=t["name"])
+                msg = prefix + label
+                user_progress(msg)
+                db.update_progress(inv_id, msg)
+                check_total_budget(settings)
+                q = DEEP_TEMPLATE.format(name=t["name"])
+                step_id = db.create_step(inv_id, q, "extend")
+                tracker = llm.CostTracker(settings.max_cost_per_investigation_usd,
+                                          on_call=lambda c: db.log_calls([c], investigation_id=inv_id))
+                try:
+                    res = run_investigation(q, DEEP_SOURCES, None, settings, progress, investigation_id=inv_id,
+                                            tracker=tracker, skip_urls=db.source_urls(inv_id),
+                                            context=base_question, step_prefix=prefix + label + ": ")
+                    db.update_progress(inv_id, prefix + "Ergebnisse einfügen")
+                    db.append_result(inv_id, res, step_id, write_calls=False)
+                except Exception:
+                    db.drop_step(step_id)
+                    raise
+                step_ids.append(step_id)
+        except Exception as e:
+            note = f"Tiefenrecherche in Runde {rnd} abgebrochen: {llm.safe_error(e)}"
+            db.add_note(inv_id, note)
+            db.set_extend_error(inv_id, note)
+        extra = 0.0
+        try:
+            db.update_progress(inv_id, prefix + "Namen zusammenführen")
+            r = resolve_safely(inv_id, settings=settings)
+            extra = (r or {}).get("cost_usd", 0.0)
+            if settings.verify:
+                from .verify import verify_safely
+                db.update_progress(inv_id, prefix + "Kanten prüfen")
+                v = verify_safely(inv_id, settings=settings)
+                extra += (v or {}).get("cost_usd", 0.0)
+        finally:
+            for k, sid in enumerate(step_ids):
+                db.finalize_step(inv_id, sid, extra if k == len(step_ids) - 1 else 0.0)
+        if len(step_ids) < len(targets):
+            break  # Runde abgebrochen: keine weiteren Runden
 
 
 def extend_and_store(inv_id: int, step_id: int, question: str, n_sources: int = 10,

@@ -111,6 +111,7 @@ class NewInvestigation(BaseModel):
     question: str
     n_sources: int = Field(default=10, ge=1, le=20)
     urls: list[str] = Field(default_factory=list)
+    depth: int = Field(default=1, ge=1, le=3)  # 1 schnell, 2, 3 gründlich (Erweiterungsrunden)
 
 
 class ExtendBody(BaseModel):
@@ -129,10 +130,10 @@ def _require(inv_id: int) -> None:
         raise HTTPException(404, f"Untersuchung {inv_id} nicht gefunden")
 
 
-def _run_background(inv_id: int, question: str, n_sources: int, urls: list[str]) -> None:
+def _run_background(inv_id: int, question: str, n_sources: int, urls: list[str], depth: int = 1) -> None:
     from .pipeline import run_and_store
     try:
-        run_and_store(question, n_sources=n_sources, urls=urls or None, investigation_id=inv_id)
+        run_and_store(question, n_sources=n_sources, urls=urls or None, investigation_id=inv_id, depth=depth)
     except Exception:  # Fehler stehen bereits über mark_failed in der Datenbank
         pass
     finally:
@@ -159,8 +160,8 @@ def start_investigation(body: NewInvestigation):
     if not _run_lock.acquire(blocking=False):
         raise HTTPException(409, "Es läuft bereits eine Recherche")
     try:
-        inv_id = db.create_investigation(question, body.n_sources)
-        threading.Thread(target=_run_background, args=(inv_id, question, body.n_sources, urls),
+        inv_id = db.create_investigation(question, body.n_sources, depth=body.depth)
+        threading.Thread(target=_run_background, args=(inv_id, question, body.n_sources, urls, body.depth),
                          daemon=True).start()
     except Exception:
         _run_lock.release()
@@ -212,7 +213,7 @@ def extend_investigation(inv_id: int, body: ExtendBody):
 
 @app.get("/api/investigations")
 def list_investigations():
-    keys = ("id", "question", "status", "step", "created_at", "n_relations", "cost_usd")
+    keys = ("id", "question", "status", "step", "created_at", "n_relations", "cost_usd", "depth", "round")
     return [{k: r.get(k) for k in keys} for r in db.list_investigations()]
 
 
@@ -221,7 +222,8 @@ def investigation_status(inv_id: int):
     for r in db.list_investigations():
         if r["id"] == inv_id:
             return {"status": r["status"], "step": r["step"], "error": r["error"],
-                    "last_extend_error": r.get("last_extend_error")}
+                    "last_extend_error": r.get("last_extend_error"),
+                    "depth": r.get("depth") or 1, "round": r.get("round") or 1}
     raise HTTPException(404, f"Untersuchung {inv_id} nicht gefunden")
 
 
@@ -231,6 +233,18 @@ def get_investigation(inv_id: int):
         return db.load_investigation(inv_id)
     except KeyError as e:
         raise HTTPException(404, str(e.args[0]))
+
+
+@app.delete("/api/investigations/{inv_id}", status_code=204)
+def delete_investigation(inv_id: int):
+    """Löscht eine Untersuchung samt Quellen, Abschnitten, Graph und Fragen. 409 solange sie läuft.
+    Aufrufprotokoll (llm_calls) bleibt ohne Bezug erhalten, damit die Gesamtkosten stimmen."""
+    res = db.delete_investigation(inv_id)
+    if res == "nicht_gefunden":
+        raise HTTPException(404, f"Untersuchung {inv_id} nicht gefunden")
+    if res == "laeuft":
+        raise HTTPException(409, "Die Untersuchung läuft noch und kann nicht gelöscht werden.")
+    return Response(status_code=204)
 
 
 @app.post("/api/investigations/{inv_id}/ask")

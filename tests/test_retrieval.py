@@ -69,7 +69,8 @@ def test_build_context_graph_and_fallback():
     ctx = build_context("graph", relations, [1], [11, 12], ["a", "b"], m, q, info)
     assert ctx["graph_used"] and ctx["context_ids"][0] == "K7"
     assert set(ctx["context_ids"]) == {"K7", "A11", "A12"} and len(ctx["context_ids"]) == 3
-    assert "[K7] CATL —liefert_an→ BMW (Status: belegt; Zeitbezug: aktuell)" in ctx["text"]
+    assert "[K7] CATL liefert an BMW (wörtlich belegt, aktuell)" in ctx["text"]
+    assert "liefert_an" not in ctx["text"] and "—" not in ctx["text"].split("ABSCHNITTE")[0]
     ctx = build_context("graph", relations, [], [11, 12], ["a", "b"], m, q, info)
     assert not ctx["graph_used"] and all(c.startswith("A") for c in ctx["context_ids"])
     ctx = build_context("rag", relations, [], [11, 12], ["a", "b"], m, q, info)
@@ -135,7 +136,7 @@ def test_build_context_with_paths():
                         np.array([1, 0, 0], dtype=np.float32), info)
     assert ctx["paths"] == [[12, 40]]
     assert ctx["text"].startswith("Pfade zwischen den gefragten Entitäten:\n")
-    assert "Pfad 1: A —liefert an→ B ←kooperiert mit— C [K12, K40]" in ctx["text"]
+    assert "Pfad 1: A liefert an B; B kooperiert mit C [K12, K40]" in ctx["text"]
     assert ctx["context_ids"][:2] == ["K12", "K40"] and "K41" in ctx["context_ids"]
     # nur ein Seed: kein Pfadblock
     ctx = build_context("graph", relations, [1], [22, 50, 51], ["a", "b", "c"], m,
@@ -165,3 +166,35 @@ def test_match_entities_partial_word_and_abbreviation():
     assert match_entities("Wer beliefert die Zwischenhändler?", ents) == []
     assert match_entities("Was ist Taiwan?", ents) == [4]
     assert match_entities("Was ist Tai?", ents) == []  # unter 4 Zeichen
+
+
+def test_context_verdict_text_and_bad_edges_last():
+    m = np.eye(2, dtype=np.float32)
+    a = _named(1, 1, "A", "besitzt_beteiligung", 2, "B")
+    a["verify_verdict"] = "traegt_nicht"
+    a["verify_note"] = "Zitat nennt nur eine Kooperation."
+    b = _named(2, 1, "A", "liefert_an", 3, "C", "belegt_unscharf")
+    b["verify_verdict"] = "teilweise"
+    c = _named(3, 1, "A", "sonstiges", 4, "D")
+    c["verify_verdict"] = "traegt"
+    # traegt_nicht kommt in der Nachbarschaft zuletzt, obwohl Status belegt und kleinste ID
+    assert graph_neighborhood([1], [a, b, c], max_hops=1) == [3, 2, 1]
+    info = {11 + i: ("T", "u") for i in range(2)}
+    t = build_context("graph", [a, b, c], [1], [11, 12], ["x", "y"], m, np.array([1, 0], dtype=np.float32), info)["text"]
+    assert "A ist beteiligt an B (wörtlich belegt, aktuell, Inhalt trägt laut KI-Prüfung nicht: Zitat nennt nur eine Kooperation)" in t
+    assert "A liefert an C (unscharf belegt, aktuell, Inhalt trägt teilweise laut KI-Prüfung)" in t
+    assert "A hat sonstige Beziehung zu D (wörtlich belegt, aktuell, Inhalt trägt laut KI-Prüfung)" in t
+    assert "besitzt_beteiligung" not in t
+
+
+def test_paths_prefer_supported_edges_and_plain_inverse():
+    # zwei gleich lange Wege 1-2-4 und 1-3-4, der erste enthält eine nicht tragende Kante
+    r1, r2, r3, r4 = rel(1, 1, 2), rel(2, 2, 4), rel(3, 1, 3), rel(4, 3, 4)
+    r1["verify_verdict"] = "traegt_nicht"
+    p = find_paths([1, 4], [r1, r2, r3, r4])
+    assert p[0] == [3, 4]
+    rels = [_named(1, 5, "CATL", "liefert_an", 6, "BMW"), _named(2, 5, "CATL", "liefert_an", 7, "Volkswagen")]
+    m = np.eye(2, dtype=np.float32)
+    ctx = build_context("graph", rels, [6, 7], [11, 12], ["a", "b"], m, np.array([1, 0], dtype=np.float32),
+                        {11: ("T", "u"), 12: ("T", "u")})
+    assert "Pfad 1: BMW bezieht von CATL; CATL liefert an Volkswagen [K1, K2]" in ctx["text"]

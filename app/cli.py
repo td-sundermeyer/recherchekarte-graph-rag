@@ -30,7 +30,7 @@ def cmd_run(a) -> int:
             if line and not line.startswith("#"):
                 urls.append(line)
     try:
-        inv_id = run_and_store(a.question, n_sources=a.sources, urls=urls or None, progress=_p)
+        inv_id = run_and_store(a.question, n_sources=a.sources, urls=urls or None, progress=_p, depth=a.depth)
     except TotalBudgetExceeded as e:
         print(f"Abbruch: {e}", file=sys.stderr)
         return 2
@@ -197,6 +197,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--sources", type=int, default=10)
     r.add_argument("--urls", nargs="*", default=[])
     r.add_argument("--urls-file")
+    r.add_argument("--depth", type=int, choices=[1, 2, 3], default=1, help="1 schnell, 3 gründlich")
     r.add_argument("--out", default="runs/")
     r.set_defaults(fn=cmd_run)
 

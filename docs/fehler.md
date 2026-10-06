@@ -133,3 +133,9 @@ Format: Datum, Symptom, Ursache, Lösung.
 - **Vorfilter:** Blieben nach `PREFILTER_MIN_SIM` weniger als 3 Abschnitte übrig, nimmt die Pipeline je Quelle die besten Abschnitte (bis `PREFILTER_TOP_N`) und schreibt „Schwelle unterschritten, beste Abschnitte genommen“ in `stats.notes`.
 - **`load_investigation`:** `with_relevance=False` überspringt jetzt Relevanz, `in_question` und `summary` (die Felder fehlen dann; die Vorschlags-Route berechnet `in_question` selbst). Entitätsrelevanz in einem Durchlauf (`entity_relevance_all`), Regexe in `match_entities` per `lru_cache`. Messung (Mittel aus 5 Läufen, Untersuchung 35 / 8, Embeddings gespeichert, ohne API): voll 45 / 31 ms vorher, 42 / 28 ms nachher; ohne Relevanz 42 / 30 ms vorher, 36 / 25 ms nachher. Der Rest (ca. 35 ms) ist SQLite und Zeilenaufbau, die Graph-Zusatzberechnung war nie der Engpass. Ehrlich: kleiner Gewinn.
 - **Schreibsperre:** `_step_vectors` wartet beim Speichern neuer Fragen-Embeddings höchstens 1 s (`EMBED_WRITE_WAIT_MS`, vorher bis 30 s). Bei Sperre gelten die Vektoren für diesen Aufruf, sie werden im Speicher gehalten und beim nächsten Öffnen ohne neuen API-Aufruf gespeichert.
+
+## 2026-10-06: Rohbegriffe in Antworten („Alno —besitzt_beteiligung→ AFP“)
+- **Symptom:** Im Antworttext standen Datenfeldnamen und Pfeil-Notation, und die Antworten waren zu lang.
+- **Ursache:** `build_context` lieferte Kanten als „A —besitzt_beteiligung→ B (Status: belegt_unscharf; …)“. Das Modell hat dieses Format in die Antwort kopiert.
+- **Lösung:** Kontext in Klartext (Prädikate ausformuliert, Prüfstand als Wörter, Gate-2-Urteil mit Grund), Prompt A-V5 verbietet Rohbegriffe ausdrücklich und begrenzt die Kurzantwort auf 2 Sätze. Kanten mit „trägt nicht“ stehen im Kontext zuletzt. Siehe `docs/prompts.md`.
+- **Lehre:** Alles, was im Kontext steht, kann im Antworttext landen. Kontext so schreiben, wie die Antwort klingen soll.

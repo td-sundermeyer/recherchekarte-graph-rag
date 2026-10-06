@@ -152,8 +152,8 @@ def test_answer_with_paths(client, monkeypatch):
     monkeypatch.setattr(answer.llm, "embed", fake_embed)
     monkeypatch.setattr(answer.llm, "text", fake_text)
     out = answer.answer_question(inv, "Gibt es eine Verbindung zwischen CATL und Tesla?", "graph", Settings())
-    assert out["prompt_version"] == "V4" and "Pfade" in seen["system"]
+    assert out["prompt_version"] == "V5" and "Pfade" in seen["system"]
     assert len(out["paths"]) == 1 and len(out["paths"][0]) == 2
-    assert "Pfad 1: CATL —liefert an→ BMW ←kooperiert mit— Tesla" in seen["user"]
+    assert "Pfad 1: CATL liefert an BMW; BMW kooperiert mit Tesla" in seen["user"]
     q = db.load_investigation(inv)["questions"][0]
     assert q["paths"] == out["paths"] and q["context_ids"][0].startswith("K")

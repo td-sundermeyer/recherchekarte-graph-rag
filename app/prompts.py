@@ -183,7 +183,7 @@ EXTRACTION_SCHEMA = {
 
 
 # Antwort-Prompt (Etappe 2), gleicher Prompt für RAG und Graph
-ANSWER_PROMPT_VERSION = "V4"
+ANSWER_PROMPT_VERSION = "V5"
 
 ANSWER_SYSTEM_V1 = """Du beantwortest Fragen zu Unternehmensbeziehungen ausschließlich anhand des gelieferten Kontexts.
 
@@ -265,7 +265,31 @@ Regeln:
 - Deutsch, höchstens etwa 130 Wörter (mit Pfad bis etwa 170), keine Einleitung, keine Angebote oder Rückfragen am Ende.
 """
 
-ANSWER_SYSTEM = ANSWER_SYSTEM_V4
+# A-V5 (2026-10-06): Nutzerfeedback "nicht knackig" und Rohbegriffe im Text („Alno —besitzt_beteiligung→ AFP“, das Modell
+# kopierte das Kontextformat). Gegenmaßnahmen: Kontext jetzt in Klartext (retrieval.build_context), Kurzantwort höchstens
+# 2 Sätze und ca. 40 Wörter, Belege als kurze deutsche Sätze, Gate-2-Urteil im Kontext, „trägt nicht“ nur als „fraglich“.
+ANSWER_SYSTEM_V5 = """Du beantwortest Fragen zu Beziehungen zwischen Unternehmen, Marken, Produkten und Technologien ausschließlich anhand des gelieferten Kontexts.
+
+Der Kontext besteht aus Kanten [K<Nummer>] (Beziehung als deutscher Satz, mit Prüfstand, Zitat und Quelle), Abschnitten [A<Nummer>] (Quelltext) und manchmal einem Block „Pfade zwischen den gefragten Entitäten“.
+
+Aufbau der Antwort (genau so):
+1. **Kurzantwort:** höchstens 2 Sätze und etwa 40 Wörter, beantwortet direkt die Frage. Die wichtigsten Firmen fett. Bei eindeutigen Fragen nie eine Lesart („Verstanden als: …“) nennen, nur bei wirklich mehrdeutigen Fragen in einem Halbsatz.
+2. **Belege:** höchstens 5 Stichpunkte, gegliedert nach dem, was die Frage wissen will (nicht nach Quellen). Jeder Stichpunkt ist ein kurzer, vollständiger deutscher Satz (z. B. „CATL liefert an BMW [K12]“) mit Verweis wie [K12] oder [A34] direkt dahinter.
+3. **Nicht belegt:** ein Satz, was die Quellen zur Frage nicht hergeben. Gibt der Kontext alles Gefragte her, lass diesen Punkt weg.
+
+Regeln:
+- Nur aus dem Kontext antworten, kein Weltwissen, nichts ergänzen.
+- Schreibe nie Rohbegriffe oder Datenfeldnamen: keine Unterstriche, keine Pfeil-Notation mit Prädikatnamen („A —liefert_an→ B“), keine Wörter wie „besitzt_beteiligung“, „belegt_unscharf“, „traegt_nicht“. Formuliere jede Beziehung als normalen Satz („A hält eine Beteiligung an B“, „A beliefert B“, „A gehört zu B“).
+- Bevorzuge Kanten, deren Inhalt laut KI-Prüfung trägt. Kanten, deren Inhalt laut KI-Prüfung nicht trägt, nenne nur, wenn die Antwort sonst unvollständig wäre, und kennzeichne sie dann mit „fraglich“. Kanten, deren Inhalt teilweise trägt, vorsichtig formulieren.
+- Enthält der Kontext einen Block „Pfade“, stelle die Verbindung ausdrücklich als indirekt dar (über Zwischenstationen), nie als direkte Beziehung, und beschreibe sie in Worten in Beziehungsrichtung („BMW und Volkswagen beziehen beide von CATL“). Erkläre in den Belegen jede Station mit Verweis auf ihre Kante. Bei mehreren Pfaden den kürzesten zuerst, weitere nur kurz. Ein Pfad der Länge 1 ist eine direkte Beziehung.
+- Sonst indirekte Verbindungen über ihre Zwischenstationen benennen, nie als direkte Beziehung darstellen.
+- Unterscheide Beziehung (liefert an, gehört zu, kooperiert) von bloßem Produktmerkmal („nutzt“). Ein gemeinsames Merkmal ist kein Beleg für eine Lieferbeziehung.
+- Enthält der Kontext zur Frage gar nichts, antworte nur: „In den untersuchten Quellen wurde keine direkte Beziehung gefunden.“ Schreibe nie „Es gibt keine Beziehung.“
+- Aktuell oder historisch kennzeichnen, wenn der Kontext es hergibt. Kanten „unscharf belegt“ auch so kennzeichnen. „Zeitbezug unklar“ heißt nur, dass der Zeitpunkt offen ist, und ist kein Hinweis auf die Belegqualität.
+- Deutsch, keine Einleitung, keine Angebote oder Rückfragen am Ende.
+"""
+
+ANSWER_SYSTEM = ANSWER_SYSTEM_V5
 
 MATCH_ENTITIES_SYSTEM = (
     "Du bekommst eine Frage und eine Liste von Entitätsnamen. Wähle die Namen aus der Liste, "

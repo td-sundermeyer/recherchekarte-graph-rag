@@ -19,18 +19,29 @@
     belegt_unscharf: { label: "belegt (unscharf)", edge: "#d99a06", dashed: false, note: "Zitat nur sinngemäß in der Quelle gefunden" },
     unbelegt: { label: "unbelegt", edge: "#b4bac4", dashed: true, note: "Kein passendes Zitat in der Quelle" },
   };
+  // Farben der Karte (Cytoscape kennt keine CSS-Variablen), je Modus
+  const THEME = {
+    light: { acc: "#4f46e5", track: "#d3d6e0", label: "#1f2430", outline: "#f4f5f8", nodeBorder: "#ffffff", edgeTxt: "#374151", edgeBg: "#ffffff",
+      eBel: "#374151", eUns: "#d99a06", eNo: "#b4bac4", grey: "#6b7280", bad: "#b42318", badLine: "#d92d20", bundleBg: "#aab1bd", bundleBd: "#6b7280",
+      bundleTx: "#4b5563", bundleOpen: "#e5e7eb", bedge: "#b8beca", greyFill: "#a3aab7" },
+    dark: { acc: "#8f98ff", track: "#3a4257", label: "#e8ebf2", outline: "#0b0e14", nodeBorder: "#0b0e14", edgeTxt: "#d5dbe6", edgeBg: "#181d27",
+      eBel: "#cbd5e1", eUns: "#f2b84b", eNo: "#667085", grey: "#98a2b3", bad: "#ff8f85", badLine: "#ff6b5e", bundleBg: "#3a4357", bundleBd: "#8e98aa",
+      bundleTx: "#d5dbe6", bundleOpen: "#2a3142", bedge: "#4a5367", greyFill: "#5a6478" },
+  };
+  const THEME_KEY = "rk_theme";
+  const theme = () => (document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light");
+  let P = THEME.light;
   const EXAMPLES = [
     "Welche Kunden hat TSMC und wer konkurriert mit TSMC in der Chipfertigung?",
     "Welche Zulieferer liefern Bildsensoren an Sony, Canon und Nikon?",
     "Mit welchen Unternehmen kooperiert Siemens Energy?",
   ];
   const STEPS = ["Suche", "Laden", "Abschnitte", "Extraktion", "Speichern"];
-  const MODE_HINT = {
-    rag: "Antwort aus den passendsten Textabschnitten der Quellen.",
-    graph: "Antwort aus den Kanten und Belegen der Karte.",
-    both: "Dieselbe Frage in beiden Modi. Kostet doppelt.",
-  };
-  const MODE_LABEL = { rag: "RAG", graph: "Graph" };
+  const MODE_LABEL = { rag: "Textstellen suchen", graph: "Dem Netz folgen" };
+  const MODE_TECH = { rag: "RAG", graph: "Graph" };
+  // Rohbegriffe aus den Beziehungstypen, die nie im Antworttext stehen sollen
+  const RAW_PRED = { besitzt_beteiligung: "ist beteiligt an", liefert_an: "liefert an", gehoert_zu: "gehört zu", kooperiert_mit: "kooperiert mit",
+    nutzt_technologie: "nutzt", konkurriert_mit: "konkurriert mit", produziert: "produziert", sonstiges: "steht in Beziehung zu" };
   const DECISION_LABEL = { bestaetigt: "bestätigt", verworfen: "verworfen" };
   // Ausformulierte Prädikate: Subjekt, Verb, Objekt
   const PRED_VERB = {
@@ -57,17 +68,23 @@
     spekulation: "nur Vermutung", entitaet: "falsche Firma", nicht_ausgesagt: "nicht ausgesagt" };
   const G2_INFO = "Eine zweite, KI-basierte Prüfung (Modell nano) liest das Zitat und beurteilt, ob es die Beziehung inhaltlich wirklich sagt. "
     + "Sie kann sich irren. Die harte Prüfung bleibt das wörtliche Zitat in der Quelle. Bitte selbst kontrollieren.";
-  const ACC = "#4f46e5", TRACK = "#d3d6e0";
+  let ACC = "#4f46e5", TRACK = "#d3d6e0";
   const STORY_MS = 2600;
 
   // ---- Zustand ----
-  const S = { id: null, data: null, cy: null, mode: "rag", poll: null, busyAsk: false, latest: [], chunks: new Map(),
+  const S = { id: null, data: null, cy: null, mode: "graph", view: "reliable", peek: new Set(), peekN: new Set(), delRow: null, poll: null, busyAsk: false, latest: [], chunks: new Map(),
     hidden: { type: new Set(), pred: new Set(), status: new Set() }, hideRej: false, hideIso: true,
     focus: null, extending: null, mm: "new", flow: null, deg: new Map(), extIds: new Set(), pulseT: null,
     core: true, revealed: new Set(), openB: new Set(), comps: [], compOf: new Map(), bundles: new Map(), bundleOf: new Map(), inq: new Set(),
     entRel: new Map(), beleg: "overview", sugg: null, suggFor: null,
     time: "all", progShown: false, prog: null, extRun: null, runId: null, relsOf: new Map(), lastReq: null, opener: null,
-    story: null, surp: null, surpFor: null, surpCache: new Map(), countUp: false, g2: { only: false, partial: true } };
+    story: null, surp: null, surpFor: null, surpCache: new Map(), countUp: false };
+  function syncPalette() {
+    P = THEME[theme()];
+    ACC = P.acc; TRACK = P.track;
+    STATUS.belegt.edge = P.eBel; STATUS.belegt_unscharf.edge = P.eUns; STATUS.unbelegt.edge = P.eNo;
+  }
+  syncPalette();
   const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
 
@@ -218,6 +235,7 @@
     for (const b of document.querySelectorAll("#modal-mode .seg-btn")) { b.classList.toggle("active", b.dataset.mm === S.mm); b.setAttribute("aria-pressed", String(b.dataset.mm === S.mm)); }
     $("modal-title").textContent = S.mm === "extend" ? "Zur Karte hinzufügen" : "Neue Recherche";
     $("start-btn").textContent = S.mm === "extend" ? "Zur Karte hinzufügen" : "Recherche starten";
+    $("depth-cards").hidden = S.mm === "extend";
     $("extend-note").hidden = S.mm !== "extend";
   }
   // Overlays: Hintergrund sperren (inert), Fokus hinein und beim Schließen zum Auslöser zurück
@@ -264,11 +282,14 @@
       for (const r of rows) {
         const running = r.status === "laeuft", failed = r.status === "fehler";
         const meta = [fmtDate(r.created_at, false), running ? "läuft" : failed ? "Fehler" : r.n_relations + " Kanten", cents(r.cost_usd)];
-        const li = el("li", { class: r.id === S.id ? "active" : "", title: r.question, tabindex: "0", role: "button",
-          onclick: () => { closeDrawers(); openFromList(r); },
-          onkeydown: (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); closeDrawers(); openFromList(r); } } },
-          el("span", { class: "q", text: r.question }),
-          el("span", { class: "meta" }, running || failed ? el("i", { class: "sdot " + r.status }) : null, meta.join(" · ")));
+        const trash = svgEl("svg", { viewBox: "0 0 20 20", width: 15, height: 15, "aria-hidden": "true" },
+          svgEl("path", { d: "M4 6h12M8 6V4h4v2M6 6l.7 10h6.6L14 6M8.5 9v4.5M11.5 9v4.5", fill: "none", stroke: "currentColor", "stroke-width": 1.6, "stroke-linecap": "round", "stroke-linejoin": "round" }));
+        const li = el("li", { class: r.id === S.id ? "active" : "" },
+          el("button", { type: "button", class: "inv-main", title: r.question, onclick: () => { closeDrawers(); openFromList(r); } },
+            el("span", { class: "q", text: r.question }),
+            el("span", { class: "meta" }, running || failed ? el("i", { class: "sdot " + r.status }) : null, meta.join(" · "))),
+          el("button", { type: "button", class: "btn ghost icon inv-del", "aria-label": "Untersuchung „" + cut(r.question, 40) + "“ löschen", title: "Untersuchung löschen",
+            onclick: (ev) => { ev.stopPropagation(); askDelete(r); } }, trash));
         ul.append(li);
       }
     } catch (e) { toast("Die Liste ließ sich nicht laden. " + friendlyError(e), null, { label: "Erneut versuchen", fn: loadList }); }
@@ -277,6 +298,61 @@
       $("total-cost").textContent = "Gesamt " + (c.total_usd * 100).toFixed(2) + " ct";
       $("total-cost").title = c.total_usd.toFixed(4) + " USD";
     } catch (_) { /* nicht kritisch */ }
+  }
+  // ---- Untersuchung löschen ----
+  function askDelete(r) {
+    S.delRow = r;
+    $("del-text").textContent = "Untersuchung „" + cut(r.question, 90) + "“ löschen? Das lässt sich nicht rückgängig machen.";
+    $("del-error").hidden = true; $("del-ok").disabled = false;
+    openOverlay("del-modal", $("del-cancel"));
+  }
+  function closeDel() { S.delRow = null; closeOverlay("del-modal", $("new-btn")); }
+  function deleteError(e) {
+    if (e && e.status === 409) return "Diese Untersuchung läuft noch. Sie lässt sich löschen, sobald sie fertig ist.";
+    if (e && e.status === 404) return "Diese Untersuchung gibt es nicht mehr. Die Liste wird aktualisiert.";
+    if (e && e.status === 405) return "Der Server unterstützt das Löschen noch nicht.";
+    return "Das Löschen hat nicht geklappt. " + friendlyError(e);
+  }
+  async function confirmDelete() {
+    const r = S.delRow;
+    if (!r) return;
+    $("del-ok").disabled = true; $("del-error").hidden = true;
+    try {
+      let res;
+      try { res = await fetch("/api/investigations/" + r.id, { method: "DELETE" }); } catch (_) { const er = new Error("Server nicht erreichbar"); er.network = true; throw er; }
+      if (!res.ok && res.status !== 204) {
+        let msg = res.status + " " + res.statusText;
+        try { const j = await res.json(); if (j.detail && typeof j.detail === "string") msg = j.detail; } catch (_) { /* kein JSON */ }
+        const er = new Error(msg); er.status = res.status; throw er;
+      }
+      closeDel();
+      S.surpCache.delete(r.id);
+      if (S.id === r.id) showStart();
+      await loadList();
+      toast("Untersuchung gelöscht", "ok");
+    } catch (e) {
+      const m = $("del-error");
+      m.textContent = deleteError(e); m.hidden = false;
+      if (e && e.status === 404) loadList();
+      $("del-ok").disabled = false;
+    }
+  }
+  // Zurück zur Startseite, ohne Untersuchung
+  function showStart() {
+    stopStory(true); stopFlow(); clearTimeout(S.pulseT); hideTip();
+    if (S.cy) { S.cy.destroy(); S.cy = null; }
+    window.__cy = null;
+    S.id = null; S.data = null; S.latest = []; S.focus = null; S.extending = null; S.peek = new Set(); S.peekN = new Set();
+    $("progress").hidden = true; S.progShown = false; $("focus-chip").hidden = true; $("connect-bar").hidden = true;
+    for (const id of ["filter-wrap", "export-wrap", "connect-btn", "time-wrap", "view-wrap", "head-steps", "core-row", "metrics", "search-box", "legend-box", "zoom-box", "extend-err"]) $(id).hidden = true;
+    $("head-q").textContent = "Keine Untersuchung geöffnet"; $("head-q").title = ""; $("head-sub").textContent = "";
+    document.title = "Recherchekarte";
+    if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+    for (const id of ["answers", "followups", "history", "quellen", "ask-scope"]) clear($(id));
+    $("ask-status").textContent = ""; syncModeCompact();
+    const e = $("empty"); e.dataset.kind = ""; e.classList.remove("hint");
+    renderEmptyStart();
+    resetBeleg(); switchTab("beleg");
   }
   function openFromList(r) {
     if (r.status === "laeuft" && S.extRun && S.extRun.id === r.id) { openInvestigation(r.id); return; }  // laufende Erweiterung: Karte öffnen
@@ -294,6 +370,9 @@
     const n = parseInt($("nn").value, 10);
     const urls = $("nu").value.split("\n").map((x) => x.trim()).filter(Boolean);
     const body = { question, n_sources: isNaN(n) ? 10 : n, urls };
+    const depth = document.querySelector("input[name=depth]:checked");
+    const depthN = depth && depth.value === "3" ? 3 : 1;
+    if (!(S.mm === "extend" && canExtend())) body.depth = depthN;
     $("start-btn").disabled = true;
     try {
       if (S.mm === "extend" && canExtend()) {
@@ -307,8 +386,8 @@
       S.lastReq = { kind: "new", body };
       const r = await post("/api/investigations", body);
       closeModal();
-      progReset();
-      showProgress("laeuft", "Gestartet");
+      progReset(); S.prog.depth = depthN;
+      showProgress("laeuft", "Gestartet", { depth: depthN });
       pollStatus(r.id);
       loadList();
     } catch (e) {
@@ -338,7 +417,8 @@
     if (sec < 60) return "ca. " + Math.max(5, Math.round(sec / 5) * 5) + " s";
     return "ca. " + Math.max(1, Math.round(sec / 60)) + " min";
   }
-  function progReset() { S.prog = { t0: Date.now(), p0: null, pct: 0, eta: null, stage: -1 }; }
+  function progReset() { S.prog = { t0: Date.now(), p0: null, pct: 0, eta: null, stage: -1, depth: 1, round: 0, rpct: 0 }; }
+  const ROUND_RE = /Runde\s+(\d+)\s+von\s+(\d+)\s*:?\s*/i;
   function etaText(pr, pct) {
     if (pct < 15) return "Restzeit wird geschätzt";
     const elapsed = (Date.now() - pr.t0) / 1000, gained = pct - (pr.p0 || 0);
@@ -369,11 +449,25 @@
     if (status === "fehler") { renderProgressError(p, text, ext, opt); return; }
     if (!S.prog) progReset();
     const pr = S.prog;
-    let pct = status === "fertig" ? 100 : pctOf(text);
+    // Tiefe: Runde und Gesamt-Prozent über alle Runden
+    const rm = ROUND_RE.exec(String(text || ""));
+    const depthN = Math.max((opt && opt.depth) || 0, rm ? Number(rm[2]) : 0, pr.depth || 1);
+    pr.depth = depthN;
+    const rest = rm ? String(text).replace(ROUND_RE, "") : String(text || "");
+    let round = 1, rpct = 0;
+    let pct;
+    if (depthN > 1) {
+      round = Math.min(depthN, Math.max(1, (opt && opt.round) || (rm ? Number(rm[1]) : 0) || pr.round || 1));
+      if (round !== pr.round) { pr.round = round; pr.rpct = 0; }
+      const rf = pctOf(rest);
+      if (rf !== null) pr.rpct = Math.max(pr.rpct, rf);
+      rpct = pr.rpct;
+      pct = status === "fertig" ? 100 : Math.min(99, ((round - 1) + rpct / 100) / depthN * 100);
+    } else pct = status === "fertig" ? 100 : pctOf(text);
     if (pct === null) pct = pr.pct || 2;
     pct = Math.max(pct, pr.pct); pr.pct = pct;
     if (pr.p0 === null) pr.p0 = pct;
-    const mode = "run" + (ext ? "x" : "");
+    const mode = "run" + (ext ? "x" : "") + (depthN > 1 ? "d" : "");
     if (p.dataset.mode !== mode || !p._r) {
       clear(p);
       const r = {};
@@ -384,15 +478,25 @@
       r.eta = el("span", { class: "peta" });
       r.steps = STEPS.map((s) => el("li", { text: s }));
       r.raw = el("div", { class: "step-raw", text: "…" });
+      r.roundB = el("b", { text: "Runde 1 von " + depthN });
+      r.roundCur = el("p", { class: "round-cur" });
+      const deep = depthN > 1;
       p.append(el("div", { class: "progress-card" },
-        el("h3", { text: ext ? "Karte wird erweitert" : "Recherche läuft" }),
-        el("div", { class: "muted small-text", text: ext ? "Die Karte bleibt sichtbar. Neue Knoten werden danach markiert." : "Das dauert meist ein bis zwei Minuten." }),
+        el("h3", { text: ext ? "Karte wird erweitert" : deep ? "Gründliche Recherche läuft" : "Recherche läuft" }),
+        el("div", { class: "muted small-text", text: ext ? "Die Karte bleibt sichtbar. Neue Knoten werden danach markiert."
+          : deep ? "Das dauert meist drei bis vier Minuten. Jede Runde erweitert das Netz." : "Das dauert meist ein bis zwei Minuten." }),
+        deep ? el("div", { class: "round-line" }, r.roundB, el("span", { text: "Gesamtfortschritt über alle Runden" })) : null,
+        deep ? r.roundCur : null,
         r.bar, el("div", { class: "pmeta" }, r.pct, r.eta),
-        el("ol", { class: "steps" }, r.steps), r.raw));
+        el("ol", { class: "steps" }, r.steps), deep ? null : r.raw));
       p.dataset.mode = mode; p._r = r;
       pr.stage = -1;
     }
-    const r = p._r, stage = status === "fertig" ? STEPS.length : stageOfPct(pct);
+    const r = p._r, stage = status === "fertig" ? STEPS.length : stageOfPct(depthN > 1 ? rpct : pct);
+    if (depthN > 1) {
+      r.roundB.textContent = "Runde " + round + " von " + depthN;
+      r.roundCur.textContent = rest ? "Aktuelle Frage: " + rest : "";
+    }
     r.fill.style.width = pct + "%";
     r.bar.setAttribute("aria-valuenow", String(Math.round(pct)));
     r.pct.textContent = Math.round(pct) + " %";
@@ -445,7 +549,7 @@
           if (watching(id)) showProgress("fehler", s.error || "unbekannt", { retry: canRetry(false, id) });
           else toast("Recherche fehlgeschlagen: " + friendlyError(s.error || "unbekannt"));
           $("start-btn").disabled = false; loadList();
-        } else if (watching(id)) showProgress("laeuft", s.step || "");
+        } else if (watching(id)) showProgress("laeuft", s.step || "", { depth: s.depth, round: s.round });
       } catch (e) { if (watching(id)) showProgress("laeuft", "Status nicht abrufbar (" + friendlyError(e) + ")"); }
     };
     S.poll = setInterval(tick, 1500);
@@ -528,8 +632,13 @@
   // ---- Graphanalyse: Komponenten, Kernnetz, Bündel ----
   const isNum = (x) => typeof x === "number" && !isNaN(x);
   const opOf = (rel) => (isNum(rel) ? Math.max(0.35, Math.min(1, 0.35 + 0.65 * rel)) : 1);
+  // fraglich: unbelegt oder von der KI-Prüfung als "trägt nicht" eingestuft (außer von Hand bestätigt)
+  const questionable = (r) => r.user_decision !== "bestaetigt" && (r.status === "unbelegt" || r.verify_verdict === "traegt_nicht");
+  const viewHidden = (r) => S.view === "reliable" && questionable(r) && !S.peek.has(r.id);
+  const viewRels = () => (S.data ? (S.view === "reliable" ? S.data.relations.filter((r) => !questionable(r)) : S.data.relations) : []);
   function prepareGraph() {
-    const { entities, relations } = S.data;
+    const { entities } = S.data;
+    const relations = viewRels();
     const deg = new Map(), nb = new Map(), relsOf = new Map();
     const link = (a, b) => { if (!nb.has(a)) nb.set(a, new Set()); nb.get(a).add(b); };
     const addRel = (id, r) => { if (!relsOf.has(id)) relsOf.set(id, []); relsOf.get(id).push(r); };
@@ -591,7 +700,7 @@
   // Nach einer Entscheidung: nur Nachschlagetabellen neu rechnen, Komponenten und Bündel der Karte bleiben stehen
   function prepareDerived() {
     const relsOf = new Map();
-    for (const r of S.data.relations) for (const id of [r.subject_id, r.object_id]) { if (!relsOf.has(id)) relsOf.set(id, []); relsOf.get(id).push(r); }
+    for (const r of viewRels()) for (const id of [r.subject_id, r.object_id]) { if (!relsOf.has(id)) relsOf.set(id, []); relsOf.get(id).push(r); }
     S.relsOf = relsOf;
   }
   const compVisible = (id) => { const c = S.compOf.get(id); return !S.core || !c || c.core || c.shown; };
@@ -758,7 +867,7 @@
       .map((x) => ({ id: Number(x.n.id().slice(1)), name: x.n.data("name"), type: x.n.data("type"), deg: S.deg.get(Number(x.n.id().slice(1))) || 0 }));
   }
   function backBtn() {
-    return el("button", { type: "button", class: "btn ghost small back-link", text: "← Übersicht", onclick: () => { clearFocus(false); if (S.cy) S.cy.elements().unselect(); resetBeleg(); } });
+    return el("button", { type: "button", class: "btn ghost small back-link", text: "← Übersicht", onclick: () => { clearFocus(false); clearPeek(); if (S.cy) S.cy.elements().unselect(); resetBeleg(); } });
   }
   async function openInvestigation(id) {
     try {
@@ -766,12 +875,12 @@
       S.id = id; S.data = data; S.latest = []; S.extending = null; $("connect-bar").hidden = true;
       S.hidden = { type: new Set(), pred: new Set(), status: new Set() }; S.hideRej = false; S.hideIso = true; S.time = "all";
       S.core = true; S.revealed = new Set(); S.openB = new Set(); S.openIslands = false; S.sugg = null; S.suggFor = null;
-      S.g2 = { only: false, partial: true }; S.countUp = true; stopStory(true);
+      S.view = "reliable"; S.peek = new Set(); S.peekN = new Set(); S.countUp = true; stopStory(true);
       $("progress").hidden = true; S.progShown = false;
       if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
       prepareGraph();
       renderHead(); renderFilters(); renderMap(); renderHistory(); renderScope();
-      clear($("answers")); clear($("followups")); $("ask-status").textContent = "";
+      clear($("answers")); clear($("followups")); $("ask-status").textContent = ""; syncModeCompact();
       resetBeleg();
       loadSuggestions(id);
       for (const li of $("inv-list").children) li.classList.remove("active");
@@ -813,34 +922,14 @@
   const timeOf = (r) => (r.zeitbezug === "aktuell" ? "aktuell" : r.zeitbezug === "historisch" ? "historisch" : "unklar");
   const TIME_OPTS = [["all", "Alle", "Alle Beziehungen"], ["aktuell", "Aktuell", "Beziehung besteht heute"],
     ["historisch", "Früher", "Beziehung beendet"], ["unklar", "Offen", "Zeitbezug in der Quelle unklar"]];
-  function g2Hidden(r) {
-    if (!S.g2.only) return false;
-    const v = verdictOf(r);
-    return v === "traegt_nicht" || (v === "teilweise" && !S.g2.partial);
-  }
   function relFiltered(r) {
     return S.hidden.pred.has(r.predicate) || S.hidden.status.has(r.status) || (S.hideRej && r.user_decision === "verworfen")
-      || (S.time !== "all" && timeOf(r) !== S.time) || g2Hidden(r);
-  }
-  const hasVerdicts = () => !!(S.data && S.data.relations.some((r) => verdictOf(r)));
-  function syncG2() {
-    const t = $("g2-toggle");
-    t.hidden = !hasVerdicts();
-    t.setAttribute("aria-pressed", String(S.g2.only));
-    const a = $("f-g2"), b = $("f-g2p");
-    if (a) a.checked = S.g2.only;
-    if (b) { b.checked = S.g2.partial; b.disabled = !S.g2.only; }
-  }
-  function setG2(only, partial) {
-    S.g2 = { only, partial: partial === undefined ? S.g2.partial : partial };
-    syncG2(); updateFilterCount();
-    applyFilters(true);
-    refreshOverview();
+      || (S.time !== "all" && timeOf(r) !== S.time) || viewHidden(r);
   }
   function renderTimeSeg() {
     const wrap = $("time-wrap"), box = $("time-seg");
     clear(box);
-    const rels = S.data ? S.data.relations : [];
+    const rels = S.data ? viewRels() : [];
     wrap.hidden = !rels.length;
     const c = { aktuell: 0, historisch: 0, unklar: 0 };
     for (const r of rels) c[timeOf(r)]++;
@@ -850,7 +939,29 @@
         title: tip + " (" + plural(n, "Kante", "Kanten") + ")", disabled: k !== "all" && !n && S.time !== k, onclick: () => setTime(k) },
       label, " ", el("span", { class: "seg-n", text: String(n) })));
     }
-    syncG2();
+  }
+  function renderViewBar() {
+    const wrap = $("view-wrap");
+    const nQ = S.data ? S.data.relations.filter(questionable).length : 0;
+    wrap.hidden = !nQ;
+    for (const b of wrap.querySelectorAll(".seg-btn")) { const on = b.dataset.view === S.view; b.classList.toggle("active", on); b.setAttribute("aria-pressed", String(on)); }
+    const note = $("view-note"); clear(note);
+    if (!nQ) return;
+    note.append(el("b", { text: String(nQ) }), " " + (nQ === 1 ? "fragliche Kante " : "fragliche Kanten ") + (S.view === "reliable" ? "ausgeblendet" : "eingeblendet"));
+    note.title = "Fraglich heißt: unbelegt oder von der KI-Prüfung als „trägt nicht“ eingestuft";
+  }
+  function clearPeek() {
+    if (!S.peek.size && !S.peekN.size) return;
+    S.peek = new Set(); S.peekN = new Set();
+    if (S.cy) applyFilters();
+  }
+  function setView(v) {
+    if (!S.data || S.view === v) return;
+    S.view = v; S.peek = new Set(); S.peekN = new Set(); S.revealed = new Set(); S.openB = new Set(); S.openIslands = false;
+    S.surpCache.delete(S.id);
+    prepareGraph();
+    renderHead(); renderFilters(); renderMap(); resetBeleg();
+    announce(v === "reliable" ? "Ansicht Verlässlich" : "Alle Kanten");
   }
   function setTime(k) {
     S.time = k;
@@ -860,7 +971,7 @@
     refreshOverview();
   }
   function resetFilters() {
-    S.hidden = { type: new Set(), pred: new Set(), status: new Set() }; S.hideRej = false; S.time = "all"; S.g2 = { only: false, partial: true };
+    S.hidden = { type: new Set(), pred: new Set(), status: new Set() }; S.hideRej = false; S.time = "all";
     renderFilters(); renderTimeSeg(); applyFilters(true); refreshOverview();
   }
   function refreshEdgeState() {
@@ -913,19 +1024,11 @@
     core.addEventListener("change", () => setCore(core.checked));
     const anz = [el("label", {}, rej, "verworfene ausblenden"), el("label", {}, iso, "Knoten ohne Kante ausblenden")];
     if (S.comps.some((c) => !c.core)) anz.unshift(el("label", { title: "Blendet kleine, getrennte Netze aus" }, core, "Nur Kernnetz"));
-    if (hasVerdicts()) {
-      const g = el("input", { type: "checkbox", id: "f-g2" }), gp = el("input", { type: "checkbox", id: "f-g2p" });
-      g.addEventListener("change", () => setG2(g.checked));
-      gp.addEventListener("change", () => setG2(S.g2.only, gp.checked));
-      f.append(grp("Inhaltsprüfung (KI)", [el("label", { title: "Blendet Kanten aus, deren Zitat die Beziehung laut KI-Prüfung nicht trägt" }, g, "Nur inhaltlich tragende Kanten"),
-        el("label", {}, gp, "teilweise tragende einschließen")], true));
-    }
     f.append(grp("Anzeige", anz, true));
-    syncG2();
     updateFilterCount();
   }
   function updateFilterCount() {
-    const n = S.hidden.type.size + S.hidden.pred.size + S.hidden.status.size + (S.hideRej ? 1 : 0) + (S.time !== "all" ? 1 : 0) + (S.g2.only ? 1 : 0);
+    const n = S.hidden.type.size + S.hidden.pred.size + S.hidden.status.size + (S.hideRej ? 1 : 0) + (S.time !== "all" ? 1 : 0);
     const l = $("filter-label"); l.textContent = "Filter";
     if (n) l.append(" ", el("span", { class: "count", text: String(n) }));
   }
@@ -954,9 +1057,12 @@
         bn.toggleClass("fhide", hide).toggleClass("open", b.open).data("name", bundleLabel(b, nVis));
         be.toggleClass("fhide", hide);
       }
-      if (S.hideIso) {
+      // Knoten ohne sichtbare Kante: bei „Knoten ohne Kante ausblenden“ immer, in der verlässlichen Ansicht auch Knoten, die nur an fraglichen Kanten hängen
+      if (S.hideIso || S.view === "reliable") {
         cy.nodes("[type]").forEach((n) => {
-          if (!n.hasClass("fhide") && n.connectedEdges().filter((e) => !e.hasClass("fhide")).empty()) n.addClass("fhide");
+          if (n.hasClass("fhide") || S.peekN.has(Number(n.id().slice(1)))) return;
+          if (!n.connectedEdges().filter((e) => !e.hasClass("fhide")).empty()) return;
+          if (S.hideIso || n.connectedEdges("[status]").nonempty()) n.addClass("fhide");
         });
       }
     });
@@ -971,7 +1077,11 @@
     clear(box);
     box.classList.remove("start", "hero"); box.classList.add("hint"); box.dataset.kind = kind;
     const icon = svgIcon(["M14 33 24 15l10 18", "M9 33a5 5 0 1 0 10 0a5 5 0 1 0-10 0", "M19 15a5 5 0 1 0 10 0a5 5 0 1 0-10 0", "M29 33a5 5 0 1 0 10 0a5 5 0 1 0-10 0"], 40);
-    if (kind === "none") {
+    if (kind === "weak") {
+      box.append(icon, el("strong", { text: "Keine verlässliche Kante vorhanden." }),
+        el("p", { class: "lead", text: "Alle Kanten dieser Untersuchung sind unbelegt oder tragen laut KI-Prüfung inhaltlich nicht." }),
+        el("button", { type: "button", class: "btn primary", text: "Alle Kanten zeigen", onclick: () => setView("all") }));
+    } else if (kind === "none") {
       box.append(icon, el("strong", { text: "Keine belegten Beziehungen gefunden." }),
         el("p", { class: "lead", text: "Versuche eine Frage nach Beziehungen oder eigene URLs." }),
         el("button", { type: "button", class: "btn primary", text: "Neue Recherche", onclick: () => openModal() }));
@@ -986,7 +1096,7 @@
     if (!S.data || !S.cy) return;
     const vis = S.cy.edges("[status]").not(".fhide").length;
     if (vis > 0) { if (box.dataset.kind) { box.hidden = true; box.dataset.kind = ""; } return; }
-    showEmptyHint(S.data.relations.length ? "filter" : "none");
+    showEmptyHint(!S.data.relations.length ? "none" : S.view === "reliable" && !viewRels().length ? "weak" : "filter");
   }
   function fitView() {
     if (!S.cy) return;
@@ -1012,6 +1122,7 @@
         el("button", { type: "button", class: "btn small", text: "Neue Erweiterung", onclick: () => openModal(undefined, { extend: true }) }));
     }
     renderTimeSeg();
+    renderViewBar();
     renderSteps();
     $("search-box").hidden = false; $("legend-box").hidden = false; $("zoom-box").hidden = false;
     const m = $("metrics"); clear(m); m.hidden = false;
@@ -1019,12 +1130,13 @@
     const total = relations.length;
     const pct = (n) => (total ? Math.round((n / total) * 100) + " %" : "");
     const nConf = (S.data.conflicts || []).length;
-    const share = st.largest_component_share !== null && st.largest_component_share !== undefined ? st.largest_component_share : linkedShare();
+    const share = linkedShare();
+    const nView = viewRels().length;
     const gate = st.gate_quote === null || st.gate_quote === undefined ? "" : "Gate-Quote " + Math.round(st.gate_quote * 100) + " %";
     const checked = relations.filter((r) => verdictOf(r)), nTr = checked.filter((r) => r.verify_verdict === "traegt").length;
     const nBelTr = relations.filter((r) => r.status === "belegt" && r.verify_verdict === "traegt").length;
     m.append(
-      tile("Kanten", total),
+      tile("Kanten", nView, "", nView < total ? "von " + total : "", S.view === "reliable" && nView < total ? "Verlässliche Ansicht: fragliche Kanten sind ausgeblendet" : undefined),
       tile("Belegt", c.belegt, "ok", pct(c.belegt), (gate || "Zitat wörtlich in der Quelle") + (checked.length ? "\ndavon inhaltlich tragend: " + nBelTr : "")),
       // Anteil tragender Kanten unter den geprüften (aussagekräftiger als der Prüfanteil, 06.10.)
       ...(checked.length ? [tile("Inhalt trägt", nTr, "ok", Math.round((nTr / checked.length) * 100) + " %", "KI-Prüfung (nano): " + checked.length + " von " + total
@@ -1032,7 +1144,7 @@
       tile("Unscharf", c.belegt_unscharf, "", pct(c.belegt_unscharf)),
       tile("Quellen", okSrc + "/" + sources.length, "", "", "Quellen erfolgreich geladen"),
       tile("Vernetzung", share === null ? "-" : Math.round(share * 100) + " %", "", "",
-        "Anteil der Firmen im größten zusammenhängenden Netz" + (st.n_components ? " (" + plural(st.n_components, "Netz", "Netze") + ", " + st.n_entities + " Knoten)" : "")),
+        "Anteil der Firmen im größten zusammenhängenden Netz der aktuellen Ansicht"),
       tile("Kosten", cents(inv.cost_usd), "", "", "Laufzeit " + (inv.runtime_s !== null && inv.runtime_s !== undefined ? Math.round(inv.runtime_s) + " s" : "-")
         + (inv.prompt_version ? " · Prompt " + inv.prompt_version : "")),
       ...(nConf ? [tile("Widersprüche", nConf, "warn", "", "Mögliche Widersprüche zwischen Kanten")] : []));
@@ -1084,11 +1196,17 @@
     const more = el("button", { type: "button", id: "legend-more", class: "lg-more", "aria-expanded": "false", "aria-controls": "legend-extra",
       title: "Weitere Zeichen und Erklärungen" }, "Mehr");
     const extra = el("div", { id: "legend-extra", class: "lg-extra", hidden: true },
+      row("Linien",
+        item(legendSvg(32, 14, svgEl("line", { x1: 1, y1: 3, x2: 31, y2: 3, stroke: P.eBel, "stroke-width": 1.4 }), svgEl("line", { x1: 1, y1: 10, x2: 31, y2: 10, stroke: P.eBel, "stroke-width": 3 })),
+          "Dicke = Quellen", "Dicke = Anzahl unabhängiger Quellen-Domains (1 dünn, 2 mittel, 3 und mehr dick)"),
+        item(legendSvg(24, 14, svgEl("line", { x1: 1, y1: 7, x2: 23, y2: 7, stroke: P.eBel, "stroke-width": 2 }), svgEl("circle", { cx: 12, cy: 7, r: 6.5, fill: P.badLine, "fill-opacity": ".25" }),
+          svgEl("text", { x: 12, y: 10.6, "text-anchor": "middle", "font-size": 9.5, "font-weight": 700, fill: P.bad }, document.createTextNode("!"))),
+        "trägt nicht", "Rötlich markiert: die KI-Prüfung (nano) sagt, das Zitat trägt die Beziehung inhaltlich nicht")),
       row("Zeichen",
-        item(legendSvg(32, 16, svgEl("circle", { cx: 6, cy: 8, r: 3.5, fill: "#6b7280" }), svgEl("circle", { cx: 21, cy: 8, r: 7, fill: "#6b7280" })), "Größe = Verbindungen"),
-        item(legendSvg(18, 16, svgEl("circle", { cx: 9, cy: 8, r: 5, fill: "#6b7280", stroke: "#d97706", "stroke-width": 2.6 })), "neu hinzugefügt"),
-        item(legendSvg(20, 16, svgEl("circle", { cx: 10, cy: 8, r: 8, fill: "#4f46e5", "fill-opacity": ".25" }), svgEl("circle", { cx: 10, cy: 8, r: 4.5, fill: "#6b7280" })), "in der Frage genannt"),
-        item(legendSvg(22, 16, svgEl("circle", { cx: 11, cy: 8, r: 6.5, fill: "#a3aab7", stroke: "#6b7280", "stroke-width": 1.4, "stroke-dasharray": "3 2" })), "+N gebündelt", "Mehrere gleichartige Einzelknoten an einer Firma. Klick klappt auf und zu."),
+        item(legendSvg(32, 16, svgEl("circle", { cx: 6, cy: 8, r: 3.5, fill: P.grey }), svgEl("circle", { cx: 21, cy: 8, r: 7, fill: P.grey })), "Größe = Verbindungen"),
+        item(legendSvg(18, 16, svgEl("circle", { cx: 9, cy: 8, r: 5, fill: P.grey, stroke: "#d97706", "stroke-width": 2.6 })), "neu hinzugefügt"),
+        item(legendSvg(20, 16, svgEl("circle", { cx: 10, cy: 8, r: 8, fill: ACC, "fill-opacity": ".3" }), svgEl("circle", { cx: 10, cy: 8, r: 4.5, fill: P.grey })), "in der Frage genannt"),
+        item(legendSvg(22, 16, svgEl("circle", { cx: 11, cy: 8, r: 6.5, fill: P.greyFill, stroke: P.grey, "stroke-width": 1.4, "stroke-dasharray": "3 2" })), "+N gebündelt", "Mehrere gleichartige Einzelknoten an einer Firma. Klick klappt auf und zu."),
         el("span", { class: "lg-item lg-dir", title: "Der Pfeil zeigt vom Subjekt zum Objekt der Beziehung" }, el("b", { text: "A → B" }), "Richtung"),
         el("span", { class: "lg-item", title: "Beziehung besteht laut Quelle nicht mehr" }, el("span", { class: "lg-pill", text: "früher" }), "= Beziehung beendet")),
       el("div", { class: "lg-note" }, el("b", { text: "belegt" }), " = das Zitat steht wörtlich in der Quelle. Linien: ", el("b", { text: "dicker" }),
@@ -1100,13 +1218,7 @@
         item(lineIcon(STATUS.belegt.edge, false), "belegt", "Zitat steht wörtlich in der Quelle"),
         item(lineIcon(STATUS.belegt_unscharf.edge, false), "unscharf", "Zitat nur sinngemäß in der Quelle gefunden"),
         item(lineIcon(STATUS.unbelegt.edge, true), "unbelegt", "Kein passendes Zitat in der Quelle"),
-        item(lineIcon(ACC, true, 3), "Antwort", "Antwort oder Pfad auf der Karte"),
-        item(legendSvg(32, 14, svgEl("line", { x1: 1, y1: 3, x2: 31, y2: 3, stroke: "#374151", "stroke-width": 1.4 }), svgEl("line", { x1: 1, y1: 10, x2: 31, y2: 10, stroke: "#374151", "stroke-width": 3 })),
-          "Dicke = Quellen", "Dicke = Anzahl unabhängiger Quellen-Domains (1 dünn, 2 mittel, 3 und mehr dick)"),
-        item(legendSvg(24, 14, svgEl("line", { x1: 1, y1: 7, x2: 23, y2: 7, stroke: "#374151", "stroke-width": 2 }), svgEl("circle", { cx: 12, cy: 7, r: 6.5, fill: "#b42318", "fill-opacity": ".22" }),
-          svgEl("text", { x: 12, y: 10.6, "text-anchor": "middle", "font-size": 9.5, "font-weight": 700, fill: "#b42318" }, document.createTextNode("!"))),
-        "trägt nicht", "Rötlich markiert: die KI-Prüfung (nano) sagt, das Zitat trägt die Beziehung inhaltlich nicht"),
-        ),
+        item(lineIcon(ACC, true, 3), "Antwort", "Antwort oder Pfad auf der Karte")),
       extra);
     more.addEventListener("click", () => { const o = extra.hidden; extra.hidden = !o; more.setAttribute("aria-expanded", String(o)); });
     let open = true;
@@ -1135,14 +1247,14 @@
     let h = 0;
     for (const c of dom) h = (h * 31 + c.charCodeAt(0)) % 360;
     return el("span", { class: "src-ava", "aria-hidden": "true", text: (dom.replace(/^[^a-z0-9]+/i, "")[0] || "?"),
-      style: "background:hsl(" + h + ",70%,93%);color:hsl(" + h + ",55%,32%)" });
+      style: "--h:" + h });
   }
   function focusSource(url, dom) {
     if (S.focus && S.focus.sourceUrl === url) { clearFocus(false); return; }
     const rels = new Set();
     for (const r of S.data.relations) if ((r.evidences || []).some((ev) => ev.source_url === url)) rels.add(r.id);
     if (!rels.size) return;
-    if (!setFocus({ rels, paths: [], sourceUrl: url, chipText: "Quelle: " + dom + " · " + plural(rels.size, "Kante", "Kanten") })) toast("Die Kanten dieser Quelle sind ausgeblendet. Prüfe die Filter.");
+    if (!setFocus({ rels, paths: [], sourceUrl: url, peek: false, chipText: "Quelle: " + dom + " · " + plural(rels.size, "Kante", "Kanten") })) toast("Die Kanten dieser Quelle sind ausgeblendet. Prüfe die Filter.");
   }
   function markSources() {
     for (const r of document.querySelectorAll(".src-row")) r.classList.toggle("on", !!S.focus && S.focus.sourceUrl === r.dataset.url);
@@ -1188,9 +1300,10 @@
   function linkedShare() {
     const parent = new Map();
     const find = (x) => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
-    for (const r of S.data.relations) for (const id of [r.subject_id, r.object_id]) if (!parent.has(id)) parent.set(id, id);
+    const vr = viewRels();
+    for (const r of vr) for (const id of [r.subject_id, r.object_id]) if (!parent.has(id)) parent.set(id, id);
     if (!parent.size) return null;
-    for (const r of S.data.relations) parent.set(find(r.subject_id), find(r.object_id));
+    for (const r of vr) parent.set(find(r.subject_id), find(r.object_id));
     const cnt = new Map();
     for (const id of parent.keys()) { const root = find(id); cnt.set(root, (cnt.get(root) || 0) + 1); }
     return Math.max(...cnt.values()) / parent.size;
@@ -1212,10 +1325,61 @@
     const mine = (sid) => (s.kind === "extend" ? sid === s.id : sid === null || sid === undefined || sid === s.id);
     const rels = new Set(S.data.relations.filter((r) => mine(r.step_id)).map((r) => r.id));
     const nodes = new Set(S.data.entities.filter((e) => mine(e.step_id)).map((e) => e.id));
-    setFocus({ rels, nodes, paths: [], stepId: s.id,
+    setFocus({ rels, nodes, paths: [], stepId: s.id, peek: false,
       chipText: (s.kind === "extend" ? "Neu in diesem Schritt" : "Ausgangskarte") + " · " + plural(rels.size, "Kante", "Kanten") });
   }
 
+    function cyStyles() {
+    const nodeStyles = Object.entries(TYPE_STYLE).map(([t, s]) => ({
+      selector: 'node[type = "' + t + '"]', style: { "background-color": s.color, shape: s.shape } }));
+    return [
+        { selector: "node", style: { label: "data(name)", "font-size": 13, "font-weight": 500, color: P.label, "text-valign": "bottom", "text-margin-y": 5,
+          "min-zoomed-font-size": 6, "text-wrap": "wrap", "text-max-width": 100, width: "data(size)", height: "data(size)", "background-color": P.grey,
+          "border-width": 2, "border-color": P.nodeBorder, "text-outline-color": P.outline, "text-outline-width": 3, "text-outline-opacity": 1, opacity: "data(op)" } },
+        ...nodeStyles,
+        { selector: "edge", style: { width: "data(w)", "curve-style": "bezier", "target-arrow-shape": "triangle", "arrow-scale": 0.8,
+          label: "data(label)", "font-size": 10, color: P.edgeTxt, "text-rotation": "autorotate", "text-background-color": P.edgeBg,
+          "text-background-opacity": 0.95, "text-background-padding": 2, "text-background-shape": "roundrectangle", "text-opacity": 0, "min-zoomed-font-size": 7,
+          "line-color": STATUS.belegt.edge, "target-arrow-color": STATUS.belegt.edge, opacity: "data(eop)" } },
+        { selector: 'edge[status = "belegt_unscharf"]', style: { "line-color": STATUS.belegt_unscharf.edge, "target-arrow-color": STATUS.belegt_unscharf.edge } },
+        { selector: 'edge[status = "unbelegt"]', style: { "line-style": "dashed", "line-color": STATUS.unbelegt.edge, "target-arrow-color": STATUS.unbelegt.edge } },
+        { selector: "node, edge", style: { "transition-property": "underlay-opacity, underlay-padding, opacity", "transition-duration": reduced() ? "0ms" : "300ms" } },
+        { selector: "edge.g2bad", style: { "underlay-color": P.badLine, "underlay-opacity": 0.2, "underlay-padding": 4,
+          "source-label": "⚠", "source-text-offset": 20, "source-text-opacity": 1, "source-text-rotation": "none", color: P.bad } },
+        { selector: "edge.conflict", style: { "underlay-color": P.badLine, "underlay-opacity": 0.3, "underlay-padding": 5, color: P.bad } },
+        { selector: "edge.rejected", style: { opacity: 0.25 } },
+        { selector: "node.hub", style: { "min-zoomed-font-size": 0, "font-size": 15, "font-weight": 600, "text-outline-width": 4 } },
+        { selector: "node.inq", style: { "underlay-color": ACC, "underlay-opacity": 0.22, "underlay-padding": 6, "underlay-shape": "ellipse" } },
+        { selector: "node.bundle", style: { "background-color": P.bundleBg, "border-color": P.bundleBd, "border-width": 1.6, "border-style": "dashed", label: "data(name)", "font-size": 12,
+          "font-weight": 600, color: P.bundleTx, "min-zoomed-font-size": 0, opacity: 1, "text-outline-width": 3 } },
+        { selector: "node.bundle.open", style: { width: 16, height: 16, "background-color": P.bundleOpen, "font-size": 11, "font-weight": 500 } },
+        { selector: "edge.bedge", style: { width: 1.3, "line-color": P.bedge, "target-arrow-shape": "none", "line-style": "dotted", label: "", opacity: 1 } },
+        { selector: "node.newer", style: { "border-color": "#d97706", "border-width": 4 } },
+        { selector: "node.newold", style: { "border-color": "#f0b45a", "border-width": 3 } },
+        { selector: "edge.newer", style: { "underlay-color": "#f59e0b", "underlay-opacity": 0.14, "underlay-padding": 2 } },
+        { selector: ".pulse", style: { "underlay-shape": "ellipse", "underlay-color": "#f59e0b", "underlay-opacity": 0.75, "underlay-padding": 14 } },
+        { selector: ".hvfade", style: { opacity: 0.32 } },
+        { selector: ".faded", style: { opacity: 0.12, "underlay-opacity": 0.03 } },
+        { selector: ".dim", style: { opacity: 0.07, "text-opacity": 0, "underlay-opacity": 0 } },
+        { selector: ".sdim", style: { opacity: 0.08, "text-opacity": 0, "underlay-opacity": 0, "source-text-opacity": 0 } },
+        { selector: "node.sn", style: { opacity: 0.7, "text-opacity": 1, "min-zoomed-font-size": 0 } },
+        { selector: "node.sv", style: { opacity: 1, "text-opacity": 1, "border-color": ACC, "border-width": 3.5, "z-index": 20, "min-zoomed-font-size": 0 } },
+        { selector: "edge.sv", style: { opacity: 1, "text-opacity": 1, "line-color": ACC, "target-arrow-color": ACC, "line-style": "solid", width: 4.2, "z-index": 25, "arrow-scale": 1.05 } },
+        { selector: "edge.sdraw", style: { opacity: 1, "text-opacity": 1, "line-style": "solid", width: 4.4, "z-index": 28, "arrow-scale": 1.05, "target-arrow-color": TRACK, "line-color": TRACK } },
+        { selector: "node.sc", style: { opacity: 1, "text-opacity": 1, "underlay-color": "#f59e0b", "underlay-opacity": 0.55, "underlay-padding": 13, "underlay-shape": "ellipse", "z-index": 40, "min-zoomed-font-size": 0 } },
+        { selector: "edge.fo", style: { opacity: 1, width: "data(wh)", "text-opacity": 1, "z-index": 20, "underlay-color": ACC, "underlay-opacity": 0.14, "underlay-padding": 5 } },
+        { selector: "node.fn", style: { opacity: 1, "border-color": ACC, "border-width": 3.5, "z-index": 20, "min-zoomed-font-size": 0 } },
+        { selector: "edge.pe", style: { width: 5, "line-color": ACC, "target-arrow-color": ACC, "line-style": "dashed", "line-dash-pattern": [9, 5],
+          "arrow-scale": 1.1, "z-index": 30, opacity: 1, "text-opacity": 1 } },
+        { selector: ".pv", style: { "underlay-shape": "ellipse", "underlay-color": "#f59e0b", "underlay-opacity": 0.6, "underlay-padding": 9, "z-index": 40, opacity: 1 } },
+        { selector: ".fhide", style: { display: "none" } },
+        { selector: "node:selected, edge:selected", style: { "overlay-color": ACC, "overlay-opacity": 0.16, "overlay-padding": 6 } },
+        { selector: ".hl", style: { opacity: 1 } },
+        { selector: "edge.rejected.hl", style: { opacity: 0.5 } },
+        { selector: "edge.hl, edge.hover, edge:selected", style: { "text-opacity": 1, "z-index": 10 } },
+        { selector: "edge.hl", style: { width: "data(wh)" } },
+    ];
+  }
   function renderMap(opts) {
     opts = opts || {};
     const prev = opts.prev || null;
@@ -1250,57 +1414,9 @@
       els.push({ data: { id: "b" + b.key, name: bundleLabel(b, b.ids.length), bundle: true, size: 38 + Math.min(b.ids.length, 30) * 0.8 }, classes: "bundle" + (b.open ? " open" : "") });
       els.push({ data: { id: "bk" + b.key, source: "e" + b.hub, target: "b" + b.key }, classes: "bedge" });
     }
-    const nodeStyles = Object.entries(TYPE_STYLE).map(([t, s]) => ({
-      selector: 'node[type = "' + t + '"]', style: { "background-color": s.color, shape: s.shape } }));
     S.cy = cytoscape({
       container: $("cy"), elements: els, wheelSensitivity: 0.3, minZoom: 0.15, maxZoom: 3,
-      style: [
-        { selector: "node", style: { label: "data(name)", "font-size": 13, "font-weight": 500, color: "#1f2430", "text-valign": "bottom", "text-margin-y": 5,
-          "min-zoomed-font-size": 6, "text-wrap": "wrap", "text-max-width": 100, width: "data(size)", height: "data(size)", "background-color": "#6b7280",
-          "border-width": 2, "border-color": "#ffffff", "text-outline-color": "#f4f5f8", "text-outline-width": 3, "text-outline-opacity": 1, opacity: "data(op)" } },
-        ...nodeStyles,
-        { selector: "edge", style: { width: "data(w)", "curve-style": "bezier", "target-arrow-shape": "triangle", "arrow-scale": 0.8,
-          label: "data(label)", "font-size": 10, color: "#374151", "text-rotation": "autorotate", "text-background-color": "#ffffff",
-          "text-background-opacity": 0.95, "text-background-padding": 2, "text-background-shape": "roundrectangle", "text-opacity": 0, "min-zoomed-font-size": 7,
-          "line-color": STATUS.belegt.edge, "target-arrow-color": STATUS.belegt.edge, opacity: "data(eop)" } },
-        { selector: 'edge[status = "belegt_unscharf"]', style: { "line-color": STATUS.belegt_unscharf.edge, "target-arrow-color": STATUS.belegt_unscharf.edge } },
-        { selector: 'edge[status = "unbelegt"]', style: { "line-style": "dashed", "line-color": STATUS.unbelegt.edge, "target-arrow-color": STATUS.unbelegt.edge } },
-        { selector: "node, edge", style: { "transition-property": "underlay-opacity, underlay-padding, opacity", "transition-duration": reduced() ? "0ms" : "300ms" } },
-        { selector: "edge.g2bad", style: { "underlay-color": "#d92d20", "underlay-opacity": 0.2, "underlay-padding": 4,
-          "source-label": "⚠", "source-text-offset": 20, "source-text-opacity": 1, "source-text-rotation": "none", color: "#b42318" } },
-        { selector: "edge.conflict", style: { "underlay-color": "#d92d20", "underlay-opacity": 0.3, "underlay-padding": 5, color: "#b42318" } },
-        { selector: "edge.rejected", style: { opacity: 0.25 } },
-        { selector: "node.hub", style: { "min-zoomed-font-size": 0, "font-size": 15, "font-weight": 600, "text-outline-width": 4 } },
-        { selector: "node.inq", style: { "underlay-color": "#4f46e5", "underlay-opacity": 0.22, "underlay-padding": 6, "underlay-shape": "ellipse" } },
-        { selector: "node.bundle", style: { "background-color": "#aab1bd", "border-color": "#6b7280", "border-width": 1.6, "border-style": "dashed", label: "data(name)", "font-size": 12,
-          "font-weight": 600, color: "#4b5563", "min-zoomed-font-size": 0, opacity: 1, "text-outline-width": 3 } },
-        { selector: "node.bundle.open", style: { width: 16, height: 16, "background-color": "#e5e7eb", "font-size": 11, "font-weight": 500 } },
-        { selector: "edge.bedge", style: { width: 1.3, "line-color": "#b8beca", "target-arrow-shape": "none", "line-style": "dotted", label: "", opacity: 1 } },
-        { selector: "node.newer", style: { "border-color": "#d97706", "border-width": 4 } },
-        { selector: "node.newold", style: { "border-color": "#f0b45a", "border-width": 3 } },
-        { selector: "edge.newer", style: { "underlay-color": "#f59e0b", "underlay-opacity": 0.14, "underlay-padding": 2 } },
-        { selector: ".pulse", style: { "underlay-shape": "ellipse", "underlay-color": "#f59e0b", "underlay-opacity": 0.75, "underlay-padding": 14 } },
-        { selector: ".hvfade", style: { opacity: 0.32 } },
-        { selector: ".faded", style: { opacity: 0.12, "underlay-opacity": 0.03 } },
-        { selector: ".dim", style: { opacity: 0.07, "text-opacity": 0, "underlay-opacity": 0 } },
-        { selector: ".sdim", style: { opacity: 0.08, "text-opacity": 0, "underlay-opacity": 0, "source-text-opacity": 0 } },
-        { selector: "node.sn", style: { opacity: 0.7, "text-opacity": 1, "min-zoomed-font-size": 0 } },
-        { selector: "node.sv", style: { opacity: 1, "text-opacity": 1, "border-color": ACC, "border-width": 3.5, "z-index": 20, "min-zoomed-font-size": 0 } },
-        { selector: "edge.sv", style: { opacity: 1, "text-opacity": 1, "line-color": ACC, "target-arrow-color": ACC, "line-style": "solid", width: 4.2, "z-index": 25, "arrow-scale": 1.05 } },
-        { selector: "edge.sdraw", style: { opacity: 1, "text-opacity": 1, "line-style": "solid", width: 4.4, "z-index": 28, "arrow-scale": 1.05, "target-arrow-color": TRACK, "line-color": TRACK } },
-        { selector: "node.sc", style: { opacity: 1, "text-opacity": 1, "underlay-color": "#f59e0b", "underlay-opacity": 0.55, "underlay-padding": 13, "underlay-shape": "ellipse", "z-index": 40, "min-zoomed-font-size": 0 } },
-        { selector: "edge.fo", style: { opacity: 1, width: "data(wh)", "text-opacity": 1, "z-index": 20, "underlay-color": "#4f46e5", "underlay-opacity": 0.14, "underlay-padding": 5 } },
-        { selector: "node.fn", style: { opacity: 1, "border-color": "#4f46e5", "border-width": 3.5, "z-index": 20, "min-zoomed-font-size": 0 } },
-        { selector: "edge.pe", style: { width: 5, "line-color": "#4f46e5", "target-arrow-color": "#4f46e5", "line-style": "dashed", "line-dash-pattern": [9, 5],
-          "arrow-scale": 1.1, "z-index": 30, opacity: 1, "text-opacity": 1 } },
-        { selector: ".pv", style: { "underlay-shape": "ellipse", "underlay-color": "#f59e0b", "underlay-opacity": 0.6, "underlay-padding": 9, "z-index": 40, opacity: 1 } },
-        { selector: ".fhide", style: { display: "none" } },
-        { selector: "node:selected, edge:selected", style: { "overlay-color": "#4f46e5", "overlay-opacity": 0.16, "overlay-padding": 6 } },
-        { selector: ".hl", style: { opacity: 1 } },
-        { selector: "edge.rejected.hl", style: { opacity: 0.5 } },
-        { selector: "edge.hl, edge.hover, edge:selected", style: { "text-opacity": 1, "z-index": 10 } },
-        { selector: "edge.hl", style: { width: "data(wh)" } },
-      ],
+      style: cyStyles(),
       layout: { name: "preset" },
       zoom: prev && prev.vp ? prev.vp.zoom : 1, pan: prev && prev.vp ? prev.vp.pan : { x: 0, y: 0 },
     });
@@ -1325,7 +1441,7 @@
     S.cy.on("tap", "node[type]", (ev) => { if (S.story) return; hoverNode(null); highlightNode(ev.target); showNode(ev.target.data("id").slice(1)); });
     S.cy.on("tap", "node.bundle", (ev) => { if (S.story) return; hideTip(); const b = S.bundles.get(ev.target.id().slice(1)); if (b) setBundle(b, !b.open); });
     S.cy.on("tap", "edge[status]", (ev) => { if (S.story) return; hoverNode(null); selectEdge(parseInt(ev.target.id().slice(1), 10), false); });
-    S.cy.on("tap", (ev) => { if (!S.story && ev.target === S.cy) resetHighlight(); });
+    S.cy.on("tap", (ev) => { if (!S.story && ev.target === S.cy) { resetHighlight(); if (!S.focus) clearPeek(); } });
     S.cy.resize();
     if (prev && Object.keys(prev.pos).length) {
       // Bündelknoten in den Schwerpunkt ihrer Blätter setzen, bestehende Knoten bleiben stehen
@@ -1349,6 +1465,14 @@
       // Alle Typ-Knoten mitlayouten, auch Knoten ohne Kante (sonst liegen sie bei 0,0, sobald „ohne Kante ausblenden“ aus ist)
       const core = S.core, iso = S.hideIso; S.core = false; S.hideIso = false; applyFilters();
       layoutComponents();
+      // Knoten, die nur an fraglichen Kanten hängen, sind ausgeblendet und noch ungesetzt: neben ihre Nachbarn legen
+      const late = S.cy.nodes("[type]").filter((n) => n.hasClass("fhide") && !S.hidden.type.has(n.data("type")) && !S.bundleOf.has(Number(n.id().slice(1)))
+        && n.connectedEdges("[status]").nonempty());
+      if (late.nonempty()) {
+        const pos = {};
+        S.cy.nodes("[type]").not(late).not(".fhide").forEach((n) => { pos[n.id().slice(1)] = { x: n.position().x, y: n.position().y }; });
+        placeNewNodes(late.map((n) => Number(n.id().slice(1))), pos);
+      }
       S.core = core; S.hideIso = iso; applyFilters();
       fitView();
       setTimeout(fitView, 60);
@@ -1552,6 +1676,14 @@
     const need = new Set(spec.nodes || []);
     for (const rid of [...(spec.rels || []), ...(spec.paths || []).flat()]) { const r = relById(rid); if (r) { need.add(r.subject_id); need.add(r.object_id); } }
     reveal(need);
+    // Kanten der Antwort oder des Pfads zeigen, auch wenn sie in der Ansicht Verlässlich als fraglich ausgeblendet sind
+    const allRids = [...new Set([...(spec.rels || []), ...(spec.paths || []).flat()])];
+    if (spec.peek !== false) {
+      let pk = false;
+      for (const rid of allRids) { const r = relById(rid); if (r && viewHidden(r)) { S.peek.add(r.id); pk = true; } }
+      for (const id of spec.nodes || []) { if (!S.peekN.has(id)) { S.peekN.add(id); pk = true; } }
+      if (pk) applyFilters();
+    }
     let edges = S.cy.collection(), nodes = S.cy.collection(), pe = S.cy.collection();
     for (const rid of spec.rels || []) {
       const e = S.cy.getElementById("k" + rid);
@@ -1566,8 +1698,9 @@
       edges.addClass("fo"); nodes.addClass("fn"); pe.addClass("pe");
     });
     S.focus = Object.assign({}, spec, { nEdges: edges.length, nPaths: (spec.paths || []).length });
-    $("focus-text").textContent = spec.chipText || ((spec.title || "Antwort auf der Karte") + " · " + plural(edges.length, "Kante", "Kanten")
-      + (S.focus.nPaths ? " · " + plural(S.focus.nPaths, "Pfad", "Pfade") : ""));
+    const nFragl = allRids.filter((rid) => { const r = relById(rid); return r && questionable(r) && !S.hidden.pred.has(r.predicate); }).length;
+    $("focus-text").textContent = (spec.chipText || ((spec.title || "Antwort auf der Karte") + " · " + plural(edges.length, "Kante", "Kanten")
+      + (S.focus.nPaths ? " · " + plural(S.focus.nPaths, "Pfad", "Pfade") : ""))) + (spec.peek !== false && nFragl ? " · " + nFragl + " fraglich" : "");
     $("focus-chip").hidden = false;
     markStepChips();
     if (spec.noZoom) {
@@ -1590,6 +1723,8 @@
     }
     $("focus-chip").hidden = true;
     markStepChips();
+    for (const b of document.querySelectorAll("#answers .show-map")) b.setAttribute("aria-pressed", "false");
+    if (!silent) clearPeek();
     if (!silent && S.cy) {
       S.cy.resize();
       const vis = S.cy.elements().not(".fhide");
@@ -1689,6 +1824,9 @@
     stopStory(true);
     clearPreview(); clearFocus(true); resetHighlight(); hoverNode(null);
     reveal(plan.stops.flatMap((s) => [s.from, s.to]));
+    let pk = false;
+    for (const s of plan.stops) { const r = relById(s.rid); if (r && viewHidden(r)) { S.peek.add(r.id); pk = true; } }
+    if (pk) applyFilters();
     S.cy.resize();
     const stops = plan.stops.filter((s) => { const e = S.cy.getElementById("k" + s.rid); return e.nonempty() && !e.hasClass("fhide"); });
     if (!stops.length) { toast("Die Kanten sind durch Filter ausgeblendet. Prüfe die Filter."); return; }
@@ -1880,6 +2018,7 @@
       let best = null;
       for (const path of res.paths || []) {
         if (path.length < 2 || path.length > 3) continue;
+        if (path.some((st) => { const rr = relById(st.relation_id); return !rr || (S.view === "reliable" && questionable(rr)); })) continue;
         const vs = path.map((st) => verdictOf(relById(st.relation_id)));
         const bad = vs.filter((v) => v === "traegt_nicht").length, part = vs.filter((v) => v === "teilweise").length;
         const q = bad * 10 + part * 3 + (path.length - 2);
@@ -2134,6 +2273,7 @@
     S.beleg = "detail";
     if (S.cy) {
       reveal([r.subject_id, r.object_id]);
+      if (viewHidden(r)) { S.peek.add(r.id); S.peekN.add(r.subject_id); S.peekN.add(r.object_id); applyFilters(); }
       const e = S.cy.getElementById("k" + relId);
       if (e.nonempty()) { highlightEdge(e); if (fromRef) S.cy.animate({ center: { eles: e }, duration: 200 }); }
     }
@@ -2155,6 +2295,13 @@
         el("span", { class: "chip time" + (r.zeitbezug === "historisch" ? " hist" : ""), text: time }),
         r.user_decision ? el("span", { class: "chip decided " + r.user_decision, text: r.user_decision === "verworfen" ? "von dir verworfen" : "von dir bestätigt" }) : null,
         infoTip("Wörtlich belegt heißt: Das Zitat steht Wort für Wort in der Quelle. Sinngemäß belegt heißt: Es wurde nur ähnlich gefunden. Ob das Zitat die Beziehung wirklich trägt, prüfst du selbst.")));
+    if (questionable(r)) {
+      const why = r.status === "unbelegt" ? "Das Zitat wurde in der Quelle nicht gefunden." : "Die KI-Prüfung sagt, das Zitat trägt die Beziehung nicht.";
+      panel.append(el("div", { class: "warn-box weak", role: "note" }, el("span", { class: "weak-ico", "aria-hidden": "true", text: "!" }),
+        el("div", {}, el("b", { text: "Fraglich. " }), why,
+          S.view === "reliable" ? el("span", {}, " In der Ansicht „Verlässlich“ ist diese Kante ausgeblendet und nur gerade sichtbar. ",
+            el("button", { type: "button", class: "link-btn", text: "Alle Kanten zeigen", onclick: () => setView("all") })) : null)));
+    }
     const gb = g2Block(r);
     if (gb) panel.append(gb);
     for (const c of conflictsOf(r.id)) {
@@ -2213,7 +2360,7 @@
       backBtn(),
       el("h2", { class: "node-name", text: e.name }),
       el("div", { class: "node-meta" },
-        el("span", { class: "chip type-chip", style: ts ? "background:" + ts.color + "1f;color:" + ts.color : "", text: ts ? ts.label : e.type }),
+        el("span", { class: "chip type-chip", style: ts ? "background:color-mix(in srgb," + ts.color + " 18%,transparent);color:color-mix(in srgb," + ts.color + " 72%,var(--text))" : "", text: ts ? ts.label : e.type }),
         el("span", { class: "node-count", text: plural(S.deg.get(e.id) || rels.length, "Verbindung", "Verbindungen") }),
         S.inq.has(e.id) ? el("span", { class: "chip inq-chip", text: "in der Frage genannt" }) : null));
     const sumBox = el("div", { class: "sum" });
@@ -2365,11 +2512,29 @@
     else getChunk(num).then((c) => put(c.source_url)).catch(() => { /* Quelle bleibt leer */ });
   }
   const REF_RE = /\s*\[[KA]\d+(?:\s*[,;]\s*[KA]\d+)*\]/g;
+  // Rohbegriffe wie "—besitzt_beteiligung→" sind nie für Menschen gedacht: in lesbare Wörter umsetzen
+  function cleanRaw(text) {
+    const nice = (k) => RAW_PRED[k.toLowerCase()] || k.replace(/_/g, " ");
+    let t = String(text || "");
+    t = t.replace(/(?:\s+-{1,2}|\s*[—–]{1,2})\s*([a-zäöüß]+(?:_[a-zäöüß]+)*)\s*(?:→|[-—–]{1,2}>)\s*/gi, (m, k) => " " + nice(k) + " ");
+    t = t.replace(/\b(besitzt_beteiligung|liefert_an|gehoert_zu|kooperiert_mit|nutzt_technologie|konkurriert_mit)\b/gi, (m, k) => nice(k));
+    return t;
+  }
+  const VERD_RANK = { traegt: 1, teilweise: 2, traegt_nicht: 3 };
+  // schlechtestes Prüfergebnis (Gate 2) der Kanten, auf die ein Stichpunkt verweist
+  function belVerdict(toks) {
+    let worst = null;
+    for (const id of relsForRefs(toks)) {
+      const v = verdictOf(relById(id));
+      if (v && (!worst || VERD_RANK[v] > VERD_RANK[worst])) worst = v;
+    }
+    return worst;
+  }
   function renderAnswerText(text, inject) {
     const box = el("div", { class: "atext" });
     let list = null, section = null, curKey = "", shortSec = null;
     const target = () => section || box;
-    for (const raw of String(text || "").split(/\r?\n/)) {
+    for (const raw of cleanRaw(text).split(/\r?\n/)) {
       const line = raw.trimEnd();
       const hm = HEAD_RE.exec(line);
       if (hm) {
@@ -2380,7 +2545,9 @@
         section = el("div", { class: "asec " + key });
         if (key === "nicht-belegt") section.append(el("span", { class: "asec-ico", text: "i", "aria-hidden": "true" }));
         if (key === "kurzantwort" && !shortSec) shortSec = section;
-        const body = el("div", { class: "asec-body" }, el("div", { class: "asec-title", text: lab }));
+        const body = el("div", { class: "asec-body" }, el("div", { class: "asec-title", text: lab }),
+          key === "belege" ? el("div", { class: "bel-key", "aria-hidden": "true" }, el("span", {}, el("i", { class: "g2-ok" }), "trägt"), el("span", {}, el("i", { class: "g2-mid" }), "teilweise"),
+            el("span", {}, el("i", { class: "g2-bad" }), "trägt nicht"), el("span", {}, el("i", { class: "none" }), "ungeprüft")) : null);
         section.append(body);
         box.append(section);
         section = body;
@@ -2395,10 +2562,16 @@
           // Stichpunkt links, Verweis-Chips rechts, bei Hover die Quelle als Mini-Chip
           const toks = [...new Set(tokensOf(m[1]))];
           const clean = m[1].replace(REF_RE, "").trim();
-          const txt = el("span", { class: "bel-txt" }); renderInline(clean, txt);
+          const long = clean.length > 150;
+          const clamp = el("span", { class: long ? "bel-clamp" : "" }); renderInline(clean, clamp);
+          const txt = el("div", { class: "bel-txt" }, clamp);
+          const moreBtn = long ? el("button", { type: "button", class: "link-btn bel-more", text: "mehr", "aria-expanded": "false",
+            onclick: () => { const o = txt.classList.toggle("open"); moreBtn.textContent = o ? "weniger" : "mehr"; moreBtn.setAttribute("aria-expanded", String(o)); } }) : null;
           const refs = el("span", { class: "bel-refs" }, toks.map((t) => refChip(t)));
           const src = el("span", { class: "bel-src" });
-          li = el("li", { class: "bel" }, txt, refs, src);
+          const v = belVerdict(toks), vt = v ? "KI-Prüfung: " + G2[v].label : "Noch nicht von der KI geprüft";
+          li = el("li", { class: "bel" }, el("span", { class: "bel-dot " + (v ? G2[v].cls : "none"), role: "img", "aria-label": vt, title: vt }),
+            el("div", { class: "bel-body" }, txt, moreBtn, refs, src));
           toks.forEach((t) => srcMini(t, src));
         } else { li = el("li"); renderInline(m[1], li); }
         hoverRefs(li, m[1]); list.append(li);
@@ -2422,26 +2595,48 @@
     box.append("Durchsucht nur die " + n + " geladenen Quellen dieser Untersuchung. Für neue Quellen: ",
       el("a", { href: "#", class: "scope-link", text: "Neue Recherche", onclick: (ev) => { ev.preventDefault(); closeDrawers(); openModal($("aq").value.trim()); } }), ".");
   }
+  const syncModeCompact = () => $("mode-cards").classList.toggle("compact", S.busyAsk || S.latest.length > 0);
+  function closeAnswer(rec) {
+    const i = S.latest.indexOf(rec);
+    if (i >= 0) S.latest.splice(i, 1);
+    for (const n of [...document.querySelectorAll("#answers .answer")]) if (n._rec === rec) n.remove();
+    if (S.focus && S.focus.src === rec) clearFocus(false);
+    if (!S.latest.length) clear($("answers"));
+    renderHistory(); renderFollowups(); syncModeCompact();
+    announce("Antwort geschlossen");
+  }
+  function closeAllAnswers() {
+    for (const rec of S.latest.slice()) closeAnswer(rec);
+    clear($("answers"));
+  }
   function answerCard(q, opts) {
     opts = opts || {};
     const ids = q.context_ids || [];
-    const mode = MODE_LABEL[q.mode] || "RAG";
-    let showBtn = null;
-    if (opts.head) {
-      showBtn = el("button", { type: "button", class: "btn small show-map", "aria-pressed": "false", text: "Auf Karte zeigen",
-        title: "Hebt die Belege dieser Antwort auf der Karte hervor", onclick: () => setAnswerFocus(q) });
-      showBtn._rec = q;
+    const modeName = MODE_LABEL[q.mode] || "Antwort";
+    let head = null;
+    if (opts.closable) {
+      let showBtn = null;
+      if (opts.both) {
+        showBtn = el("button", { type: "button", class: "btn small show-map", "aria-pressed": "false", text: "Auf Karte zeigen",
+          title: "Hebt die Belege dieser Antwort auf der Karte hervor", onclick: () => setAnswerFocus(q) });
+        showBtn._rec = q;
+      }
+      head = el("div", { class: "answer-head" }, el("span", { class: "mode-name" }, modeName, " ", el("small", { text: MODE_TECH[q.mode] || "" })), showBtn,
+        el("button", { type: "button", class: "btn small close-answer", title: "Antwort schließen und zur ganzen Karte (Esc)", onclick: () => closeAnswer(q) },
+          el("span", { "aria-hidden": "true", text: "×" }), " Antwort schließen"));
     }
-    const meta = [mode, ids.length + " Kontexte", (q.tokens_in || 0) + " / " + (q.tokens_out || 0) + " Tokens", cents(q.cost_usd),
+    const meta = [modeName + " (" + (MODE_TECH[q.mode] || "RAG") + ")", ids.length + " Kontexte", (q.tokens_in || 0) + " / " + (q.tokens_out || 0) + " Tokens", cents(q.cost_usd),
       (q.latency_s !== null && q.latency_s !== undefined ? Number(q.latency_s).toFixed(1) : "-") + " s"];
     const plan = planForAnswer(q);
     const play = plan.stops.length ? el("div", { class: "play-row" }, playButton(() => startStory(planForAnswer(q), q.question)),
       el("span", { class: "small-text muted", text: plan.nChains > 1 && !plan.accumulate ? plural(plan.nChains, "Pfad", "Pfade") + " nacheinander" : plural(plan.stops.length, "Kante", "Kanten") + " nacheinander" })) : null;
-    return el("div", { class: "answer" },
-      opts.head ? el("div", { class: "answer-head" }, mode, showBtn) : null,
+    const card = el("div", { class: "answer" },
+      head,
       el("div", { class: "answer-body" }, opts.question ? el("div", { class: "qline", text: q.question }) : null, renderAnswerText(q.answer, pathChains(q.paths))),
       play,
       el("details", { class: "meta-det" }, el("summary", { text: "Details: Modus, Kontexte, Kosten, Dauer" }), el("div", { class: "info", text: meta.join(" · ") })));
+    card._rec = q;
+    return card;
   }
   function renderHistory() {
     const h = $("history"); clear(h);
@@ -2452,7 +2647,7 @@
     if (wasOpen) d.open = true;
     for (const q of qs.slice().reverse()) {
       const item = el("details", { class: "hist-item", ontoggle: () => { if (item.open) focusAnswer(q); else if (S.focus && S.focus.src === q) clearFocus(false); } },
-        el("summary", {}, el("span", { class: "hq", text: q.question }), el("span", { class: "chip", text: MODE_LABEL[q.mode] || "RAG" })),
+        el("summary", {}, el("span", { class: "hq", text: q.question }), el("span", { class: "chip", text: MODE_TECH[q.mode] || "RAG" })),
         answerCard(q, {}), hasGap(q.answer) ? renewButton(q.question) : null);
       d.append(item);
     }
@@ -2499,7 +2694,7 @@
     if (best) { const e = entityById(best[0]); if (e) out.push({ text: "Wen beliefert " + e.name + "?", kind: "lieferant" }); }
     return out;
   }
-  const modesNow = () => (S.mode === "both" ? ["rag", "graph"] : [S.mode]);
+  const modesNow = () => (S.mode === "both" ? ["graph", "rag"] : [S.mode]);
   function renderFollowups() {
     const box = $("followups"); if (!box) return;
     clear(box);
@@ -2509,7 +2704,7 @@
     const asked = new Set((S.data.questions || []).map((q) => norm(q.question)));
     list = list.filter((x) => !asked.has(norm(x.text))).slice(0, 4);
     if (!list.length) return;
-    const cost = S.mode === "both" ? "Stellt die Frage in beiden Modi. Kostet doppelt, je unter 1 Cent." : "Stellt die Frage im Modus " + MODE_LABEL[S.mode] + ". Kostet unter 1 Cent.";
+    const cost = S.mode === "both" ? "Stellt die Frage mit beiden Antwortarten. Kostet doppelt, je unter 1 Cent." : "Antwortet mit „" + MODE_LABEL[S.mode] + "“. Kostet unter 1 Cent.";
     box.append(el("div", { class: "sec-title", text: S.latest.length ? "Weiterfragen" : "Vorschläge zu dieser Karte" }),
       el("div", { class: "sugg" }, list.map((x) => el("button", { type: "button", class: "sugg-chip", title: cost, text: x.text,
         onclick: () => { $("aq").value = x.text; doAsk(modesNow()); } }))));
@@ -2523,8 +2718,9 @@
     const data = S.data;
     S.busyAsk = true; $("ask-btn").disabled = true; $("ask-btn").classList.add("loading");
     const out = $("answers"); clear(out);
-    S.latest = []; renderHistory(); renderFollowups();
+    S.latest = []; renderHistory(); renderFollowups(); syncModeCompact();
     const slots = modes.map((m) => { const s = skeleton(modes.length > 1 ? MODE_LABEL[m] : ""); out.append(s); return s; });
+    if (slots[0]) slots[0].scrollIntoView({ block: "start", behavior: reduced() ? "auto" : "smooth" });  // Antwort liegt sonst unter den Modus-Karten
     try {
       for (let i = 0; i < modes.length; i++) {
         const m = modes[i];
@@ -2536,7 +2732,7 @@
           const rec = { question, mode: m, answer: r.answer, context_ids: r.context_ids, tokens_in: r.tokens_in,
             tokens_out: r.tokens_out, cost_usd: r.cost_usd, latency_s: r.latency_s, paths: r.paths || [] };
           data.questions.push(rec); S.latest.push(rec);
-          slots[i].replaceWith(answerCard(rec, { head: modes.length > 1 }));
+          slots[i].replaceWith(answerCard(rec, { closable: true, both: modes.length > 1 }));
           if (modes.length === 1 || m === "graph") setAnswerFocus(rec);
           if (hasGap(rec.answer) && !out.querySelector(".renew")) out.append(renewButton(question));
         } catch (e) {
@@ -2553,13 +2749,12 @@
       loadList();
     } finally {
       S.busyAsk = false; $("ask-btn").disabled = false; $("ask-btn").classList.remove("loading");
-      renderFollowups();
+      renderFollowups(); syncModeCompact();
     }
   }
   function setMode(mode) {
     S.mode = mode;
-    for (const x of document.querySelectorAll(".seg-btn[data-mode]")) { x.classList.toggle("active", x.dataset.mode === mode); x.setAttribute("aria-pressed", String(x.dataset.mode === mode)); }
-    $("mode-hint").textContent = MODE_HINT[mode];
+    for (const x of document.querySelectorAll("input[name=amode]")) x.checked = x.value === mode;
     if (S.data) renderFollowups();
   }
 
@@ -2644,7 +2839,7 @@
     sup.forEach(([n, i]) => svg.append(node(L, ys[i], n, "#2563eb", "end", (i * 0.09).toFixed(2))));
     cus.forEach(([n, i, t]) => svg.append(node(R, ys[i], n, t === "marke" ? "#ea580c" : "#2563eb", "start", (0.36 + i * 0.09).toFixed(2), t)));
     const cap = svgEl("g", { class: "hn-cap", style: "--d:2.5s" },
-      svgEl("rect", { x: 162, y: 68, width: 236, height: 36, rx: 18, fill: "#fff", stroke: ACC, "stroke-width": 1.4 }),
+      svgEl("rect", { x: 162, y: 68, width: 236, height: 36, rx: 18, class: "hn-cap-bg" }),
       svgEl("text", { x: 280, y: 84, "text-anchor": "middle", class: "hn-cap-a" }, document.createTextNode("BMW ↔ Volkswagen")),
       svgEl("text", { x: 280, y: 96, "text-anchor": "middle", class: "hn-cap-b" }, document.createTextNode("kein direkter Beleg, verbunden über Samsung SDI")));
     svg.append(cap);
@@ -2661,8 +2856,36 @@
     $("import-file").value = "";
   }
 
+  // ---- Dunkelmodus ----
+  function updateThemeBtn() {
+    const dark = theme() === "dark", b = $("theme-btn");
+    const t = dark ? "Hellmodus einschalten" : "Dunkelmodus einschalten";
+    b.setAttribute("aria-label", t); b.title = t;
+  }
+  function setTheme(t, save) {
+    document.documentElement.setAttribute("data-theme", t);
+    if (save) { try { localStorage.setItem(THEME_KEY, t); } catch (_) { /* privater Modus */ } }
+    syncPalette(); updateThemeBtn();
+    if (S.cy && !S.cy.destroyed()) S.cy.style(cyStyles());
+    if (S.data) buildLegend(); else renderEmptyStart();
+  }
   // ---- Start ----
   function init() {
+    $("theme-btn").addEventListener("click", () => setTheme(theme() === "dark" ? "light" : "dark", true));
+    updateThemeBtn();
+    try {
+      window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (ev) => {
+        let stored = null;
+        try { stored = localStorage.getItem(THEME_KEY); } catch (_) { /* egal */ }
+        if (stored !== "dark" && stored !== "light") setTheme(ev.matches ? "dark" : "light", false);
+      });
+    } catch (_) { /* ältere Browser */ }
+    for (const b of document.querySelectorAll("#view-seg .seg-btn")) b.addEventListener("click", () => setView(b.dataset.view));
+    $("del-ok").addEventListener("click", confirmDelete);
+    $("del-cancel").addEventListener("click", closeDel);
+    $("del-close").addEventListener("click", closeDel);
+    $("del-modal").addEventListener("mousedown", (ev) => { if (ev.target === $("del-modal")) closeDel(); });
+    $("del-modal").addEventListener("keydown", (ev) => trapTab(ev, $("del-modal")));
     $("new-form").addEventListener("submit", startNew);
     for (const b of document.querySelectorAll("#modal-mode .seg-btn")) b.addEventListener("click", () => setModalMode(b.dataset.mm));
     $("connect-btn").addEventListener("click", () => { if ($("connect-bar").hidden) openConnect(null); else $("connect-bar").hidden = true; });
@@ -2704,7 +2927,7 @@
     });
     document.addEventListener("keydown", (ev) => {
       if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-      const overlay = !$("modal").hidden || !$("help-modal").hidden;
+      const overlay = !$("modal").hidden || !$("help-modal").hidden || !$("del-modal").hidden;
       if (S.story && !overlay && (ev.key === "Escape" || !isTyping(ev.target))) {
         const k = ev.key;
         if (k === "Escape") { ev.preventDefault(); stopStory(false); return; }
@@ -2718,12 +2941,15 @@
         else if (ev.key.toLowerCase() === "n") { ev.preventDefault(); closeDrawers(); openModal(); }
         return;
       }
-      if (!$("help-modal").hidden) closeHelp();
+      if (!$("del-modal").hidden) closeDel();
+      else if (!$("help-modal").hidden) closeHelp();
       else if (!$("modal").hidden) closeModal(); else if (!$("filter-pop").hidden) closeFilter();
       else if (!$("export-pop").hidden) closeExport();
       else if (!$("connect-bar").hidden) $("connect-bar").hidden = true;
+      else if (S.focus && S.latest.includes(S.focus.src)) closeAllAnswers();
       else if (S.focus) clearFocus(false);
-      else if (S.cy && S.cy.elements(":selected").nonempty()) { S.cy.elements().unselect(); resetHighlight(); resetBeleg(); }
+      else if (S.cy && S.cy.elements(":selected").nonempty()) { S.cy.elements().unselect(); resetHighlight(); clearPeek(); resetBeleg(); }
+      else if (S.latest.length) closeAllAnswers();
       else closeDrawers();
     });
     const tabs = [...document.querySelectorAll(".tab")];
@@ -2740,9 +2966,9 @@
       });
     });
     switchTab("beleg");
-    for (const b of document.querySelectorAll(".seg-btn[data-mode]")) b.addEventListener("click", () => setMode(b.dataset.mode));
-    setMode("rag");
-    $("ask-form").addEventListener("submit", (ev) => { ev.preventDefault(); doAsk(S.mode === "both" ? ["rag", "graph"] : [S.mode]); });
+    for (const x of document.querySelectorAll("input[name=amode]")) x.addEventListener("change", () => { if (x.checked) setMode(x.value); });
+    setMode("graph");
+    $("ask-form").addEventListener("submit", (ev) => { ev.preventDefault(); doAsk(modesNow()); });
     $("aq").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); $("ask-form").requestSubmit(); } });
     $("menu-btn").addEventListener("click", () => { $("left").classList.add("open"); syncScrim(); });
     $("panel-btn").addEventListener("click", () => { $("right").classList.add("open"); syncScrim(); });
@@ -2759,7 +2985,6 @@
       if (ev.key === "Escape") { $("search").value = ""; $("search-res").hidden = true; $("search").blur(); ev.stopPropagation(); }
     });
     $("legend-toggle").addEventListener("click", () => setLegendOpen($("legend-box").classList.contains("collapsed")));
-    $("g2-toggle").addEventListener("click", () => setG2(!S.g2.only));
     $("story-prev").addEventListener("click", storyPrev);
     $("story-next").addEventListener("click", () => storyNext(false));
     $("story-pause").addEventListener("click", storyToggle);

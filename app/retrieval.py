@@ -17,6 +17,42 @@ STATUS_RANK = {"belegt": 2, "belegt_unscharf": 1, "unbelegt": 0}
 MAX_EVIDENCE_CHUNKS = 8
 MAX_CONTEXT_EDGES = 20
 
+# A-V5 (2026-10-06): Kontext in Klartext, damit das Modell keine Rohbegriffe wie "besitzt_beteiligung" kopiert
+PRED_TEXT = {
+    "liefert_an": "liefert an", "besitzt_beteiligung": "ist beteiligt an", "gehoert_zu": "gehört zu",
+    "kooperiert_mit": "kooperiert mit", "nutzt_technologie": "nutzt", "produziert": "produziert",
+    "konkurriert_mit": "konkurriert mit", "sonstiges": "hat sonstige Beziehung zu",
+}
+# Umgekehrte Lesart (Objekt zuerst), für Pfade in Laufrichtung
+PRED_TEXT_INV = {
+    "liefert_an": "bezieht von", "besitzt_beteiligung": "hat als Beteiligten", "gehoert_zu": "hat als Teil",
+    "kooperiert_mit": "kooperiert mit", "nutzt_technologie": "wird genutzt von",
+    "produziert": "wird hergestellt von", "konkurriert_mit": "konkurriert mit",
+    "sonstiges": "hat sonstige Beziehung zu",
+}
+STATUS_TEXT = {"belegt": "wörtlich belegt", "belegt_unscharf": "unscharf belegt", "unbelegt": "nicht wörtlich belegt"}
+ZEIT_TEXT = {"aktuell": "aktuell", "historisch": "historisch", "unklar": "Zeitbezug unklar"}
+ISSUE_TEXT = {"praedikat": "Art der Beziehung passt nicht", "richtung": "Richtung stimmt nicht",
+              "zeitbezug": "Zeitbezug passt nicht", "spekulation": "nur Vermutung",
+              "entitaet": "Name passt nicht", "nicht_ausgesagt": "Zitat sagt das nicht aus"}
+
+
+def _bad(r: dict) -> int:
+    """1 für Kanten, die laut Gate 2 nicht tragen (werden nachrangig behandelt)."""
+    return 1 if r.get("verify_verdict") == "traegt_nicht" else 0
+
+
+def verdict_text(r: dict) -> str:
+    v = r.get("verify_verdict")
+    if v == "traegt":
+        return "Inhalt trägt laut KI-Prüfung"
+    if v == "teilweise":
+        return "Inhalt trägt teilweise laut KI-Prüfung"
+    if v == "traegt_nicht":
+        why = (r.get("verify_note") or "").strip().rstrip(".") or ISSUE_TEXT.get(r.get("verify_issue") or "", "")
+        return "Inhalt trägt laut KI-Prüfung nicht" + (f": {why}" if why else "")
+    return ""
+
 
 def vector_search(query_vec, ids: list[int], matrix: np.ndarray, k: int) -> list[tuple[int, float]]:
     """Kosinus-Ähnlichkeit (Matrix und Frage L2-normalisiert), beste zuerst."""
@@ -130,7 +166,7 @@ def _bfs(seed_ids, rels: list[dict], max_hops: int, max_edges: int) -> list[int]
             for r in adj.get(n, []):
                 if r["id"] not in taken:
                     level[r["id"]] = r
-        ordered = sorted(level.values(), key=lambda r: (-STATUS_RANK.get(r["status"], 0), r["id"]))
+        ordered = sorted(level.values(), key=lambda r: (_bad(r), -STATUS_RANK.get(r["status"], 0), r["id"]))
         nxt: list[int] = []
         for r in ordered:
             if len(out) >= max_edges:
@@ -170,7 +206,7 @@ def find_paths(seed_ids: list[int], relations: list[dict], max_hops: int = 4, ma
     nur die beste Kante (Status, dann kleinste ID). Ergebnis: Listen von Relation-IDs entlang des Pfads,
     dedupliziert, kürzeste zuerst, höchstens max_paths. Reine Funktion."""
     adj: dict[int, dict[int, dict]] = {}
-    for r in sorted(_usable_edges(relations), key=lambda r: (-STATUS_RANK.get(r["status"], 0), r["id"])):
+    for r in sorted(_usable_edges(relations), key=lambda r: (_bad(r), -STATUS_RANK.get(r["status"], 0), r["id"])):
         a, b = r["subject_id"], r["object_id"]
         if a == b:
             continue
@@ -197,7 +233,8 @@ def find_paths(seed_ids: list[int], relations: list[dict], max_hops: int = 4, ma
                             break
                 elif len(rids) + 1 < max_hops:
                     queue.append((nb, nodes + (nb,), rids + (r["id"],)))
-    found.sort(key=len)
+    by_rel = {r["id"]: r for r in relations}
+    found.sort(key=lambda p: (len(p), sum(_bad(by_rel[x]) for x in p)))  # gleich lang: tragende Kanten zuerst
     return [list(p) for p in found[:max_paths]]
 
 
@@ -232,12 +269,13 @@ def _path_line(n: int, rids: list[int], by_id: dict[int, dict], start: int | Non
     for r in (by_id[x] for x in rids):
         name_of[r["subject_id"]] = r["subject_name"]
         name_of[r["object_id"]] = r["object_name"]
-    parts = [name_of[steps[0]["from_id"]]]
+    parts = []
     for st in steps:
-        pred = by_id[st["relation_id"]]["predicate"].replace("_", " ")
-        arrow = f"—{pred}→" if st["direction"] == "vorwaerts" else f"←{pred}—"
-        parts += [arrow, name_of[st["to_id"]]]
-    return f"Pfad {n}: " + " ".join(parts) + " [" + ", ".join(f"K{x}" for x in rids) + "]"
+        r = by_id[st["relation_id"]]
+        table = PRED_TEXT if st["direction"] == "vorwaerts" else PRED_TEXT_INV
+        pred = table.get(r["predicate"], "hat Beziehung zu")
+        parts.append(f'{name_of[st["from_id"]]} {pred} {name_of[st["to_id"]]}')
+    return f"Pfad {n}: " + "; ".join(parts) + " [" + ", ".join(f"K{x}" for x in rids) + "]"
 
 
 def _chunk_label(cid: int, text: str, info: dict) -> str:
@@ -287,10 +325,12 @@ def build_context(mode: str, relations: list[dict], seed_ids: list[int], chunk_i
             src = f'(Quelle: {evs[0]["source_title"]}, {evs[0]["source_url"]})'
             if evs[0]["chunk_id"] in text_of and evs[0]["chunk_id"] not in ev_chunks:
                 ev_chunks.append(evs[0]["chunk_id"])
-        edge_parts.append(
-            f'[K{rid}] {r["subject_name"]} —{r["predicate"]}→ {r["object_name"]} '
-            f'(Status: {r["status"]}; Zeitbezug: {r["zeitbezug"]}): "{quote}" {src}'
-        )
+        pred = PRED_TEXT.get(r["predicate"], "hat Beziehung zu")
+        facts = [STATUS_TEXT.get(r["status"], r["status"]), ZEIT_TEXT.get(r["zeitbezug"], "Zeitbezug unklar")]
+        vt = verdict_text(r)
+        if vt:
+            facts.append(vt)
+        edge_parts.append(f'[K{rid}] {r["subject_name"]} {pred} {r["object_name"]} ({", ".join(facts)}): "{quote}" {src}')
         ctx_ids.append(f"K{rid}")
     chunk_parts: list[str] = []
     seen: set[int] = set()

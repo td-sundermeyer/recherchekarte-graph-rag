@@ -69,6 +69,8 @@ _NEW_COLUMNS = (
     ("relations", "verify_verdict", "TEXT"),  # 2026-10-05: Gate 2 (app/verify.py)
     ("relations", "verify_issue", "TEXT"),
     ("relations", "verify_note", "TEXT"),
+    ("investigations", "depth", "INTEGER DEFAULT 1"),  # 2026-10-06 (B1): gründliche Recherche
+    ("investigations", "round", "INTEGER DEFAULT 1"),
     ("research_steps", "question_embedding", "BLOB"),  # 2026-10-05 (R2): Embedding der Frage je Schritt
 )
 STEP_COLS = "id, investigation_id, question, created_at, n_sources_ok, n_new_relations, cost_usd, kind"
@@ -128,14 +130,15 @@ def _blob_to_vec(b) -> np.ndarray | None:
     return None if b is None else np.frombuffer(b, dtype=np.float32).copy()
 
 
-def create_investigation(question: str, n_sources: int, db_path: str | None = None) -> int:
+def create_investigation(question: str, n_sources: int, db_path: str | None = None, depth: int = 1) -> int:
     con = _open(db_path)
     try:
         with con:
             now = _now()
             cur = con.execute(
-                "INSERT INTO investigations(question,n_sources,status,step,created_at) VALUES(?,?,?,?,?)",
-                (question, n_sources, "laeuft", "Start", now),
+                "INSERT INTO investigations(question,n_sources,status,step,created_at,depth,round) "
+                "VALUES(?,?,?,?,?,?,1)",
+                (question, n_sources, "laeuft", "Start", now, depth),
             )
             con.execute("INSERT INTO research_steps(investigation_id,question,created_at,kind) VALUES(?,?,?,'start')",
                         (cur.lastrowid, question, now))
@@ -149,6 +152,81 @@ def update_progress(inv_id: int, step: str, db_path: str | None = None) -> None:
     try:
         con.execute("UPDATE investigations SET step=? WHERE id=?", (step, inv_id))
         con.commit()
+    finally:
+        con.close()
+
+
+def set_round(inv_id: int, rnd: int, db_path: str | None = None) -> None:
+    con = _open(db_path)
+    try:
+        con.execute("UPDATE investigations SET round=? WHERE id=?", (rnd, inv_id))
+        con.commit()
+    finally:
+        con.close()
+
+
+def add_note(inv_id: int, note: str, db_path: str | None = None) -> None:
+    """Hängt eine Notiz an stats_json.notes."""
+    con = _open(db_path)
+    try:
+        with con:
+            row = con.execute("SELECT stats_json FROM investigations WHERE id=?", (inv_id,)).fetchone()
+            if row is None:
+                return
+            stats = json.loads(row["stats_json"] or "null") or {}
+            stats["notes"] = (stats.get("notes") or []) + [note]
+            con.execute("UPDATE investigations SET stats_json=? WHERE id=?",
+                        (json.dumps(stats, ensure_ascii=False), inv_id))
+    finally:
+        con.close()
+
+
+def delete_investigation(inv_id: int, db_path: str | None = None) -> str:
+    """Löscht eine Untersuchung samt abhängiger Zeilen (CASCADE). llm_calls bleiben (Gesamtkosten),
+    verlieren aber den Bezug. Rückgabe: "ok", "nicht_gefunden" oder "laeuft"."""
+    con = _open(db_path)
+    try:
+        with con:
+            row = con.execute("SELECT status, extending FROM investigations WHERE id=?", (inv_id,)).fetchone()
+            if row is None:
+                return "nicht_gefunden"
+            if row["status"] == "laeuft" or row["extending"]:
+                return "laeuft"
+            con.execute("UPDATE llm_calls SET investigation_id=NULL, question_id=NULL WHERE investigation_id=?",
+                        (inv_id,))
+            con.execute("DELETE FROM investigations WHERE id=?", (inv_id,))
+        return "ok"
+    finally:
+        con.close()
+
+
+def set_extend_error(inv_id: int, note: str, db_path: str | None = None) -> None:
+    con = _open(db_path)
+    try:
+        with con:
+            con.execute("UPDATE investigations SET last_extend_error=? WHERE id=?", (note[:1000], inv_id))
+    finally:
+        con.close()
+
+
+def drop_step(step_id: int, db_path: str | None = None) -> None:
+    con = _open(db_path)
+    try:
+        with con:
+            con.execute("DELETE FROM research_steps WHERE id=? AND kind='extend' AND n_sources_ok IS NULL", (step_id,))
+    finally:
+        con.close()
+
+
+def finalize_step(inv_id: int, step_id: int, extra_cost: float = 0.0, db_path: str | None = None) -> None:
+    """Wie finish_extend, aber ohne den Status der Untersuchung zu ändern (Tiefenrecherche)."""
+    con = _open(db_path)
+    try:
+        with con:
+            n_new = con.execute("SELECT COUNT(*) FROM relations WHERE investigation_id=? AND step_id=?",
+                                (inv_id, step_id)).fetchone()[0]
+            con.execute("UPDATE research_steps SET n_new_relations=?, cost_usd=COALESCE(cost_usd,0)+? WHERE id=?",
+                        (n_new, extra_cost, step_id))
     finally:
         con.close()
 
@@ -178,6 +256,10 @@ def fail_stale_running(db_path: str | None = None) -> int:
                             "AND n_sources_ok IS NULL", (i,))
                 con.execute("UPDATE investigations SET status='fertig', step='Fertig', extending=0, "
                             "last_extend_error='Abgebrochen (Server-Neustart)' WHERE id=?", (i,))
+            # Tiefenrecherche nach Runde 1 abgebrochen: Daten sind brauchbar, Status fertig mit Hinweis
+            con.execute("UPDATE investigations SET status='fertig', step='Fertig', "
+                        "last_extend_error='Tiefenrecherche abgebrochen (Server-Neustart)' "
+                        "WHERE status='laeuft' AND COALESCE(round,1)>1")
             cur = con.execute(
                 "UPDATE investigations SET status='fehler', error='Abgebrochen (Server-Neustart)', finished_at=? "
                 "WHERE status='laeuft'", (_now(),))

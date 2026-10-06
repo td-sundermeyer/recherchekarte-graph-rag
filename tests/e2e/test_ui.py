@@ -227,7 +227,7 @@ def test_05_fragen(page):
     try:
         open_inv(page, 5)
         page.locator(".tab[data-tab=fragen]").click()
-        page.locator(".seg-btn[data-mode=both]").click()
+        page.locator(".mode-card[data-mode=both]").click()
         page.fill("#aq", "Welche Kunden hat TSMC?")
         page.locator("#ask-btn").click()
         page.wait_for_function("document.querySelectorAll('#answers .answer').length >= 2", timeout=30000)
@@ -236,12 +236,13 @@ def test_05_fragen(page):
     finally:
         page.unroute("**/api/investigations/*/ask", handler)
         page.locator(".tab[data-tab=fragen]").click()
-        page.locator(".seg-btn[data-mode=rag]").click()
+        page.locator(".mode-card[data-mode=graph]").click()
 
 
 def _test_05_rest(page, d5):
-    heads = page.locator("#answers .answer-head").all_inner_texts()
-    assert [h.split()[0] for h in heads] == ["RAG", "Graph"], heads  # daneben der Knopf "Auf Karte zeigen"
+    heads = page.locator("#answers .answer-head .mode-name").all_inner_texts()
+    assert heads[0].startswith("Dem Netz folgen Graph") and heads[1].startswith("Textstellen suchen RAG"), heads  # Graph zuerst, daneben der Fachbegriff klein
+    assert page.locator("#answers .answer-head").get_by_role("button", name="Antwort schließen").count() == 2
     total_q = len(d5["questions"])
     assert page.locator("#history .hist-item").count() == total_q  # neueste Antworten nicht doppelt im Verlauf
     refs = page.locator("#answers .answer button.ref")
@@ -290,7 +291,7 @@ def test_05b_hinweis_und_antwortformat(page):
             {"answer": mock, "context_ids": ["K1"], "tokens_in": 1, "tokens_out": 1, "cost_usd": 0, "latency_s": 0.1}))
     page.route("**/api/investigations/*/ask", handler)
     try:
-        page.locator(".seg-btn[data-mode=rag]").click()
+        page.locator(".mode-card[data-mode=rag]").click()
         page.locator("#ask-btn").click()
         page.wait_for_selector("#answers .answer")
         ans = page.locator("#answers .answer")
@@ -309,6 +310,7 @@ def test_05b_hinweis_und_antwortformat(page):
         page.keyboard.press("Escape")
     finally:
         page.unroute("**/api/investigations/*/ask", handler)
+        page.locator(".mode-card[data-mode=graph]").click()
 
 
 def test_06_export_import(page, tmp_path):
@@ -867,11 +869,16 @@ def _visible_edge_ids(page):
     return page.evaluate("window.__cy.edges('[status]').filter(e => e.style('display') !== 'none').map(e => e.id())")
 
 
+def _reliable(r):
+    return r["user_decision"] == "bestaetigt" or not (r["status"] == "unbelegt" or r["verify_verdict"] == "traegt_nicht")
+
+
 def test_23_zeitfilter(page):
     d = _inv28()
-    n_all = len(d["relations"])
-    hist = {"k%d" % r["id"] for r in d["relations"] if r["zeitbezug"] == "historisch"}
-    n_akt = sum(1 for r in d["relations"] if r["zeitbezug"] == "aktuell")
+    rr = [r for r in d["relations"] if _reliable(r)]  # Standardansicht Verlässlich
+    n_all = len(rr)
+    hist = {"k%d" % r["id"] for r in rr if r["zeitbezug"] == "historisch"}
+    n_akt = sum(1 for r in rr if r["zeitbezug"] == "aktuell")
     n_open = n_all - n_akt - len(hist)
     open_inv(page, 28)
     seg = page.locator("#time-seg")
@@ -1104,7 +1111,7 @@ def _edge_shown(page, rid):
     return page.evaluate(f"window.__cy.getElementById('k{rid}').style('display') !== 'none'")
 
 
-def test_30_gate2_plakette_und_filter(page):
+def test_30_gate2_plakette_und_ansicht(page):
     d = _inv28()
     rels = d["relations"]
     teil = next((r for r in rels if r["id"] == 722 and r["verify_verdict"] == "teilweise"), None) \
@@ -1119,32 +1126,46 @@ def test_30_gate2_plakette_und_filter(page):
     page.locator("#beleg .g2-i").hover()
     assert "Bitte selbst kontrollieren" in page.locator("#beleg .g2-tip").inner_text()
     shot(page, "34_gate2")
-    # Karte: Kanten mit "trägt nicht" sind markiert, der Filter blendet sie aus
+    # Standard: Verlässlich. Fragliche Kanten (unbelegt oder "trägt nicht") sind weg, Zähler nennt sie.
     page.locator("#focus-clear").click() if page.locator("#focus-clear").is_visible() else None
     page.evaluate("window.__cy.elements().unselect(), null")
+    fragl = [r["id"] for r in rels if not _reliable(r)]
     bad = [r["id"] for r in rels if r["verify_verdict"] == "traegt_nicht"]
-    assert bad
-    shown_bad = [rid for rid in bad if _edge_shown(page, rid)]
-    assert shown_bad, "keine sichtbare traegt_nicht-Kante im Kernnetz"
+    assert fragl and bad
+    seg = page.locator("#view-seg")
+    assert seg.locator("[data-view=reliable]").get_attribute("aria-pressed") == "true"
+    assert _norm(seg.inner_text()) == "Verlässlich Alle Kanten"
+    assert _norm(page.locator("#view-note").inner_text()) == f"{len(fragl)} fragliche Kanten ausgeblendet", page.locator("#view-note").inner_text()
+    assert not any(_edge_shown(page, rid) for rid in fragl)
+    assert sum(1 for r in rels if _reliable(r) and _edge_shown(page, r["id"])) > 20
+    # Knoten ohne sichtbare Kante sind mit weg
+    assert page.evaluate("window.__cy.nodes('[type]').filter(n => n.style('display') !== 'none' && n.connectedEdges('[status]').filter(e => e.style('display') !== 'none').length === 0).length") == 0
     assert all(page.evaluate(f"window.__cy.getElementById('k{rid}').hasClass('g2bad')") for rid in bad)
-    part = [r["id"] for r in rels if r["verify_verdict"] == "teilweise" and _edge_shown(page, r["id"])]
-    assert part
-    page.locator("#g2-toggle").click()
-    assert page.locator("#g2-toggle").get_attribute("aria-pressed") == "true"
-    assert not any(_edge_shown(page, rid) for rid in shown_bad)
-    assert any(_edge_shown(page, rid) for rid in part)  # teilweise bleibt standardmäßig sichtbar
-    page.locator("#filter-btn").click()
-    assert page.locator("#f-g2").is_checked() and page.locator("#f-g2p").is_checked()
-    page.locator("#f-g2p").uncheck()
-    assert not any(_edge_shown(page, rid) for rid in part)
-    assert page.locator("#filter-label .count").inner_text() == "1"
-    page.locator("#f-g2").uncheck()
-    assert all(_edge_shown(page, rid) for rid in shown_bad)
-    assert page.locator("#g2-toggle").get_attribute("aria-pressed") == "false"
-    page.keyboard.press("Escape")
-    # Kachel mit Prüfquote, Legende nennt die Markierung
+    shot(page, "34b_verlaesslich")
+    # Klick auf eine fragliche Kante zeigt sie trotzdem, mit Hinweis
+    rid = bad[0]
+    page.evaluate(f"window.__cy.getElementById('k{rid}').emit('tap'), null")
+    page.wait_for_selector("#beleg .warn-box.weak")
+    assert "Fraglich" in page.locator("#beleg .warn-box.weak").inner_text()
+    assert _edge_shown(page, rid)
+    page.locator("#beleg .back-link").click()
+    assert not _edge_shown(page, rid)
+    # Alle Kanten: fragliche Kanten sind wieder da, Zähler zeigt "eingeblendet"
+    page.locator("#view-seg [data-view=all]").click()
+    page.wait_for_function("window.__cy && !window.__cy.destroyed() && window.__cy.edges('[status]').length > 0")
+    page.wait_for_function("window.__cy.nodes('[type]').filter(n => n.style('display') !== 'none').length > 5")
+    assert seg.locator("[data-view=all]").get_attribute("aria-pressed") == "true"
+    assert _norm(page.locator("#view-note").inner_text()) == f"{len(fragl)} fragliche Kanten eingeblendet"
+    assert any(_edge_shown(page, rid) for rid in bad)
+    assert len(_visible_edge_ids(page)) > sum(1 for r in rels if _reliable(r) and _edge_shown(page, r["id"]))
+    shot(page, "34c_alle_kanten")
+    # Kachel mit Prüfquote, Legende nennt die Markierung (unter "Mehr")
     assert "Inhalt trägt" in page.locator("#metrics").inner_text()
+    page.locator("#legend-more").click()
     assert "trägt nicht" in page.locator("#legend").inner_text()
+    page.locator("#legend-more").click()
+    page.locator("#view-seg [data-view=reliable]").click()
+    page.wait_for_function("window.__cy && !window.__cy.destroyed() && window.__cy.edges('[status]').length > 0")
 
 
 def _mock_paths_answer(page, d):
@@ -1253,7 +1274,9 @@ def test_33_belegstaerke_kantendicke(page):
     shot(page, "39_belegstaerke")
     page.evaluate(f"window.__cy.getElementById('k{thin['id']}').emit('tap'), null")
     page.wait_for_function("document.querySelector('#beleg .chip.strength') && document.querySelector('#beleg .chip.strength').textContent === '1 Quelle'")
+    page.locator("#legend-more").click()
     assert "Dicke = Quellen" in page.locator("#legend").inner_text()
+    page.locator("#legend-more").click()
 
 
 def test_34_startseite_beispielnetz(page):
@@ -1278,24 +1301,292 @@ def test_34_startseite_beispielnetz(page):
     page.set_viewport_size({"width": 1500, "height": 900})
 
 
-def test_35_legende_zwei_zeilen(page):
-    page.set_viewport_size({"width": 1366, "height": 768})
+def test_35_legende_gross(page):
     try:
-        open_inv(page, 28)
-        page.evaluate("localStorage.setItem('rk_legend_open', '1')")
-        page.reload()
-        page.wait_for_function("window.__cy && window.__cy.nodes().length > 0")
-        assert page.locator("#legend").is_visible()
-        rows = page.evaluate("[...document.querySelectorAll('#legend > .lg-row')].map(r => Math.round(r.getBoundingClientRect().height))")
-        assert len(rows) == 2 and all(h <= 26 for h in rows), rows  # je Zeile eine Zeile Text
-        assert page.evaluate("document.getElementById('legend-box').getBoundingClientRect().height") <= 64
-        page.locator("#legend-more").click()
-        assert page.locator("#legend-extra").is_visible() and "Größe = Verbindungen" in page.locator("#legend-extra").inner_text()
-        shot(page, "41_legende_mehr")
-        page.locator("#legend-more").click()
-        assert not page.locator("#legend-extra").is_visible()
+        for w, h in ((1920, 1080), (1366, 768)):
+            page.set_viewport_size({"width": w, "height": h})
+            open_inv(page, 28)
+            page.evaluate("localStorage.setItem('rk_legend_open', '1')")
+            page.reload()
+            page.wait_for_function("window.__cy && window.__cy.nodes().length > 0")
+            assert page.locator("#legend").is_visible()
+            fs = page.evaluate("parseFloat(getComputedStyle(document.querySelector('#legend .lg-item')).fontSize)")
+            assert fs >= 15, fs  # vorher 11,5 px, mindestens 15 px
+            ico = page.evaluate("document.querySelector('#legend .lg-ico').getBoundingClientRect().height")
+            assert ico >= 14 * 1.4, ico
+            if w == 1920:
+                rows = page.evaluate("[...document.querySelectorAll('#legend > .lg-row')].map(r => Math.round(r.getBoundingClientRect().height))")
+                assert len(rows) == 2 and all(x <= 36 for x in rows), rows  # bei 1920 px je Zeile eine Zeile
+            hbox = page.evaluate("document.getElementById('legend-box').getBoundingClientRect().height")
+            assert hbox <= (84 if w == 1920 else 118), hbox  # bei 1366 px höchstens drei Zeilen
+            page.locator("#legend-more").click()
+            assert page.locator("#legend-extra").is_visible() and "Größe = Verbindungen" in page.locator("#legend-extra").inner_text()
+            shot(page, f"41_legende_mehr_{w}")
+            page.locator("#legend-more").click()
+            assert not page.locator("#legend-extra").is_visible()
+            shot(page, f"41_legende_{w}")
     finally:
         page.set_viewport_size({"width": 1500, "height": 900})
+
+
+def _ask_mock(page, answer, paths=None, record=None):
+    def handler(route):
+        body = json.loads(route.request.post_data)
+        if record is not None:
+            record.append(body["mode"])
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(
+            {"answer": answer, "context_ids": [], "tokens_in": 1, "tokens_out": 1, "cost_usd": 0, "latency_s": 0.1, "paths": paths or []}))
+    page.route("**/api/investigations/*/ask", handler)
+    return handler
+
+
+def test_36_antwortmodus_karten(page):
+    asked = []
+    handler = _ask_mock(page, "1. **Kurzantwort:** Test.\n2. **Belege:**\n- Beleg.", record=asked)
+    try:
+        open_inv(page, 28)
+        page.locator(".tab[data-tab=fragen]").click()
+        cards = page.locator("#mode-cards .mode-card")
+        assert cards.count() == 3
+        txt = [_norm(t) for t in cards.all_inner_texts()]
+        assert txt[0].startswith("Dem Netz folgen Graph") and "nutzt Verbindungen und Umwege, findet indirekte Zusammenhänge" in txt[0], txt
+        assert txt[1].startswith("Textstellen suchen RAG") and "durchsucht passende Absätze der Quellen, gut für Einzelfakten" in txt[1], txt
+        assert txt[2].startswith("Beides vergleichen") and "zeigt beide Antworten nebeneinander, kostet doppelt" in txt[2], txt
+        assert cards.locator("svg.mode-art").count() == 3
+        assert page.locator("input[name=amode]:checked").get_attribute("value") == "graph"
+        shot(page, "42_modus_karten")
+        # Standard "Dem Netz folgen" sendet graph
+        page.fill("#aq", "Testfrage zum Modus")
+        page.locator("#ask-btn").click()
+        page.wait_for_selector("#answers .answer")
+        assert asked == ["graph"], asked
+        # Tastatur: Pfeil nach unten wählt die nächste Karte
+        page.locator("input[name=amode]:checked").focus()
+        page.keyboard.press("ArrowDown")
+        assert page.locator("input[name=amode]:checked").get_attribute("value") == "rag"
+        assert cards.nth(1).evaluate("e => getComputedStyle(e).borderTopColor") != cards.nth(0).evaluate("e => getComputedStyle(e).borderTopColor")
+        page.locator("#ask-btn").click()
+        page.wait_for_function("document.querySelectorAll('#answers .answer').length === 1")
+        assert asked[-1] == "rag", asked
+        cards.nth(2).click()
+        assert page.locator("input[name=amode]:checked").get_attribute("value") == "both"
+        n_before = len(asked)
+        page.locator("#ask-btn").click()
+        page.wait_for_function("document.querySelectorAll('#answers .answer').length === 2")
+        assert asked[n_before:] == ["graph", "rag"], asked
+    finally:
+        page.unroute("**/api/investigations/*/ask", handler)
+        page.locator(".mode-card[data-mode=graph]").click()
+
+
+def test_37_antwort_schliessen(page):
+    d = _inv28()
+    h, p1, p2 = _mock_paths_answer(page, d)
+    open_inv(page, 28)
+    page.route("**/api/investigations/*/ask", h)
+    try:
+        page.locator(".tab[data-tab=fragen]").click()
+        page.fill("#aq", "Wie hängen BMW und Volkswagen zusammen?")
+        for how in ("knopf", "esc"):
+            page.locator("#ask-btn").click()
+            page.wait_for_selector("#answers .answer")
+            page.wait_for_function("window.__cy.elements('.dim').length > 50")
+            chip = page.locator("#focus-chip")
+            assert chip.is_visible() and chip.get_by_role("button", name="Zur ganzen Karte").is_visible()
+            close = page.locator("#answers").get_by_role("button", name="Antwort schließen")
+            assert close.is_visible()
+            if how == "knopf":
+                shot(page, "43_antwort_schliessen")
+                close.click()
+            else:
+                page.keyboard.press("Escape")
+            assert page.locator("#answers .answer").count() == 0
+            assert not chip.is_visible()
+            page.wait_for_function("window.__cy.elements('.dim, .fo, .fn').length === 0")
+            assert page.locator("#aq").input_value() == "Wie hängen BMW und Volkswagen zusammen?"  # Fragefeld bleibt
+            assert page.locator("#history .hist-item").count() >= 1  # geschlossene Antwort steht unter "Frühere Fragen"
+        # "Zur ganzen Karte" im Hinweis-Chip
+        page.locator("#ask-btn").click()
+        page.wait_for_function("window.__cy.edges('.fo').length > 0")
+        page.locator("#focus-clear").click()
+        page.wait_for_function("window.__cy.elements('.dim').length === 0")
+        assert page.locator("#answers .answer").count() == 1  # Antwort bleibt lesbar
+        page.locator("#answers").get_by_role("button", name="Antwort schließen").click()
+    finally:
+        page.unroute("**/api/investigations/*/ask", h)
+
+
+def test_38_rohbegriffe_werden_ersetzt(page):
+    mock = "\n".join([
+        "1. **Kurzantwort:** Alno —besitzt_beteiligung→ AFP und Alno -liefert_an-> Bosch.",
+        "2. **Belege:**",
+        "- Bosch gehoert_zu BSH, kooperiert_mit Siemens, nutzt_technologie Lasertechnik, konkurriert_mit Miele [K1].",
+    ])
+    h = _ask_mock(page, mock)
+    try:
+        open_inv(page, 28)
+        page.locator(".tab[data-tab=fragen]").click()
+        page.fill("#aq", "Rohbegriff-Test")
+        page.locator("#ask-btn").click()
+        page.wait_for_selector("#answers .answer")
+        txt = _norm(page.locator("#answers .answer").inner_text())
+        assert "Alno ist beteiligt an AFP und Alno liefert an Bosch." in txt, txt
+        assert "Bosch gehört zu BSH, kooperiert mit Siemens, nutzt Lasertechnik, konkurriert mit Miele" in txt, txt
+        for raw in ("besitzt_beteiligung", "liefert_an", "gehoert_zu", "kooperiert_mit", "nutzt_technologie", "konkurriert_mit", "→", "->"):
+            assert raw not in txt, (raw, txt)
+        page.locator("#answers").get_by_role("button", name="Antwort schließen").click()
+    finally:
+        page.unroute("**/api/investigations/*/ask", h)
+
+
+def _contrast(page, sel_fg, sel_bg=None):
+    return page.evaluate(r"""([fg, bg]) => {
+      const parse = (c) => c.match(/[\d.]+/g).map(Number);
+      const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+      const el = document.querySelector(fg);
+      let b = el, back = [255, 255, 255];
+      for (; b; b = b.parentElement) { const c = parse(getComputedStyle(b).backgroundColor); if (c.length < 4 || c[3] > 0.5) { back = c.slice(0, 3); break; } }
+      const f = parse(getComputedStyle(el).color).slice(0, 3);
+      const [l1, l2] = [lum(f), lum(back)].sort((x, y) => y - x);
+      return (l1 + 0.05) / (l2 + 0.05);
+    }""", [sel_fg, sel_bg])
+
+
+def test_39_dunkelmodus(page):
+    try:
+        open_inv(page, 28)
+        assert page.evaluate("document.documentElement.getAttribute('data-theme')") == "light"
+        light_bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
+        light_label = page.evaluate("window.__cy.nodes('[type]')[0].style('color')")
+        for sel in ("#head-q", "#left .brand-name", "#total-cost", "#tabbtn-beleg", "#view-note", "#legend .lg-item"):
+            assert _contrast(page, sel) >= 4.5, ("hell", sel, _contrast(page, sel))
+        shot(page, "44_hell")
+        page.locator("#theme-btn").click()
+        assert page.evaluate("document.documentElement.getAttribute('data-theme')") == "dark"
+        assert page.evaluate("localStorage.getItem('rk_theme')") == "dark"
+        assert page.evaluate("getComputedStyle(document.body).backgroundColor") != light_bg
+        assert page.locator("#theme-btn").get_attribute("aria-label") == "Hellmodus einschalten"
+        assert page.evaluate("window.__cy.nodes('[type]')[0].style('color')") != light_label  # Kartenbeschriftung wechselt mit
+        page.wait_for_timeout(500)  # CSS-Übergänge abwarten
+        for sel in ("#head-q", "#left .brand-name", "#total-cost", "#tabbtn-beleg", "#view-note", "#legend .lg-item", ".btn.primary"):
+            assert _contrast(page, sel) >= 4.5, ("dunkel", sel, _contrast(page, sel))
+        page.wait_for_timeout(300)
+        shot(page, "45_dunkel")
+        # bleibt nach dem Neuladen
+        page.reload()
+        page.wait_for_function("window.__cy && window.__cy.nodes().length > 0")
+        assert page.evaluate("document.documentElement.getAttribute('data-theme')") == "dark"
+        page.locator("#theme-btn").click()
+        assert page.evaluate("document.documentElement.getAttribute('data-theme')") == "light"
+    finally:
+        page.evaluate("localStorage.removeItem('rk_theme')")
+        page.evaluate("document.documentElement.setAttribute('data-theme', 'light')")
+
+
+def test_40_untersuchung_loeschen(page):
+    calls = []
+    mode = {"status": 204}
+
+    def handler(route):
+        if route.request.method == "DELETE":
+            calls.append(route.request.url)
+            if mode["status"] == 204:
+                route.fulfill(status=204, body="")
+            else:
+                route.fulfill(status=409, content_type="application/json", body='{"detail": "Untersuchung läuft noch"}')
+        else:
+            route.fallback()
+    page.route("**/api/investigations/5", handler)
+    try:
+        open_inv(page, 5)
+        q5 = httpx.get(f"{BASE}/api/investigations/5").json()["investigation"]["question"]
+        li = page.locator("#inv-list li.active")
+        assert li.count() == 1
+        li.hover()
+        btn = li.locator(".inv-del")
+        assert btn.is_visible() and btn.get_attribute("aria-label").endswith("löschen")
+        btn.click()
+        dlg = page.locator("#del-modal")
+        assert dlg.is_visible()
+        t = _norm(dlg.inner_text())
+        assert "löschen? Das lässt sich nicht rückgängig machen." in t and "„" in t, t
+        assert dlg.get_by_role("button", name="Abbrechen").is_visible() and dlg.get_by_role("button", name="Löschen").is_visible()
+        shot(page, "46_loesch_dialog")
+        # Abbrechen löscht nichts
+        dlg.get_by_role("button", name="Abbrechen").click()
+        assert not dlg.is_visible() and calls == []
+        # Esc schließt ebenfalls
+        li.hover(); btn.click(); page.keyboard.press("Escape")
+        assert not dlg.is_visible() and calls == []
+        # Fehler 409 freundlich, Dialog bleibt
+        mode["status"] = 409
+        li.hover(); btn.click()
+        dlg.get_by_role("button", name="Löschen").click()
+        page.wait_for_selector("#del-error:not([hidden])")
+        assert "läuft noch" in page.locator("#del-error").inner_text() and dlg.is_visible()
+        page.errors[:] = [e for e in page.errors if "409" not in e]  # erwarteter 409 aus dem Mock
+        dlg.get_by_role("button", name="Abbrechen").click()
+        # Löschen: DELETE gesendet, Startseite
+        mode["status"] = 204
+        li.hover(); btn.click()
+        dlg.get_by_role("button", name="Löschen").click()
+        page.wait_for_function("document.querySelector('#head-q').textContent === 'Keine Untersuchung geöffnet'")
+        assert len(calls) == 2 and calls[-1].endswith("/api/investigations/5")
+        assert not dlg.is_visible() and page.locator("#empty.hero").is_visible()
+        assert not page.locator("#legend-box").is_visible()
+        shot(page, "47_nach_loeschen")
+    finally:
+        page.unroute("**/api/investigations/5", handler)
+        assert httpx.get(f"{BASE}/api/investigations/5").status_code == 200  # nichts echt gelöscht
+
+
+def test_41_tiefe_im_modal(page):
+    sent = []
+
+    def post_handler(route):
+        if route.request.method == "POST":
+            sent.append(json.loads(route.request.post_data))
+            route.fulfill(status=200, content_type="application/json", body='{"id": 9997}')
+        else:
+            route.fallback()
+    step = "Runde 2 von 3: Lieferanten, Kunden und Beteiligungen von CATL"
+    page.route("**/api/investigations", post_handler)
+    page.route("**/api/investigations/9997/status", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(
+        {"status": "laeuft", "step": step, "error": None, "last_extend_error": None, "depth": 3, "round": 2})))
+    try:
+        open_inv(page, 5)
+        page.locator("#new-btn").click()
+        cards = page.locator("#depth-cards .mode-card")
+        assert cards.count() == 2
+        t = [_norm(x) for x in cards.all_inner_texts()]
+        assert t[0] == "Schnell 1 Runde ca. 5 Cent · ca. 1 Minute", t
+        assert t[1] == "Gründlich 3 Runden, baut ein großes Netz ca. 20 Cent · ca. 3 bis 4 Minuten", t
+        assert page.locator("input[name=depth]:checked").get_attribute("value") == "1"
+        shot(page, "48_modal_tiefe")
+        cards.nth(1).click()
+        assert page.locator("input[name=depth]:checked").get_attribute("value") == "3"
+        shot(page, "48b_modal_tiefe_gruendlich")
+        page.fill("#nq", "Wer liefert an wen? (Tiefentest)")
+        page.locator("#start-btn").click()
+        page.wait_for_selector("#progress .pbar")
+        assert sent and sent[0]["depth"] == 3, sent
+        page.wait_for_function("document.querySelector('#progress').innerText.includes('Runde 2 von 3')", timeout=15000)
+        txt = _norm(page.locator("#progress").inner_text())
+        assert "Lieferanten, Kunden und Beteiligungen von CATL" in txt and "Gründliche Recherche" in txt, txt
+        assert int(page.locator("#progress .pbar").get_attribute("aria-valuenow")) == 33  # Runde 2 von 3 = ein Drittel fertig
+        shot(page, "49_fortschritt_runde")
+        # Schnell sendet depth 1
+        page.locator("#progress").get_by_role("button", name="Schließen").click() if page.locator("#progress").get_by_role("button", name="Schließen").count() else None
+        page.evaluate("document.getElementById('progress').hidden = true")
+        open_inv(page, 5)
+        page.locator("#new-btn").click()
+        page.fill("#nq", "Schnelltest")
+        page.locator("#start-btn").click()
+        page.wait_for_timeout(300)
+        assert sent[-1]["depth"] == 1, sent
+    finally:
+        page.unroute("**/api/investigations", post_handler)
+        page.unroute("**/api/investigations/9997/status")
 
 
 def test_99_keine_konsolenfehler(page):
