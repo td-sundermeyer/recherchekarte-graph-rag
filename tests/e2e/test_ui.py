@@ -113,6 +113,7 @@ def test_01_laden_liste_karte(page):
     shot(page, "01_liste")
     open_inv(page, 5)
     assert page.locator("#head").is_visible()
+    page.wait_for_function("document.querySelector('#metrics').innerText.includes('45')")  # Zähleffekt abwarten
     metrics = page.locator("#metrics").inner_text()
     assert "Kanten" in metrics and "45" in metrics and "Belegt" in metrics
     assert page.evaluate("window.__cy.nodes().length") > 5
@@ -691,7 +692,7 @@ def test_17_kernnetz_inseln_legende(page):
     assert "ausgeblendet" in _norm(chip.inner_text())
     # Legende: sichtbar, einklappbar, Zustand bleibt
     leg = page.locator("#legend-box")
-    assert leg.is_visible() and page.locator("#legend .lg-row").count() >= 3
+    assert leg.is_visible() and page.locator("#legend .lg-row").count() >= 2
     assert "belegt" in page.locator("#legend").inner_text() and "Unternehmen" in page.locator("#legend").inner_text()
     assert page.locator("#legend svg").count() >= 10
     page.locator("#legend-toggle").click()
@@ -756,7 +757,7 @@ def test_19_belegpanel_satz_und_klartext(page):
     page.wait_for_selector("#beleg .edge-panel")
     sent = _norm(page.locator("#beleg h2.sentence").inner_text())
     assert sent == f"{rel['subject_name']} liefert an {rel['object_name']}", sent
-    badge = _norm(page.locator("#beleg .plaques .badge").inner_text())
+    badge = _norm(page.locator("#beleg .plaques .badge:not(.g2)").inner_text())
     assert badge.startswith("Wörtlich belegt in ") and "Quelle" in badge, badge
     assert _norm(page.locator("#beleg .plaques .chip.time").inner_text()) in ("aktuell", "früher", "Zeitpunkt offen")
     assert page.locator("#beleg .info-i").is_visible()
@@ -903,7 +904,9 @@ def test_23_zeitfilter(page):
     page.wait_for_selector("#tip:not([hidden])")
     assert "früher" in page.locator("#tip").inner_text()
     page.evaluate("window.__cy.edges('[status]')[0].emit('mouseout'), null")
+    page.locator("#legend-more").click()
     assert "früher = Beziehung beendet" in _norm(page.locator("#legend").inner_text())
+    page.locator("#legend-more").click()
     page.locator("#time-seg [data-time=all]").click()
     assert len(_visible_edge_ids(page)) == len(before)
 
@@ -1089,6 +1092,210 @@ def test_29_bedienbarkeit(page):
     assert page.evaluate("document.activeElement.id") == "new-btn"
     # Live-Region vorhanden
     assert page.locator("#live[aria-live=polite]").count() == 1
+
+
+# ---- Wow-Runde: Gate 2, Abspielen, Überraschendes, Belegstärke, Startseite, Legende ----
+def _domains(r):
+    from urllib.parse import urlparse
+    return {(urlparse(e["source_url"]).hostname or "").removeprefix("www.") for e in r["evidences"]}
+
+
+def _edge_shown(page, rid):
+    return page.evaluate(f"window.__cy.getElementById('k{rid}').style('display') !== 'none'")
+
+
+def test_30_gate2_plakette_und_filter(page):
+    d = _inv28()
+    rels = d["relations"]
+    teil = next((r for r in rels if r["id"] == 722 and r["verify_verdict"] == "teilweise"), None) \
+        or next(r for r in rels if r["verify_verdict"] == "teilweise" and r["verify_note"])
+    open_inv(page, 28)
+    page.evaluate(f"window.__cy.getElementById('k{teil['id']}').emit('tap'), null")
+    page.wait_for_selector("#beleg .g2-block")
+    blk = _norm(page.locator("#beleg .g2-block").inner_text())
+    assert "Inhalt trägt teilweise" in blk and "Grund:" in blk and "KI-Prüfung (nano), bitte selbst kontrollieren" in blk, blk
+    assert _norm(teil["verify_note"])[:40] in blk
+    assert page.locator("#beleg .plaques .badge.g2").is_visible() and page.locator("#beleg .plaques .badge:not(.g2)").is_visible()
+    page.locator("#beleg .g2-i").hover()
+    assert "Bitte selbst kontrollieren" in page.locator("#beleg .g2-tip").inner_text()
+    shot(page, "34_gate2")
+    # Karte: Kanten mit "trägt nicht" sind markiert, der Filter blendet sie aus
+    page.locator("#focus-clear").click() if page.locator("#focus-clear").is_visible() else None
+    page.evaluate("window.__cy.elements().unselect(), null")
+    bad = [r["id"] for r in rels if r["verify_verdict"] == "traegt_nicht"]
+    assert bad
+    shown_bad = [rid for rid in bad if _edge_shown(page, rid)]
+    assert shown_bad, "keine sichtbare traegt_nicht-Kante im Kernnetz"
+    assert all(page.evaluate(f"window.__cy.getElementById('k{rid}').hasClass('g2bad')") for rid in bad)
+    part = [r["id"] for r in rels if r["verify_verdict"] == "teilweise" and _edge_shown(page, r["id"])]
+    assert part
+    page.locator("#g2-toggle").click()
+    assert page.locator("#g2-toggle").get_attribute("aria-pressed") == "true"
+    assert not any(_edge_shown(page, rid) for rid in shown_bad)
+    assert any(_edge_shown(page, rid) for rid in part)  # teilweise bleibt standardmäßig sichtbar
+    page.locator("#filter-btn").click()
+    assert page.locator("#f-g2").is_checked() and page.locator("#f-g2p").is_checked()
+    page.locator("#f-g2p").uncheck()
+    assert not any(_edge_shown(page, rid) for rid in part)
+    assert page.locator("#filter-label .count").inner_text() == "1"
+    page.locator("#f-g2").uncheck()
+    assert all(_edge_shown(page, rid) for rid in shown_bad)
+    assert page.locator("#g2-toggle").get_attribute("aria-pressed") == "false"
+    page.keyboard.press("Escape")
+    # Kachel mit Prüfquote, Legende nennt die Markierung
+    assert "Inhalt trägt" in page.locator("#metrics").inner_text()
+    assert "trägt nicht" in page.locator("#legend").inner_text()
+
+
+def _mock_paths_answer(page, d):
+    bmw, vw = _ent(d, "BMW")["id"], _ent(d, "Volkswagen")["id"]
+    paths = [[st["relation_id"] for st in p] for p in _paths(bmw, vw)]
+    p1, p2 = paths[0], paths[1]
+    mock = f"1. **Kurzantwort:** BMW und Volkswagen hängen zusammen [K{p1[0]}, K{p1[1]}].\n2. **Belege:**\n- Weg [K{p1[0]}] und [K{p1[1]}]."
+
+    def handler(route):
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(
+            {"answer": mock, "context_ids": [], "tokens_in": 1, "tokens_out": 1, "cost_usd": 0, "latency_s": 0.1, "paths": [p1, p2]}))
+    return handler, p1, p2
+
+
+def test_31_antwort_abspielen(page):
+    d = _inv28()
+    handler, p1, p2 = _mock_paths_answer(page, d)
+    open_inv(page, 28)
+    page.route("**/api/investigations/*/ask", handler)
+    try:
+        page.locator(".tab[data-tab=fragen]").click()
+        page.fill("#aq", "Wie hängen BMW und Volkswagen zusammen?")
+        page.locator("#ask-btn").click()
+        page.wait_for_selector("#answers .play-btn")
+        shot(page, "35_antwort_mit_abspielen")
+        page.locator("#answers .play-btn").first.click()
+        page.wait_for_selector("#story:not([hidden])")
+        page.keyboard.press(" ")  # sofort anhalten, damit der Test nicht vom Takt abhängt
+        assert page.locator("#story-pause-txt").inner_text() == "Weiter"
+        n = len(p1) + len(p2)
+        assert f"Station 1 von {n}" in page.locator("#story-pos").text_content()
+        assert "Pfad 1 von 2" in page.locator("#story-ttl").inner_text()
+        sent = _norm(page.locator("#story .story-sent").inner_text())
+        r0 = next(r for r in d["relations"] if r["id"] == p1[0])
+        assert r0["subject_name"] in sent and r0["object_name"] in sent, sent
+        assert page.locator("#story .story-quote").is_visible() and page.locator("#story .story-plq .badge").count() >= 1
+        assert page.locator("#story .story-dom-n").inner_text().strip()
+        page.wait_for_function("window.__cy.edges('.sv').length >= 1", timeout=5000)
+        assert page.evaluate("window.__cy.elements('.sdim').length") > 50  # Karte ist gedimmt
+        shot(page, "36_abspielen_station1")
+        page.keyboard.press("ArrowRight")
+        assert f"Station 2 von {n}" in page.locator("#story-pos").text_content()
+        page.wait_for_timeout(1700)
+        shot(page, "37_abspielen_station2")
+        page.keyboard.press("ArrowLeft")
+        assert f"Station 1 von {n}" in page.locator("#story-pos").text_content()
+        page.locator("#story-pause").click()  # Weiter
+        assert page.locator("#story-pause-txt").inner_text() == "Pause"
+        page.keyboard.press(" ")
+        assert page.locator("#story-pause-txt").inner_text() == "Weiter"
+        # Esc schließt und räumt auf
+        page.keyboard.press("Escape")
+        assert not page.locator("#story").is_visible()
+        page.wait_for_function("window.__cy.elements('.sdim, .sv, .sc').length === 0")
+        # Nochmal abspielen und bis zum Ende vorspringen: am Ende steht der Fokus-Modus mit allen Kanten
+        page.locator("#answers .play-btn").first.click()
+        page.keyboard.press(" ")
+        for _ in range(n - 1):
+            page.keyboard.press("ArrowRight")
+        assert f"Station {n} von {n}" in page.locator("#story-pos").text_content()
+        page.locator("#story-next").click()
+        assert not page.locator("#story").is_visible()
+        page.wait_for_function("window.__cy.edges('.fo').length > 0")
+        txt = page.locator("#focus-chip").inner_text()
+        assert "Abgespielt" in txt and f"{len(set(p1) | set(p2))} Kanten" in txt, txt
+        page.locator("#focus-clear").click()
+    finally:
+        page.unroute("**/api/investigations/*/ask", handler)
+
+
+def test_32_ueberraschende_verbindungen(page):
+    open_inv(page, 28)
+    page.locator("#tabbtn-beleg").click() if not page.locator("#tab-beleg").is_visible() else None
+    page.wait_for_selector("#beleg .surp-card", timeout=90000)
+    cards = page.locator("#beleg .surp-card")
+    assert 1 <= cards.count() <= 3
+    first = _norm(cards.first.inner_text())
+    assert "↔" in first and "kein direkter Beleg, aber verbunden über" in first, first
+    assert "überraschende verbindungen" in page.locator("#beleg").inner_text().lower()
+    shot(page, "38_ueberraschend")
+    cards.first.locator(".play-btn").click()
+    page.wait_for_selector("#story:not([hidden])")
+    page.keyboard.press(" ")
+    assert "Station 1 von" in page.locator("#story-pos").text_content()
+    assert page.locator("#story .story-sent").inner_text().strip()
+    page.keyboard.press("Escape")
+    assert not page.locator("#story").is_visible()
+    cards.first.get_by_role("button", name="Auf Karte zeigen").click()
+    page.wait_for_function("window.__cy.edges('.fo').length > 0")
+    assert "Verbindung" in page.locator("#focus-chip").inner_text()
+    page.locator("#focus-clear").click()
+
+
+def test_33_belegstaerke_kantendicke(page):
+    d = _inv28()
+    rels = [r for r in d["relations"] if r["status"] == "belegt" and not r["user_decision"]]
+    thick = next(r for r in rels if len(_domains(r)) >= 3)
+    thin = next(r for r in rels if len(_domains(r)) == 1 and len({e["source_url"] for e in r["evidences"]}) == 1)
+    open_inv(page, 28)
+    w_thick = page.evaluate(f"window.__cy.getElementById('k{thick['id']}').numericStyle('width')")
+    w_thin = page.evaluate(f"window.__cy.getElementById('k{thin['id']}').numericStyle('width')")
+    assert w_thick > w_thin * 1.5 and w_thick <= w_thin * 2.2, (w_thick, w_thin)
+    page.evaluate(f"window.__cy.getElementById('k{thick['id']}').emit('tap'), null")
+    page.wait_for_selector("#beleg .chip.strength")
+    assert _norm(page.locator("#beleg .chip.strength").inner_text()) == f"unabhängig bestätigt · {len(_domains(thick))} Domains"
+    shot(page, "39_belegstaerke")
+    page.evaluate(f"window.__cy.getElementById('k{thin['id']}').emit('tap'), null")
+    page.wait_for_function("document.querySelector('#beleg .chip.strength') && document.querySelector('#beleg .chip.strength').textContent === '1 Quelle'")
+    assert "Dicke = Quellen" in page.locator("#legend").inner_text()
+
+
+def test_34_startseite_beispielnetz(page):
+    page.set_viewport_size({"width": 1366, "height": 768})
+    page.goto("about:blank")
+    page.goto(BASE + "/")
+    page.wait_for_selector("#inv-list li")
+    hero = page.locator("#empty.hero")
+    assert hero.is_visible()
+    assert page.locator("#empty .hn-node").count() == 8 and page.locator("#empty .hn-edge").count() == 9
+    assert page.locator("#empty .hero-title").inner_text() == "Belegte Zusammenhänge statt Behauptungen"
+    steps = _norm(page.locator("#empty .hero-steps").inner_text())
+    assert "Fragen" in steps and "Belegen" in steps and "Verbinden" in steps, steps
+    assert page.locator("#empty-new").is_visible() and page.locator("#empty-examples .chip").count() == 3
+    # passt ohne Scrollen in 1366x768
+    fits = page.evaluate("""(() => { const e = document.querySelector('#empty'); const c = document.querySelector('#empty-examples').getBoundingClientRect();
+      const t = document.querySelector('#empty .hero-net').getBoundingClientRect();
+      return [e.scrollHeight <= e.clientHeight + 1, c.bottom <= window.innerHeight, t.top >= 0, document.documentElement.scrollHeight <= window.innerHeight + 1]; })()""")
+    assert all(fits), fits
+    page.wait_for_timeout(3000)  # Aufbau abwarten, dann steht das Netz ruhig
+    shot(page, "40_startseite")
+    page.set_viewport_size({"width": 1500, "height": 900})
+
+
+def test_35_legende_zwei_zeilen(page):
+    page.set_viewport_size({"width": 1366, "height": 768})
+    try:
+        open_inv(page, 28)
+        page.evaluate("localStorage.setItem('rk_legend_open', '1')")
+        page.reload()
+        page.wait_for_function("window.__cy && window.__cy.nodes().length > 0")
+        assert page.locator("#legend").is_visible()
+        rows = page.evaluate("[...document.querySelectorAll('#legend > .lg-row')].map(r => Math.round(r.getBoundingClientRect().height))")
+        assert len(rows) == 2 and all(h <= 26 for h in rows), rows  # je Zeile eine Zeile Text
+        assert page.evaluate("document.getElementById('legend-box').getBoundingClientRect().height") <= 64
+        page.locator("#legend-more").click()
+        assert page.locator("#legend-extra").is_visible() and "Größe = Verbindungen" in page.locator("#legend-extra").inner_text()
+        shot(page, "41_legende_mehr")
+        page.locator("#legend-more").click()
+        assert not page.locator("#legend-extra").is_visible()
+    finally:
+        page.set_viewport_size({"width": 1500, "height": 900})
 
 
 def test_99_keine_konsolenfehler(page):

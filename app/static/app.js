@@ -47,6 +47,18 @@
     "produziert", "hergestellt_von", "genutzt_von", "sonstiges"];
   const TIME_LABEL = { aktuell: "aktuell", historisch: "früher" };
   const LEGEND_KEY = "rk_legend_open";
+  // Gate 2: inhaltliche KI-Prüfung je Kante (zweite Plakette neben dem wörtlichen Belegstatus)
+  const G2 = {
+    traegt: { label: "Inhalt trägt", cls: "g2-ok", short: "trägt" },
+    teilweise: { label: "Inhalt trägt teilweise", cls: "g2-mid", short: "trägt teilweise" },
+    traegt_nicht: { label: "Inhalt trägt nicht", cls: "g2-bad", short: "trägt nicht" },
+  };
+  const G2_ISSUE = { praedikat: "Prädikat passt nicht", richtung: "Richtung vertauscht", zeitbezug: "Zeitbezug unsicher",
+    spekulation: "nur Vermutung", entitaet: "falsche Firma", nicht_ausgesagt: "nicht ausgesagt" };
+  const G2_INFO = "Eine zweite, KI-basierte Prüfung (Modell nano) liest das Zitat und beurteilt, ob es die Beziehung inhaltlich wirklich sagt. "
+    + "Sie kann sich irren. Die harte Prüfung bleibt das wörtliche Zitat in der Quelle. Bitte selbst kontrollieren.";
+  const ACC = "#4f46e5", TRACK = "#d3d6e0";
+  const STORY_MS = 2600;
 
   // ---- Zustand ----
   const S = { id: null, data: null, cy: null, mode: "rag", poll: null, busyAsk: false, latest: [], chunks: new Map(),
@@ -54,7 +66,8 @@
     focus: null, extending: null, mm: "new", flow: null, deg: new Map(), extIds: new Set(), pulseT: null,
     core: true, revealed: new Set(), openB: new Set(), comps: [], compOf: new Map(), bundles: new Map(), bundleOf: new Map(), inq: new Set(),
     entRel: new Map(), beleg: "overview", sugg: null, suggFor: null,
-    time: "all", progShown: false, prog: null, extRun: null, runId: null, relsOf: new Map(), lastReq: null, opener: null };
+    time: "all", progShown: false, prog: null, extRun: null, runId: null, relsOf: new Map(), lastReq: null, opener: null,
+    story: null, surp: null, surpFor: null, surpCache: new Map(), countUp: false, g2: { only: false, partial: true } };
   const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
 
@@ -152,11 +165,45 @@
   function cents(usd) { return usd === null || usd === undefined ? "-" : (usd * 100).toFixed(2) + " ct"; }
   function cut(s, n) { s = (s || "").replace(/\s+/g, " "); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
   function predLabel(p) { return PRED[p] || p || ""; }
+  // Belegstärke: Anzahl unabhängiger Quellen-Domains der Evidenzen
+  function domSet(r) { return new Set((r.evidences || []).map((e) => domainOf(e.source_url)).filter(Boolean)); }
+  const domCount = (r) => domSet(r).size;
+  // Kantendicke: 1 Domain dünn, 2 mittel, 3 und mehr dick (höchstens etwa das Doppelte)
+  function edgeW(r) {
+    const n = domCount(r), base = r.status === "unbelegt" ? 1.5 : 1.8;
+    return +(base * (n >= 3 ? 1.85 : n === 2 ? 1.4 : 1) + (r.user_decision === "bestaetigt" ? 1.2 : 0)).toFixed(2);
+  }
   function badge(status) {
     return el("span", { class: "badge " + status, text: (STATUS[status] || { label: status }).label });
   }
   function domainOf(url) {
     try { return new URL(url).hostname.replace(/^www\./, ""); } catch (_) { return ""; }
+  }
+  const verdictOf = (r) => (r && G2[r.verify_verdict] ? r.verify_verdict : null);
+  function g2Badge(r, short) {
+    const v = verdictOf(r);
+    if (!v) return null;
+    return el("span", { class: "badge g2 " + G2[v].cls, text: short ? G2[v].short : G2[v].label, title: "KI-Prüfung (nano): " + G2[v].label });
+  }
+  // Belegstärke aus der Zahl unabhängiger Quellen-Domains
+  function strengthOf(r) {
+    const n = domCount(r), urls = new Set((r.evidences || []).map((e) => e.source_url)).size;
+    if (n >= 2) return { n, cls: "str-hi", text: "unabhängig bestätigt · " + n + " Domains" };
+    if (n === 1 && urls >= 2) return { n, cls: "str-mid", text: "mehrere Artikel derselben Seite" };
+    return { n, cls: "str-lo", text: n === 1 ? "1 Quelle" : "keine Quelle" };
+  }
+  const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+  // Zählt eine ganze Zahl einmalig kurz hoch (ohne Animation sofort Endwert)
+  function countTo(node, target, suffix, ms) {
+    if (reduced() || target < 2) return;
+    const t0 = performance.now();
+    node.nodeValue = "0" + suffix;
+    const step = (t) => {
+      const p = Math.min(1, (t - t0) / ms), q = 1 - Math.pow(1 - p, 3);
+      node.nodeValue = Math.round(target * q) + suffix;
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   }
   const narrow = () => window.matchMedia("(max-width: 1100px)").matches;
   const mobile = () => window.matchMedia("(max-width: 760px)").matches;
@@ -448,6 +495,7 @@
   }
   async function finishExtend(id, s) {
     const ext = S.extending; S.extending = null; S.extRun = null;
+    S.surpCache.delete(id);
     loadList();
     const failed = s.last_extend_error || s.status === "fehler";
     if (S.id !== id) {  // andere Untersuchung offen: nicht ungefragt wegspringen
@@ -674,7 +722,9 @@
       box.append(placeholder(["M10 36 24 12l14 24", "M16 28h16"], "Nichts ausgewählt", "Klicke auf eine Kante oder einen Knoten der Karte, um die Belege zu sehen."));
       return;
     }
-    box.append(el("div", { class: "sec-title", style: "margin-top:0", text: "Zentrale Akteure" }),
+    box.append(el("div", { id: "surprise", class: "surprise" }));
+    fillSurprise(); ensureSurprises();
+    box.append(el("div", { class: "sec-title sec-first", text: "Zentrale Akteure" }),
       el("p", { class: "muted small-text", style: "margin-bottom:8px", text: "Firmen, über die die meisten Wege zwischen anderen Firmen laufen. Klicke auf eine Kante oder einen Knoten für Belege." }));
     for (const a of actors) {
       const ts = TYPE_STYLE[a.type] || { color: "#6b7280", shape: "ellipse" };
@@ -716,6 +766,7 @@
       S.id = id; S.data = data; S.latest = []; S.extending = null; $("connect-bar").hidden = true;
       S.hidden = { type: new Set(), pred: new Set(), status: new Set() }; S.hideRej = false; S.hideIso = true; S.time = "all";
       S.core = true; S.revealed = new Set(); S.openB = new Set(); S.openIslands = false; S.sugg = null; S.suggFor = null;
+      S.g2 = { only: false, partial: true }; S.countUp = true; stopStory(true);
       $("progress").hidden = true; S.progShown = false;
       if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
       prepareGraph();
@@ -753,7 +804,7 @@
   }
   function edgeClasses(r) {
     return [r.user_decision === "verworfen" ? "rejected" : "", r.user_decision === "bestaetigt" ? "confirmed" : "",
-      conflictsOf(r.id).length ? "conflict" : ""].filter(Boolean).join(" ");
+      conflictsOf(r.id).length ? "conflict" : "", verdictOf(r) === "traegt_nicht" ? "g2bad" : ""].filter(Boolean).join(" ");
   }
   function edgeLabel(r) {
     return (conflictsOf(r.id).length ? "⚠ " : "") + predLabel(r.predicate) + (r.zeitbezug === "historisch" ? " (früher)" : "")
@@ -762,9 +813,29 @@
   const timeOf = (r) => (r.zeitbezug === "aktuell" ? "aktuell" : r.zeitbezug === "historisch" ? "historisch" : "unklar");
   const TIME_OPTS = [["all", "Alle", "Alle Beziehungen"], ["aktuell", "Aktuell", "Beziehung besteht heute"],
     ["historisch", "Früher", "Beziehung beendet"], ["unklar", "Offen", "Zeitbezug in der Quelle unklar"]];
+  function g2Hidden(r) {
+    if (!S.g2.only) return false;
+    const v = verdictOf(r);
+    return v === "traegt_nicht" || (v === "teilweise" && !S.g2.partial);
+  }
   function relFiltered(r) {
     return S.hidden.pred.has(r.predicate) || S.hidden.status.has(r.status) || (S.hideRej && r.user_decision === "verworfen")
-      || (S.time !== "all" && timeOf(r) !== S.time);
+      || (S.time !== "all" && timeOf(r) !== S.time) || g2Hidden(r);
+  }
+  const hasVerdicts = () => !!(S.data && S.data.relations.some((r) => verdictOf(r)));
+  function syncG2() {
+    const t = $("g2-toggle");
+    t.hidden = !hasVerdicts();
+    t.setAttribute("aria-pressed", String(S.g2.only));
+    const a = $("f-g2"), b = $("f-g2p");
+    if (a) a.checked = S.g2.only;
+    if (b) { b.checked = S.g2.partial; b.disabled = !S.g2.only; }
+  }
+  function setG2(only, partial) {
+    S.g2 = { only, partial: partial === undefined ? S.g2.partial : partial };
+    syncG2(); updateFilterCount();
+    applyFilters(true);
+    refreshOverview();
   }
   function renderTimeSeg() {
     const wrap = $("time-wrap"), box = $("time-seg");
@@ -779,6 +850,7 @@
         title: tip + " (" + plural(n, "Kante", "Kanten") + ")", disabled: k !== "all" && !n && S.time !== k, onclick: () => setTime(k) },
       label, " ", el("span", { class: "seg-n", text: String(n) })));
     }
+    syncG2();
   }
   function setTime(k) {
     S.time = k;
@@ -788,7 +860,7 @@
     refreshOverview();
   }
   function resetFilters() {
-    S.hidden = { type: new Set(), pred: new Set(), status: new Set() }; S.hideRej = false; S.time = "all";
+    S.hidden = { type: new Set(), pred: new Set(), status: new Set() }; S.hideRej = false; S.time = "all"; S.g2 = { only: false, partial: true };
     renderFilters(); renderTimeSeg(); applyFilters(true); refreshOverview();
   }
   function refreshEdgeState() {
@@ -797,8 +869,8 @@
       for (const r of S.data.relations) {
         const e = S.cy.getElementById("k" + r.id);
         if (e.empty()) continue;
-        e.removeClass("rejected confirmed conflict").addClass(edgeClasses(r));
-        e.data("label", edgeLabel(r));
+        e.removeClass("rejected confirmed conflict g2bad").addClass(edgeClasses(r));
+        e.data("label", edgeLabel(r)); e.data("w", edgeW(r)); e.data("wh", edgeW(r) + 1.2);
       }
     });
     applyFilters();
@@ -841,11 +913,19 @@
     core.addEventListener("change", () => setCore(core.checked));
     const anz = [el("label", {}, rej, "verworfene ausblenden"), el("label", {}, iso, "Knoten ohne Kante ausblenden")];
     if (S.comps.some((c) => !c.core)) anz.unshift(el("label", { title: "Blendet kleine, getrennte Netze aus" }, core, "Nur Kernnetz"));
+    if (hasVerdicts()) {
+      const g = el("input", { type: "checkbox", id: "f-g2" }), gp = el("input", { type: "checkbox", id: "f-g2p" });
+      g.addEventListener("change", () => setG2(g.checked));
+      gp.addEventListener("change", () => setG2(S.g2.only, gp.checked));
+      f.append(grp("Inhaltsprüfung (KI)", [el("label", { title: "Blendet Kanten aus, deren Zitat die Beziehung laut KI-Prüfung nicht trägt" }, g, "Nur inhaltlich tragende Kanten"),
+        el("label", {}, gp, "teilweise tragende einschließen")], true));
+    }
     f.append(grp("Anzeige", anz, true));
+    syncG2();
     updateFilterCount();
   }
   function updateFilterCount() {
-    const n = S.hidden.type.size + S.hidden.pred.size + S.hidden.status.size + (S.hideRej ? 1 : 0) + (S.time !== "all" ? 1 : 0);
+    const n = S.hidden.type.size + S.hidden.pred.size + S.hidden.status.size + (S.hideRej ? 1 : 0) + (S.time !== "all" ? 1 : 0) + (S.g2.only ? 1 : 0);
     const l = $("filter-label"); l.textContent = "Filter";
     if (n) l.append(" ", el("span", { class: "count", text: String(n) }));
   }
@@ -889,7 +969,7 @@
     const box = $("empty");
     if (box.dataset.kind === kind && !box.hidden) return;
     clear(box);
-    box.classList.remove("start"); box.classList.add("hint"); box.dataset.kind = kind;
+    box.classList.remove("start", "hero"); box.classList.add("hint"); box.dataset.kind = kind;
     const icon = svgIcon(["M14 33 24 15l10 18", "M9 33a5 5 0 1 0 10 0a5 5 0 1 0-10 0", "M19 15a5 5 0 1 0 10 0a5 5 0 1 0-10 0", "M29 33a5 5 0 1 0 10 0a5 5 0 1 0-10 0"], 40);
     if (kind === "none") {
       box.append(icon, el("strong", { text: "Keine belegten Beziehungen gefunden." }),
@@ -941,9 +1021,14 @@
     const nConf = (S.data.conflicts || []).length;
     const share = st.largest_component_share !== null && st.largest_component_share !== undefined ? st.largest_component_share : linkedShare();
     const gate = st.gate_quote === null || st.gate_quote === undefined ? "" : "Gate-Quote " + Math.round(st.gate_quote * 100) + " %";
+    const checked = relations.filter((r) => verdictOf(r)), nTr = checked.filter((r) => r.verify_verdict === "traegt").length;
+    const nBelTr = relations.filter((r) => r.status === "belegt" && r.verify_verdict === "traegt").length;
     m.append(
       tile("Kanten", total),
-      tile("Belegt", c.belegt, "ok", pct(c.belegt), gate || "Zitat wörtlich in der Quelle"),
+      tile("Belegt", c.belegt, "ok", pct(c.belegt), (gate || "Zitat wörtlich in der Quelle") + (checked.length ? "\ndavon inhaltlich tragend: " + nBelTr : "")),
+      // Anteil tragender Kanten unter den geprüften (aussagekräftiger als der Prüfanteil, 06.10.)
+      ...(checked.length ? [tile("Inhalt trägt", nTr, "ok", Math.round((nTr / checked.length) * 100) + " %", "KI-Prüfung (nano): " + checked.length + " von " + total
+        + " Kanten geprüft, davon " + nTr + " mit „trägt“. Bitte selbst kontrollieren.")] : []),
       tile("Unscharf", c.belegt_unscharf, "", pct(c.belegt_unscharf)),
       tile("Quellen", okSrc + "/" + sources.length, "", "", "Quellen erfolgreich geladen"),
       tile("Vernetzung", share === null ? "-" : Math.round(share * 100) + " %", "", "",
@@ -951,6 +1036,13 @@
       tile("Kosten", cents(inv.cost_usd), "", "", "Laufzeit " + (inv.runtime_s !== null && inv.runtime_s !== undefined ? Math.round(inv.runtime_s) + " s" : "-")
         + (inv.prompt_version ? " · Prompt " + inv.prompt_version : "")),
       ...(nConf ? [tile("Widersprüche", nConf, "warn", "", "Mögliche Widersprüche zwischen Kanten")] : []));
+    if (S.countUp) {
+      S.countUp = false;
+      for (const v of m.querySelectorAll(".tile .v")) {
+        const t = v.firstChild, mm = t && /^(\d+)( %)?$/.exec(t.nodeValue);
+        if (mm) countTo(t, Number(mm[1]), mm[2] || "", 480);
+      }
+    }
     buildLegend();
     updateCoreRow();
     renderSources();
@@ -988,21 +1080,35 @@
     const lg = $("legend"); clear(lg);
     const item = (ico, text, title) => el("span", { class: "lg-item", title }, ico, text);
     const row = (label, ...items) => el("div", { class: "lg-row", "data-row": label }, ...items);
-    lg.append(
-      row("Knoten", ...Object.values(TYPE_STYLE).map((t) => item(shapeIcon(t.shape, t.color), t.label))),
-      row("Linien",
-        item(lineIcon(STATUS.belegt.edge, false), "belegt", "Zitat steht wörtlich in der Quelle"),
-        item(lineIcon(STATUS.belegt_unscharf.edge, false), "unscharf", "Zitat nur sinngemäß in der Quelle gefunden"),
-        item(lineIcon(STATUS.unbelegt.edge, true), "unbelegt", "Kein passendes Zitat in der Quelle"),
-        item(lineIcon("#4f46e5", true, 3), "Antwort / Pfad"),
-        el("span", { class: "lg-item lg-dir", title: "Der Pfeil zeigt vom Subjekt zum Objekt der Beziehung" }, el("b", { text: "A → B" }), "Richtung")),
+    const short = { person_sonstiges: "Sonstige" };
+    const more = el("button", { type: "button", id: "legend-more", class: "lg-more", "aria-expanded": "false", "aria-controls": "legend-extra",
+      title: "Weitere Zeichen und Erklärungen" }, "Mehr");
+    const extra = el("div", { id: "legend-extra", class: "lg-extra", hidden: true },
       row("Zeichen",
         item(legendSvg(32, 16, svgEl("circle", { cx: 6, cy: 8, r: 3.5, fill: "#6b7280" }), svgEl("circle", { cx: 21, cy: 8, r: 7, fill: "#6b7280" })), "Größe = Verbindungen"),
         item(legendSvg(18, 16, svgEl("circle", { cx: 9, cy: 8, r: 5, fill: "#6b7280", stroke: "#d97706", "stroke-width": 2.6 })), "neu hinzugefügt"),
         item(legendSvg(20, 16, svgEl("circle", { cx: 10, cy: 8, r: 8, fill: "#4f46e5", "fill-opacity": ".25" }), svgEl("circle", { cx: 10, cy: 8, r: 4.5, fill: "#6b7280" })), "in der Frage genannt"),
         item(legendSvg(22, 16, svgEl("circle", { cx: 11, cy: 8, r: 6.5, fill: "#a3aab7", stroke: "#6b7280", "stroke-width": 1.4, "stroke-dasharray": "3 2" })), "+N gebündelt", "Mehrere gleichartige Einzelknoten an einer Firma. Klick klappt auf und zu."),
+        el("span", { class: "lg-item lg-dir", title: "Der Pfeil zeigt vom Subjekt zum Objekt der Beziehung" }, el("b", { text: "A → B" }), "Richtung"),
         el("span", { class: "lg-item", title: "Beziehung besteht laut Quelle nicht mehr" }, el("span", { class: "lg-pill", text: "früher" }), "= Beziehung beendet")),
-      el("div", { class: "lg-note" }, el("b", { text: "belegt" }), " = das Zitat steht wörtlich in der Quelle. Ob es die Beziehung wirklich trägt, prüfst du im Beleg."));
+      el("div", { class: "lg-note" }, el("b", { text: "belegt" }), " = das Zitat steht wörtlich in der Quelle. Linien: ", el("b", { text: "dicker" }),
+        " = mehr unabhängige Quellen-Domains. ", el("span", { class: "lg-warn", text: "⚠ rötlich" }),
+        " = die KI-Prüfung (nano) sagt, das Zitat trägt die Beziehung nicht. Bitte selbst im Beleg kontrollieren."));
+    lg.append(
+      row("Knoten", ...Object.entries(TYPE_STYLE).map(([k, t]) => item(shapeIcon(t.shape, t.color), short[k] || t.label, t.label)), more),
+      row("Linien",
+        item(lineIcon(STATUS.belegt.edge, false), "belegt", "Zitat steht wörtlich in der Quelle"),
+        item(lineIcon(STATUS.belegt_unscharf.edge, false), "unscharf", "Zitat nur sinngemäß in der Quelle gefunden"),
+        item(lineIcon(STATUS.unbelegt.edge, true), "unbelegt", "Kein passendes Zitat in der Quelle"),
+        item(lineIcon(ACC, true, 3), "Antwort", "Antwort oder Pfad auf der Karte"),
+        item(legendSvg(32, 14, svgEl("line", { x1: 1, y1: 3, x2: 31, y2: 3, stroke: "#374151", "stroke-width": 1.4 }), svgEl("line", { x1: 1, y1: 10, x2: 31, y2: 10, stroke: "#374151", "stroke-width": 3 })),
+          "Dicke = Quellen", "Dicke = Anzahl unabhängiger Quellen-Domains (1 dünn, 2 mittel, 3 und mehr dick)"),
+        item(legendSvg(24, 14, svgEl("line", { x1: 1, y1: 7, x2: 23, y2: 7, stroke: "#374151", "stroke-width": 2 }), svgEl("circle", { cx: 12, cy: 7, r: 6.5, fill: "#b42318", "fill-opacity": ".22" }),
+          svgEl("text", { x: 12, y: 10.6, "text-anchor": "middle", "font-size": 9.5, "font-weight": 700, fill: "#b42318" }, document.createTextNode("!"))),
+        "trägt nicht", "Rötlich markiert: die KI-Prüfung (nano) sagt, das Zitat trägt die Beziehung inhaltlich nicht"),
+        ),
+      extra);
+    more.addEventListener("click", () => { const o = extra.hidden; extra.hidden = !o; more.setAttribute("aria-expanded", String(o)); });
     let open = true;
     try { const v = localStorage.getItem(LEGEND_KEY); if (v !== null) open = v === "1"; } catch (_) { /* privater Modus */ }
     setLegendOpen(open, true);
@@ -1113,7 +1219,7 @@
   function renderMap(opts) {
     opts = opts || {};
     const prev = opts.prev || null;
-    stopFlow(); S.focus = null; $("focus-chip").hidden = true; hideTip();
+    stopStory(true); stopFlow(); S.focus = null; $("focus-chip").hidden = true; hideTip();
     clearTimeout(S.pulseT);
     const { entities, relations } = S.data;
     $("empty").hidden = entities.length > 0;
@@ -1138,7 +1244,7 @@
     }
     for (const r of relations) {
       els.push({ data: { id: "k" + r.id, source: "e" + r.subject_id, target: "e" + r.object_id, status: r.status,
-        label: edgeLabel(r), eop: opOf(r.relevance) }, classes: (edgeClasses(r) + " " + newCls(r.step_id)).trim() });
+        label: edgeLabel(r), eop: opOf(r.relevance), w: edgeW(r), wh: edgeW(r) + 1.2 }, classes: (edgeClasses(r) + " " + newCls(r.step_id)).trim() });
     }
     for (const b of S.bundles.values()) {
       els.push({ data: { id: "b" + b.key, name: bundleLabel(b, b.ids.length), bundle: true, size: 38 + Math.min(b.ids.length, 30) * 0.8 }, classes: "bundle" + (b.open ? " open" : "") });
@@ -1153,14 +1259,15 @@
           "min-zoomed-font-size": 6, "text-wrap": "wrap", "text-max-width": 100, width: "data(size)", height: "data(size)", "background-color": "#6b7280",
           "border-width": 2, "border-color": "#ffffff", "text-outline-color": "#f4f5f8", "text-outline-width": 3, "text-outline-opacity": 1, opacity: "data(op)" } },
         ...nodeStyles,
-        { selector: "edge", style: { width: 1.8, "curve-style": "bezier", "target-arrow-shape": "triangle", "arrow-scale": 0.8,
+        { selector: "edge", style: { width: "data(w)", "curve-style": "bezier", "target-arrow-shape": "triangle", "arrow-scale": 0.8,
           label: "data(label)", "font-size": 10, color: "#374151", "text-rotation": "autorotate", "text-background-color": "#ffffff",
           "text-background-opacity": 0.95, "text-background-padding": 2, "text-background-shape": "roundrectangle", "text-opacity": 0, "min-zoomed-font-size": 7,
           "line-color": STATUS.belegt.edge, "target-arrow-color": STATUS.belegt.edge, opacity: "data(eop)" } },
         { selector: 'edge[status = "belegt_unscharf"]', style: { "line-color": STATUS.belegt_unscharf.edge, "target-arrow-color": STATUS.belegt_unscharf.edge } },
-        { selector: 'edge[status = "unbelegt"]', style: { "line-style": "dashed", "line-color": STATUS.unbelegt.edge, "target-arrow-color": STATUS.unbelegt.edge, width: 1.5 } },
+        { selector: 'edge[status = "unbelegt"]', style: { "line-style": "dashed", "line-color": STATUS.unbelegt.edge, "target-arrow-color": STATUS.unbelegt.edge } },
         { selector: "node, edge", style: { "transition-property": "underlay-opacity, underlay-padding, opacity", "transition-duration": reduced() ? "0ms" : "300ms" } },
-        { selector: "edge.confirmed", style: { width: 3.6 } },
+        { selector: "edge.g2bad", style: { "underlay-color": "#d92d20", "underlay-opacity": 0.2, "underlay-padding": 4,
+          "source-label": "⚠", "source-text-offset": 20, "source-text-opacity": 1, "source-text-rotation": "none", color: "#b42318" } },
         { selector: "edge.conflict", style: { "underlay-color": "#d92d20", "underlay-opacity": 0.3, "underlay-padding": 5, color: "#b42318" } },
         { selector: "edge.rejected", style: { opacity: 0.25 } },
         { selector: "node.hub", style: { "min-zoomed-font-size": 0, "font-size": 15, "font-weight": 600, "text-outline-width": 4 } },
@@ -1173,9 +1280,16 @@
         { selector: "node.newold", style: { "border-color": "#f0b45a", "border-width": 3 } },
         { selector: "edge.newer", style: { "underlay-color": "#f59e0b", "underlay-opacity": 0.14, "underlay-padding": 2 } },
         { selector: ".pulse", style: { "underlay-shape": "ellipse", "underlay-color": "#f59e0b", "underlay-opacity": 0.75, "underlay-padding": 14 } },
+        { selector: ".hvfade", style: { opacity: 0.32 } },
         { selector: ".faded", style: { opacity: 0.12, "underlay-opacity": 0.03 } },
         { selector: ".dim", style: { opacity: 0.07, "text-opacity": 0, "underlay-opacity": 0 } },
-        { selector: "edge.fo", style: { opacity: 1, width: 3.4, "text-opacity": 1, "z-index": 20, "underlay-color": "#4f46e5", "underlay-opacity": 0.14, "underlay-padding": 5 } },
+        { selector: ".sdim", style: { opacity: 0.08, "text-opacity": 0, "underlay-opacity": 0, "source-text-opacity": 0 } },
+        { selector: "node.sn", style: { opacity: 0.7, "text-opacity": 1, "min-zoomed-font-size": 0 } },
+        { selector: "node.sv", style: { opacity: 1, "text-opacity": 1, "border-color": ACC, "border-width": 3.5, "z-index": 20, "min-zoomed-font-size": 0 } },
+        { selector: "edge.sv", style: { opacity: 1, "text-opacity": 1, "line-color": ACC, "target-arrow-color": ACC, "line-style": "solid", width: 4.2, "z-index": 25, "arrow-scale": 1.05 } },
+        { selector: "edge.sdraw", style: { opacity: 1, "text-opacity": 1, "line-style": "solid", width: 4.4, "z-index": 28, "arrow-scale": 1.05, "target-arrow-color": TRACK, "line-color": TRACK } },
+        { selector: "node.sc", style: { opacity: 1, "text-opacity": 1, "underlay-color": "#f59e0b", "underlay-opacity": 0.55, "underlay-padding": 13, "underlay-shape": "ellipse", "z-index": 40, "min-zoomed-font-size": 0 } },
+        { selector: "edge.fo", style: { opacity: 1, width: "data(wh)", "text-opacity": 1, "z-index": 20, "underlay-color": "#4f46e5", "underlay-opacity": 0.14, "underlay-padding": 5 } },
         { selector: "node.fn", style: { opacity: 1, "border-color": "#4f46e5", "border-width": 3.5, "z-index": 20, "min-zoomed-font-size": 0 } },
         { selector: "edge.pe", style: { width: 5, "line-color": "#4f46e5", "target-arrow-color": "#4f46e5", "line-style": "dashed", "line-dash-pattern": [9, 5],
           "arrow-scale": 1.1, "z-index": 30, opacity: 1, "text-opacity": 1 } },
@@ -1185,8 +1299,7 @@
         { selector: ".hl", style: { opacity: 1 } },
         { selector: "edge.rejected.hl", style: { opacity: 0.5 } },
         { selector: "edge.hl, edge.hover, edge:selected", style: { "text-opacity": 1, "z-index": 10 } },
-        { selector: "edge.hl", style: { width: 3 } },
-        { selector: "edge.confirmed.hl", style: { width: 4.4 } },
+        { selector: "edge.hl", style: { width: "data(wh)" } },
       ],
       layout: { name: "preset" },
       zoom: prev && prev.vp ? prev.vp.zoom : 1, pan: prev && prev.vp ? prev.vp.pan : { x: 0, y: 0 },
@@ -1205,14 +1318,14 @@
     cyNow.on("zoom", hubFont); hubFontNow();
     S.cy.on("mouseover", "edge[status]", (ev) => { ev.target.addClass("hover"); showTip(ev, edgeTip(ev.target)); });
     S.cy.on("mouseout", "edge[status]", (ev) => { ev.target.removeClass("hover"); hideTip(); });
-    S.cy.on("mouseover", "node", (ev) => showTip(ev, nodeTip(ev.target)));
-    S.cy.on("mouseout", "node", hideTip);
+    S.cy.on("mouseover", "node", (ev) => { showTip(ev, nodeTip(ev.target)); hoverNode(ev.target, true); });
+    S.cy.on("mouseout", "node", (ev) => { hideTip(); hoverNode(ev.target, false); });
     S.cy.on("mousemove", "node, edge[status]", (ev) => moveTip(ev));
     S.cy.on("zoom pan drag", hideTip);
-    S.cy.on("tap", "node[type]", (ev) => { highlightNode(ev.target); showNode(ev.target.data("id").slice(1)); });
-    S.cy.on("tap", "node.bundle", (ev) => { hideTip(); const b = S.bundles.get(ev.target.id().slice(1)); if (b) setBundle(b, !b.open); });
-    S.cy.on("tap", "edge[status]", (ev) => { selectEdge(parseInt(ev.target.id().slice(1), 10), false); });
-    S.cy.on("tap", (ev) => { if (ev.target === S.cy) resetHighlight(); });
+    S.cy.on("tap", "node[type]", (ev) => { if (S.story) return; hoverNode(null); highlightNode(ev.target); showNode(ev.target.data("id").slice(1)); });
+    S.cy.on("tap", "node.bundle", (ev) => { if (S.story) return; hideTip(); const b = S.bundles.get(ev.target.id().slice(1)); if (b) setBundle(b, !b.open); });
+    S.cy.on("tap", "edge[status]", (ev) => { if (S.story) return; hoverNode(null); selectEdge(parseInt(ev.target.id().slice(1), 10), false); });
+    S.cy.on("tap", (ev) => { if (!S.story && ev.target === S.cy) resetHighlight(); });
     S.cy.resize();
     if (prev && Object.keys(prev.pos).length) {
       // Bündelknoten in den Schwerpunkt ihrer Blätter setzen, bestehende Knoten bleiben stehen
@@ -1242,6 +1355,15 @@
     }
     updateCoreRow();
     updateEmptyHint();
+    const cyEl = $("cy");  // Karte blendet sanft ein (ohne Animation sofort sichtbar)
+    cyEl.classList.remove("cy-in"); void cyEl.offsetWidth; cyEl.classList.add("cy-in");
+  }
+  // Hover: Nachbarn eines Knotens dezent hervorheben, der Rest tritt leicht zurück
+  function hoverNode(n, on) {
+    if (!S.cy || S.cy.destroyed()) return;
+    S.cy.elements(".hvfade").removeClass("hvfade");
+    if (!on || !n || S.focus || S.story || S.cy.elements(".faded").nonempty() || n.hasClass("bundle")) return;
+    S.cy.elements().not(n.closedNeighborhood()).not(".fhide").addClass("hvfade");
   }
   // ---- Tooltip auf der Karte ----
   function ensureTip() {
@@ -1262,7 +1384,9 @@
   function edgeTip(e) {
     const r = relById(parseInt(e.id().slice(1), 10));
     if (!r) return null;
-    return [el("strong", { text: sentenceText(r) }), el("span", { text: statusPlain(r) }),
+    const nd = domCount(r), v = verdictOf(r);
+    return [el("strong", { text: sentenceText(r) }), el("span", { text: statusPlain(r) + " · " + plural(nd, "Domain", "Domains") }),
+      v ? el("span", { class: "tip-g2 " + G2[v].cls, text: "KI-Prüfung: " + G2[v].label + (r.verify_issue && G2_ISSUE[r.verify_issue] && v !== "traegt" ? " (" + G2_ISSUE[r.verify_issue] + ")" : "") }) : null,
       r.zeitbezug === "historisch" ? el("span", { class: "tip-time", text: "früher: Beziehung beendet" }) : null].filter(Boolean);
   }
   function showTip(ev, kids) {
@@ -1533,8 +1657,279 @@
     S.cy.animate({ center: { eles: n } }, { duration: reduced() ? 0 : 250 });
   }
 
+  // ---- Antwort abspielen (Story-Modus) ----
+  const playButton = (fn) => el("button", { type: "button", class: "btn small play-btn", onclick: fn,
+    title: "Spielt die Verbindung Kante für Kante auf der Karte ab" }, el("span", { "aria-hidden": "true", text: "▶" }), " Abspielen");
+  // chains: [[{rid, from, to}]]. accumulate: Kanten bleiben stehen (Verweise ohne Pfad), sonst startet jeder Pfad neu
+  function planFromChains(chains, accumulate) {
+    const stops = [];
+    chains.forEach((c, ci) => {
+      const ok = c.filter((s) => relById(s.rid));
+      ok.forEach((s, si) => stops.push({ rid: s.rid, from: s.from, to: s.to, chain: ci, first: si === 0, last: si === ok.length - 1 }));
+    });
+    return { stops, accumulate: !!accumulate, nChains: chains.length };
+  }
+  function planForAnswer(q) {
+    if (!S.data) return { stops: [], accumulate: false, nChains: 0 };
+    const paths = (q.paths || []).filter((p) => p.length && p.every((id) => relById(id)));
+    if (paths.length) {
+      const chains = paths.slice(0, 4).map(chainOf).filter(Boolean).map((c) => c.steps.map((st, i) => ({ rid: st.r.id, from: c.nodes[i], to: c.nodes[i + 1] })));
+      return planFromChains(chains, false);
+    }
+    const seen = new Set(), order = [];
+    for (const t of tokensOf(q.answer)) for (const rid of relsForRefs([t])) if (!seen.has(rid)) { seen.add(rid); order.push(rid); }
+    return planFromChains(order.slice(0, 12).map((rid) => { const r = relById(rid); return [{ rid, from: r.subject_id, to: r.object_id }]; }), true);
+  }
+  function bestEvidence(r) {
+    const rank = { belegt: 0, belegt_unscharf: 1 };
+    return (r.evidences || []).slice().sort((a, b) => (rank[a.gate_status] ?? 2) - (rank[b.gate_status] ?? 2))[0] || null;
+  }
+  function startStory(plan, title) {
+    if (!S.cy || !plan || !plan.stops.length) return;
+    stopStory(true);
+    clearPreview(); clearFocus(true); resetHighlight(); hoverNode(null);
+    reveal(plan.stops.flatMap((s) => [s.from, s.to]));
+    S.cy.resize();
+    const stops = plan.stops.filter((s) => { const e = S.cy.getElementById("k" + s.rid); return e.nonempty() && !e.hasClass("fhide"); });
+    if (!stops.length) { toast("Die Kanten sind durch Filter ausgeblendet. Prüfe die Filter."); return; }
+    plan = Object.assign({}, plan, { stops });
+    S.story = { plan, title: title || "", i: -1, playing: !reduced(), timer: 0, draw: 0, raf: 0, token: 0, rem: STORY_MS, t0: 0 };
+    $("connect-bar").hidden = true; closeFilter(); hideTip();
+    if (narrow()) closeDrawers();
+    S.cy.batch(() => S.cy.elements().not(".fhide").addClass("sdim"));
+    const dots = $("story-dots"); clear(dots);
+    stops.forEach((s, k) => dots.append(el("i", { class: "sdot-i" + (k && s.first && !plan.accumulate ? " gap" : "") })));
+    $("story").hidden = false;
+    $("story").focus({ preventScroll: true });
+    syncPause();
+    storyGo(0);
+  }
+  function stopStory(silent) {
+    const st = S.story;
+    if (!st) { const c = $("story"); if (c) c.hidden = true; return; }
+    clearTimeout(st.timer); clearTimeout(st.draw); cancelAnimationFrame(st.raf); st.token++;
+    S.story = null;
+    $("story").hidden = true;
+    if (S.cy && !S.cy.destroyed()) {
+      S.cy.batch(() => {
+        S.cy.elements(".sdim, .sv, .sc, .sdraw, .sn").removeClass("sdim sv sc sdraw sn");
+        S.cy.edges().removeStyle("line-fill line-gradient-stop-colors line-gradient-stop-positions");
+        S.cy.nodes().stop(true).removeStyle("width height");
+      });
+      if (!silent) {
+        S.cy.resize();
+        const vis = S.cy.elements().not(".fhide");
+        if (vis.nonempty()) S.cy.animate({ fit: { eles: vis, padding: 36 }, duration: reduced() ? 0 : 450, easing: "ease-in-out-cubic" });
+      }
+    }
+  }
+  function syncPause() {
+    const st = S.story, on = !!(st && st.playing);
+    $("story-pause-txt").textContent = on ? "Pause" : "Weiter";
+    $("story-pause-ico").textContent = on ? "❚❚" : "▶";
+    $("story-pause").setAttribute("aria-label", on ? "Pause" : "Weiter");
+    $("story").classList.toggle("paused", !on);
+  }
+  function storyArm(ms) {
+    const st = S.story; if (!st) return;
+    clearTimeout(st.timer);
+    st.rem = ms; st.t0 = performance.now();
+    if (st.playing) st.timer = setTimeout(() => storyNext(true), ms);
+  }
+  function storyToggle() {
+    const st = S.story; if (!st) return;
+    if (st.playing) { st.playing = false; clearTimeout(st.timer); st.rem = Math.max(400, st.rem - (performance.now() - st.t0)); }
+    else { st.playing = true; storyArm(Math.max(400, st.rem)); }
+    syncPause();
+  }
+  function storyNext(auto) {
+    const st = S.story; if (!st) return;
+    if (st.i >= st.plan.stops.length - 1) { storyFinish(); return; }
+    storyGo(st.i + 1);
+  }
+  function storyPrev() { const st = S.story; if (st) storyGo(Math.max(0, st.i - 1)); }
+  function storyFinish() {
+    const st = S.story; if (!st) return;
+    const stops = st.plan.stops, rels = new Set(stops.map((s) => s.rid));
+    const groups = [];
+    if (!st.plan.accumulate) for (const s of stops) { (groups[s.chain] = groups[s.chain] || []).push(s.rid); }
+    stopStory(true);
+    setFocus({ rels, paths: groups.filter(Boolean), title: st.title, chipText: "Abgespielt · " + plural(rels.size, "Kante", "Kanten") });
+  }
+  function storyCamera(eles, ms) {
+    const cy = S.cy, w = cy.width(), h = cy.height(), card = ($("story").offsetHeight || 190) + 30;
+    const bb = eles.boundingBox({ includeLabels: false });
+    const z = Math.max(cy.minZoom(), Math.min(1.25, Math.max(160, w - 200) / Math.max(bb.w, 1), Math.max(110, h - card - 50) / Math.max(bb.h, 1)));
+    const pan = { x: w / 2 - (z * (bb.x1 + bb.x2)) / 2, y: (h - card) / 2 + 14 - (z * (bb.y1 + bb.y2)) / 2 };
+    cy.animate({ zoom: z, pan }, { duration: reduced() ? 0 : ms, easing: "ease-in-out-cubic" });
+  }
+  function popNode(n) {
+    if (reduced() || n.empty()) return;
+    const w = n.width(), h = n.height();
+    n.animate({ style: { width: w * 1.4, height: h * 1.4 } }, { duration: 170, easing: "ease-out-cubic" })
+      .animate({ style: { width: w, height: h } }, { duration: 300, easing: "ease-in-out-cubic" });
+  }
+  function storyGo(i) {
+    const st = S.story; if (!st || !S.cy) return;
+    const cy = S.cy, stops = st.plan.stops;
+    i = Math.max(0, Math.min(stops.length - 1, i));
+    clearTimeout(st.timer); clearTimeout(st.draw); cancelAnimationFrame(st.raf);
+    const tok = ++st.token, cur = stops[i], first = st.i < 0;
+    st.i = i;
+    let from0 = 0;
+    if (!st.plan.accumulate) { from0 = i; while (from0 > 0 && !stops[from0].first) from0--; }
+    const edge = cy.getElementById("k" + cur.rid), fromN = cy.getElementById("e" + cur.from), toN = cy.getElementById("e" + cur.to);
+    cy.batch(() => {
+      cy.nodes().stop(true).removeStyle("width height");
+      cy.elements(".sv, .sc, .sdraw, .sn").removeClass("sv sc sdraw sn");
+      cy.edges().removeStyle("line-fill line-gradient-stop-colors line-gradient-stop-positions");
+      for (let k = from0; k < i; k++) {
+        const s = stops[k];
+        cy.getElementById("k" + s.rid).addClass("sv");
+        cy.getElementById("e" + s.from).addClass("sv"); cy.getElementById("e" + s.to).addClass("sv");
+      }
+      fromN.addClass("sv sc"); toN.addClass("sn");
+    });
+    renderStoryStation(i);
+    storyCamera(fromN.union(toN), first ? 750 : 650);
+    const r = relById(cur.rid), fwd = !!r && r.subject_id === cur.from;
+    const finish = () => {
+      if (!S.story || S.story.token !== tok) return;
+      edge.removeStyle("line-fill line-gradient-stop-colors line-gradient-stop-positions");
+      edge.removeClass("sdraw").addClass("sv");
+      fromN.removeClass("sc"); toN.removeClass("sn").addClass("sv sc"); popNode(toN);
+    };
+    st.draw = setTimeout(() => {
+      if (!S.story || S.story.token !== tok) return;
+      edge.addClass("sdraw");
+      if (reduced()) { finish(); return; }
+      const ms = 780, t0 = performance.now();
+      const step = (t) => {
+        if (!S.story || S.story.token !== tok) return;
+        const p = Math.min(1, (t - t0) / ms);
+        if (p >= 1) { finish(); return; }
+        const pos = Math.min(98, Math.max(2, Math.round((1 - Math.pow(1 - p, 3)) * 100)));
+        const cols = fwd ? [ACC, ACC, TRACK, TRACK] : [TRACK, TRACK, ACC, ACC];
+        const at = fwd ? [0, pos, pos, 100] : [0, 100 - pos, 100 - pos, 100];
+        edge.style({ "line-fill": "linear-gradient", "line-gradient-stop-colors": cols.join(" "), "line-gradient-stop-positions": at.map((x) => x + "%").join(" ") });
+        st.raf = requestAnimationFrame(step);
+      };
+      st.raf = requestAnimationFrame(step);
+    }, reduced() ? 0 : first ? 650 : 420);
+    storyArm(first ? STORY_MS + 300 : STORY_MS);
+  }
+  function renderStoryStation(i) {
+    const st = S.story, stops = st.plan.stops, s = stops[i], r = relById(s.rid);
+    const multi = st.plan.nChains > 1 && !st.plan.accumulate;
+    $("story-pos").textContent = "Station " + (i + 1) + " von " + stops.length;
+    $("story-ttl").textContent = (multi ? "Pfad " + (s.chain + 1) + " von " + st.plan.nChains + " · " : "") + cut(st.title, 60);
+    const body = $("story-body"); clear(body);
+    if (r) {
+      const ev = bestEvidence(r), names = [r.subject_name, r.object_name];
+      for (const id of [r.subject_id, r.object_id]) { const en = entityById(id); if (en) names.push(...(en.aliases || [])); }
+      const q = ev ? el("blockquote", { class: "story-quote" }) : null;
+      if (q) { q.append("„"); markNames(cut(ev.quote || "", 160), names, q); q.append("“"); }
+      const bad = verdictOf(r) && verdictOf(r) !== "traegt" && r.verify_note;
+      body.append(
+        el("div", { class: "story-sent" }, el("strong", { text: r.subject_name }), " ", el("span", { class: "verb", text: verbOf(r.predicate) }), " ", el("strong", { text: r.object_name })),
+        el("div", { class: "story-plq" }, el("span", { class: "badge " + r.status, text: statusPlain(r) }), g2Badge(r),
+          el("span", { class: "chip strength " + strengthOf(r).cls, text: strengthOf(r).text })),
+        q || el("p", { class: "muted small-text", text: "Kein Zitat gespeichert." }),
+        el("div", { class: "story-dom" }, ev ? el("span", { class: "story-dom-n", text: domainOf(ev.source_url) || "Quelle" }) : null,
+          bad ? el("span", { class: "story-g2", text: cut(r.verify_note, 120) }) : null));
+      announce("Station " + (i + 1) + ": " + sentenceText(r));
+    }
+    body.classList.remove("enter"); void body.offsetWidth; body.classList.add("enter");
+    [...$("story-dots").children].forEach((d, k) => {
+      d.classList.toggle("done", k < i); d.classList.remove("on");
+    });
+    const cur = $("story-dots").children[i];
+    if (cur) { void cur.offsetWidth; cur.classList.add("on"); }
+  }
+
+  // ---- Überraschende Verbindungen ----
+  function ensureSurprises() {
+    const id = S.id;
+    if (S.surpCache.has(id) || S.surpBusy === id) return;
+    S.surpBusy = id;
+    computeSurprises(id).then((list) => {
+      if (S.surpBusy === id) S.surpBusy = null;
+      if (list) S.surpCache.set(id, list);
+      fillSurprise();
+    }).catch(() => { if (S.surpBusy === id) S.surpBusy = null; });
+  }
+  async function computeSurprises(id) {
+    const { entities, relations } = S.data;
+    const pk = (a, b) => (a < b ? a + "-" + b : b + "-" + a);
+    const direct = new Set(relations.map((r) => pk(r.subject_id, r.object_id)));
+    const score = (e) => (S.inq.has(e.id) ? 100 : 0) + (S.deg.get(e.id) || 0) + (e.type === "unternehmen" ? 3 : 2);
+    const cand = entities.filter((e) => (e.type === "unternehmen" || e.type === "marke") && (S.deg.get(e.id) || 0) >= 2)
+      .sort((a, b) => score(b) - score(a)).slice(0, 9);
+    const pairs = [];
+    for (let i = 0; i < cand.length; i++) for (let j = i + 1; j < cand.length; j++) {
+      const a = cand[i], b = cand[j];
+      if (direct.has(pk(a.id, b.id)) || S.compOf.get(a.id) !== S.compOf.get(b.id)) continue;
+      pairs.push({ a, b, s: score(a) + score(b) });
+    }
+    pairs.sort((x, y) => y.s - x.s);
+    const found = [];
+    for (const p of pairs.slice(0, 40)) {
+      if (S.id !== id) return null;
+      let res;
+      try { res = await api("/api/investigations/" + id + "/path?a=" + p.a.id + "&b=" + p.b.id); } catch (_) { await sleep(60); continue; }
+      let best = null;
+      for (const path of res.paths || []) {
+        if (path.length < 2 || path.length > 3) continue;
+        const vs = path.map((st) => verdictOf(relById(st.relation_id)));
+        const bad = vs.filter((v) => v === "traegt_nicht").length, part = vs.filter((v) => v === "teilweise").length;
+        const q = bad * 10 + part * 3 + (path.length - 2);
+        if (!best || q < best.q) best = { path, q, bad, part };
+      }
+      if (best) {
+        const mids = best.path.slice(0, -1).map((st) => st.to_id);
+        found.push({ a: p.a.id, b: p.b.id, mids, steps: best.path.map((st) => ({ rid: st.relation_id, from: st.from_id, to: st.to_id })),
+          bad: best.bad, part: best.part, rank: p.s - best.q * 8 });
+      }
+      if (found.length >= 8) break;
+      await sleep(40);
+    }
+    found.sort((x, y) => y.rank - x.rank);
+    const out = [], used = new Set();
+    for (const f of found) {
+      const k = f.mids.slice().sort().join(",");
+      if (used.has(k)) continue;
+      used.add(k); out.push(f);
+      if (out.length >= 3) break;
+    }
+    return out;
+  }
+  function fillSurprise() {
+    const box = $("surprise"); if (!box) return;
+    clear(box);
+    const list = S.surpCache.get(S.id);
+    if (!list) { box.append(el("div", { class: "surp-load small-text muted", text: "Suche überraschende Verbindungen …" })); return; }
+    if (!list.length) return;
+    box.append(el("div", { class: "sec-title sec-first", text: "Überraschende Verbindungen" }),
+      el("p", { class: "muted small-text", style: "margin-bottom:8px", text: "Firmen ohne direkten Beleg, die über Zwischenstationen zusammenhängen." }));
+    for (const f of list) {
+      const A = entName(f.a), B = entName(f.b), mids = f.mids.map(entName);
+      const via = mids.length > 1 ? mids.slice(0, -1).join(", ") + " und " + mids[mids.length - 1] : mids[0];
+      const rels = new Set(f.steps.map((s) => s.rid));
+      box.append(el("div", { class: "surp-card" },
+        el("div", { class: "surp-pair" }, A, el("span", { class: "arrow", text: "↔" }), B),
+        el("div", { class: "surp-via", text: "kein direkter Beleg, aber verbunden über " + via }),
+        f.bad ? el("div", { class: "surp-hint bad", text: "Ein Glied trägt inhaltlich nicht (KI-Prüfung)" })
+          : f.part ? el("div", { class: "surp-hint mid", text: "Ein Glied nur teilweise belegt (KI-Prüfung)" }) : null,
+        el("div", { class: "surp-act" }, playButton(() => startStory(planFromChains([f.steps], false), A + " und " + B)),
+          el("button", { type: "button", class: "btn small", text: "Auf Karte zeigen", onclick: () => {
+            stopStory(true);
+            if (!setFocus({ rels, paths: [f.steps.map((s) => s.rid)], title: "Verbindung " + A + " bis " + B, chipText: "Verbindung " + A + " bis " + B })) toast("Die Kanten sind durch Filter ausgeblendet.");
+          } }))));
+    }
+  }
+
   // ---- Verbindung finden ----
-  const entName = (id) => { const e = entityById(id); return e ? e.name : "?"; };
+  const entName =(id) => { const e = entityById(id); return e ? e.name : "?"; };
   function entHits(q) {
     q = q.trim().toLowerCase();
     if (!q || !S.data) return [];
@@ -1609,6 +2004,11 @@
     const box = $("beleg"); clear(box);
     const A = entName(a), B = entName(b);
     box.append(backBtn(), el("h2", { class: "triple" }, A, el("span", { class: "arrow", text: "↔" }), B));
+    if (paths.length) {
+      const plan = planFromChains(paths.map((p) => p.map((st) => ({ rid: st.relation_id, from: st.from_id, to: st.to_id }))), false);
+      box.append(el("div", { class: "play-row" }, playButton(() => startStory(planFromChains(paths.map((p) => p.map((st) => ({ rid: st.relation_id, from: st.from_id, to: st.to_id }))), false), A + " bis " + B)),
+        el("span", { class: "small-text muted", text: plural(plan.stops.length, "Station", "Stationen") })));
+    }
     if (!paths.length) {
       box.append(el("div", { class: "path-nohit", text: "In dieser Karte gibt es keine Verbindung zwischen " + A + " und " + B
         + ". Mit „Zur Karte hinzufügen“ kannst du gezielt weiter recherchieren." }),
@@ -1630,7 +2030,7 @@
             el("span", { class: "chip pred", text: predLabel(st.predicate) }), el("span", { class: "arrow", text: arrow }), entName(st.to_id)),
           ev ? el("blockquote", { class: "ev-quote", text: "„" + cut(ev.quote, 150) + "“" }) : null,
           ev ? el("div", { class: "src" }, el("b", { text: domainOf(ev.source_url) || "Quelle" }), " ", cut(ev.source_title || "", 70)) : null,
-          el("div", { class: "foot" }, badge(r.status),
+          el("div", { class: "foot" }, el("span", { class: "foot-badges" }, badge(r.status), g2Badge(r, true)),
             el("button", { type: "button", class: "btn ghost small", text: "Beleg öffnen", onclick: (ev2) => { ev2.stopPropagation(); selectEdge(r.id, true); } }))));
         if (j < p.length - 1) box.append(el("div", { class: "path-conn", "aria-hidden": "true", text: "▼" }));
       });
@@ -1712,10 +2112,20 @@
             el("button", { type: "button", class: "link-btn", title: "Ganzen Textabschnitt lesen", text: "Abschnitt A" + ev.chunk_id, onclick: () => showChunk(ev.chunk_id) }))),
         okUrl ? el("a", { class: "src-open", href: ev.source_url, target: "_blank", rel: "noopener noreferrer", text: "Quelle öffnen ↗" }) : null));
   }
-  function infoTip(text) {
-    const tip = el("span", { class: "info-tip", role: "tooltip", text });
-    const b = el("button", { type: "button", class: "info-i", "aria-label": "Was heißt das?", title: "Was heißt das?" }, "i");
-    return el("span", { class: "info-wrap" }, b, tip);
+  function infoTip(text, g2) {
+    const tip = el("span", { class: g2 ? "g2-tip" : "info-tip", role: "tooltip", text });
+    const b = el("button", { type: "button", class: g2 ? "g2-i" : "info-i", "aria-label": g2 ? "Was ist die KI-Prüfung?" : "Was heißt das?", title: g2 ? "Was ist die KI-Prüfung?" : "Was heißt das?" }, "i");
+    return el("span", { class: "info-wrap" + (g2 ? " g2-wrap" : "") }, b, tip);
+  }
+  // Gate 2 im Belegpanel: Plakette, Grund in Klartext, Satz der KI, Kennzeichnung
+  function g2Block(r) {
+    const v = verdictOf(r);
+    if (!v) return null;
+    const issue = r.verify_issue && G2_ISSUE[r.verify_issue] && r.verify_issue !== "keins" ? G2_ISSUE[r.verify_issue] : "";
+    return el("div", { class: "g2-block " + G2[v].cls },
+      el("div", { class: "g2-head" }, g2Badge(r), issue && v !== "traegt" ? el("span", { class: "g2-issue", text: "Grund: " + issue }) : null),
+      r.verify_note ? el("p", { class: "g2-note", text: r.verify_note }) : null,
+      el("div", { class: "g2-foot" }, el("span", { text: "KI-Prüfung (nano), bitte selbst kontrollieren" }), infoTip(G2_INFO, true)));
   }
 
   function selectEdge(relId, fromRef) {
@@ -1740,9 +2150,13 @@
       el("h2", { class: "sentence" }, sentenceEl(r)),
       el("div", { class: "plaques" },
         el("span", { class: "badge " + r.status, text: statusPlain(r) }),
+        g2Badge(r),
+        el("span", { class: "chip strength " + strengthOf(r).cls, text: strengthOf(r).text, title: "Zahl unabhängiger Quellen-Domains hinter dieser Kante" }),
         el("span", { class: "chip time" + (r.zeitbezug === "historisch" ? " hist" : ""), text: time }),
         r.user_decision ? el("span", { class: "chip decided " + r.user_decision, text: r.user_decision === "verworfen" ? "von dir verworfen" : "von dir bestätigt" }) : null,
         infoTip("Wörtlich belegt heißt: Das Zitat steht Wort für Wort in der Quelle. Sinngemäß belegt heißt: Es wurde nur ähnlich gefunden. Ob das Zitat die Beziehung wirklich trägt, prüfst du selbst.")));
+    const gb = g2Block(r);
+    if (gb) panel.append(gb);
     for (const c of conflictsOf(r.id)) {
       panel.append(el("div", { class: "warn-box" }, "Möglicher Widerspruch mit ",
         el("button", { type: "button", class: "ref", title: "Kante öffnen", text: "Kante " + c.other, "data-ref": "K" + c.other,
@@ -1872,9 +2286,10 @@
       title: isK ? "Kante öffnen" : "Abschnitt öffnen", onclick: () => (isK ? selectEdge(num, true) : showChunk(num)) });
     if (isK) {
       const r = relById(num);
+      if (r && verdictOf(r)) { b.classList.add("g2dot", G2[verdictOf(r)].cls); b.setAttribute("data-g2", r.verify_verdict); }
       if (r) {
         const q = r.evidences && r.evidences[0] ? ": „" + cut(r.evidences[0].quote, 110) + "“" : "";
-        b.title = r.subject_name + " → " + predLabel(r.predicate) + " → " + r.object_name + q;
+        b.title = r.subject_name + " → " + predLabel(r.predicate) + " → " + r.object_name + q + (verdictOf(r) ? "\nKI-Prüfung: " + G2[verdictOf(r)].label : "");
       }
     } else {
       const load = () => {
@@ -2019,9 +2434,13 @@
     }
     const meta = [mode, ids.length + " Kontexte", (q.tokens_in || 0) + " / " + (q.tokens_out || 0) + " Tokens", cents(q.cost_usd),
       (q.latency_s !== null && q.latency_s !== undefined ? Number(q.latency_s).toFixed(1) : "-") + " s"];
+    const plan = planForAnswer(q);
+    const play = plan.stops.length ? el("div", { class: "play-row" }, playButton(() => startStory(planForAnswer(q), q.question)),
+      el("span", { class: "small-text muted", text: plan.nChains > 1 && !plan.accumulate ? plural(plan.nChains, "Pfad", "Pfade") + " nacheinander" : plural(plan.stops.length, "Kante", "Kanten") + " nacheinander" })) : null;
     return el("div", { class: "answer" },
       opts.head ? el("div", { class: "answer-head" }, mode, showBtn) : null,
       el("div", { class: "answer-body" }, opts.question ? el("div", { class: "qline", text: q.question }) : null, renderAnswerText(q.answer, pathChains(q.paths))),
+      play,
       el("details", { class: "meta-det" }, el("summary", { text: "Details: Modus, Kontexte, Kosten, Dauer" }), el("div", { class: "info", text: meta.join(" · ") })));
   }
   function renderHistory() {
@@ -2190,15 +2609,46 @@
   }
   function renderEmptyStart() {
     const box = $("empty"); clear(box);
-    box.classList.add("start");
-    box.append(svgIcon(["M14 33 24 15l10 18", "M9 33a5 5 0 1 0 10 0a5 5 0 1 0-10 0", "M19 15a5 5 0 1 0 10 0a5 5 0 1 0-10 0", "M29 33a5 5 0 1 0 10 0a5 5 0 1 0-10 0"], 44),
-      el("p", {}, el("strong", { text: "Welche Beziehungen willst du belegen?" })),
+    box.classList.add("start", "hero");
+    const stepIco = (paths) => svgIcon(paths, 26);
+    box.append(heroNet(),
+      el("h3", { class: "hero-title", text: "Belegte Zusammenhänge statt Behauptungen" }),
       el("p", { class: "lead", text: "Stelle eine Frage nach Firmen und ihren Verbindungen. Die Karte zeigt nur, was in den Quellen mit Zitat steht." }),
-      el("button", { type: "button", id: "empty-new", class: "btn primary", text: "Neue Recherche", onclick: () => openModal() }),
+      el("ol", { class: "hero-steps" },
+        el("li", {}, el("span", { class: "hs-ico" }, stepIco(["M20 20m-9 0a9 9 0 1 0 18 0a9 9 0 1 0-18 0", "m27 27 8 8"])), el("b", { text: "Fragen" }), el("span", { text: "nach Beziehungen" })),
+        el("li", {}, el("span", { class: "hs-ico" }, stepIco(["M14 8h16l6 6v26H14z", "M30 8v7h6M19 24h12M19 30h8"])), el("b", { text: "Belegen" }), el("span", { text: "mit wörtlichem Zitat" })),
+        el("li", {}, el("span", { class: "hs-ico" }, stepIco(["M12 34a4 4 0 1 0 0.01 0", "M36 14a4 4 0 1 0 0.01 0", "M16 31c8-3 6-12 14-14"])), el("b", { text: "Verbinden" }), el("span", { text: "auch über Umwege" }))),
+      el("button", { type: "button", id: "empty-new", class: "btn primary hero-btn", onclick: () => openModal() }, el("span", { "aria-hidden": "true", text: "+" }), " Neue Recherche"),
       el("div", { class: "eg-label", text: "Oder starte mit einer Beispielfrage" }),
-      el("div", { class: "chips", id: "empty-examples" }, EXAMPLES.map((q) => el("button", { type: "button", class: "chip", text: q, onclick: () => openModal(q) }))),
-      el("p", { class: "small-text muted", style: "margin-top:12px", text: "Oder links eine Untersuchung öffnen." }));
+      el("div", { class: "chips", id: "empty-examples" }, EXAMPLES.map((q) => el("button", { type: "button", class: "chip", text: q, onclick: () => openModal(q) }))));
     box.hidden = false;
+  }
+  // Kleines Beispielnetz: baut sich nacheinander auf und steht dann ruhig (statisch, kein echtes Ergebnis)
+  function heroNet() {
+    const L = 108, R = 452, ys = [26, 66, 106, 146];
+    const sup = [["CATL", 0], ["Samsung SDI", 1], ["LG Energy", 2], ["Panasonic", 3]];
+    const cus = [["BMW", 0, "marke"], ["Volkswagen", 1, "marke"], ["Mercedes-Benz", 2, "unternehmen"], ["Tesla", 3, "unternehmen"]];
+    const edges = [[0, 0], [0, 2], [0, 3], [1, 0], [1, 1], [2, 1], [2, 2], [3, 3], [2, 3]];  // [Lieferant, Kunde]
+    const svg = svgEl("svg", { viewBox: "0 0 560 172", class: "hero-net", role: "img",
+      "aria-label": "Beispielnetz: Zulieferer und Autohersteller, BMW und Volkswagen sind über Samsung SDI verbunden" });
+    const path = (a, b, cls, d, extra) => {
+      const x1 = L, y1 = ys[a], x2 = R, y2 = ys[b], m = (x1 + x2) / 2;
+      return svgEl("path", Object.assign({ d: "M" + x1 + "," + y1 + " C" + m + "," + y1 + " " + m + "," + y2 + " " + x2 + "," + y2, class: cls, pathLength: "1", style: "--d:" + d + "s" }, extra || {}));
+    };
+    edges.forEach(([s, c], k) => svg.append(path(s, c, "hn-edge", (0.55 + k * 0.07).toFixed(2))));
+    svg.append(path(1, 0, "hn-hot", "1.8"), path(1, 1, "hn-hot", "1.95"));
+    const node = (x, y, label, color, anchor, d, shape) => svgEl("g", { class: "hn-node", style: "--d:" + d + "s" },
+      shape === "marke" ? svgEl("rect", { x: x - 6.5, y: y - 6.5, width: 13, height: 13, rx: 2, fill: color, transform: "rotate(45 " + x + " " + y + ")" })
+        : svgEl("circle", { cx: x, cy: y, r: 7.5, fill: color }),
+      svgEl("text", { x: anchor === "end" ? x - 15 : x + 15, y: y + 4, "text-anchor": anchor }, document.createTextNode(label)));
+    sup.forEach(([n, i]) => svg.append(node(L, ys[i], n, "#2563eb", "end", (i * 0.09).toFixed(2))));
+    cus.forEach(([n, i, t]) => svg.append(node(R, ys[i], n, t === "marke" ? "#ea580c" : "#2563eb", "start", (0.36 + i * 0.09).toFixed(2), t)));
+    const cap = svgEl("g", { class: "hn-cap", style: "--d:2.5s" },
+      svgEl("rect", { x: 162, y: 68, width: 236, height: 36, rx: 18, fill: "#fff", stroke: ACC, "stroke-width": 1.4 }),
+      svgEl("text", { x: 280, y: 84, "text-anchor": "middle", class: "hn-cap-a" }, document.createTextNode("BMW ↔ Volkswagen")),
+      svgEl("text", { x: 280, y: 96, "text-anchor": "middle", class: "hn-cap-b" }, document.createTextNode("kein direkter Beleg, verbunden über Samsung SDI")));
+    svg.append(cap);
+    return el("div", { class: "hero-net-wrap" }, svg, el("div", { class: "hero-cap small-text", text: "Beispielnetz, kein echtes Ergebnis" }));
   }
   function isTyping(t) { return !!t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable); }
   async function doImport(file) {
@@ -2255,6 +2705,13 @@
     document.addEventListener("keydown", (ev) => {
       if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
       const overlay = !$("modal").hidden || !$("help-modal").hidden;
+      if (S.story && !overlay && (ev.key === "Escape" || !isTyping(ev.target))) {
+        const k = ev.key;
+        if (k === "Escape") { ev.preventDefault(); stopStory(false); return; }
+        if (k === " " || k === "Spacebar") { ev.preventDefault(); storyToggle(); return; }
+        if (k === "ArrowRight") { ev.preventDefault(); storyNext(false); return; }
+        if (k === "ArrowLeft") { ev.preventDefault(); storyPrev(); return; }
+      }
       if (ev.key !== "Escape") {
         if (isTyping(ev.target) || overlay) return;
         if (ev.key === "/" && S.data) { ev.preventDefault(); $("search").focus(); }
@@ -2302,6 +2759,13 @@
       if (ev.key === "Escape") { $("search").value = ""; $("search-res").hidden = true; $("search").blur(); ev.stopPropagation(); }
     });
     $("legend-toggle").addEventListener("click", () => setLegendOpen($("legend-box").classList.contains("collapsed")));
+    $("g2-toggle").addEventListener("click", () => setG2(!S.g2.only));
+    $("story-prev").addEventListener("click", storyPrev);
+    $("story-next").addEventListener("click", () => storyNext(false));
+    $("story-pause").addEventListener("click", storyToggle);
+    $("story-close").addEventListener("click", () => stopStory(false));
+    $("story-dots").addEventListener("click", (ev) => { const i = [...$("story-dots").children].indexOf(ev.target); if (i >= 0) storyGo(i); });
+    document.addEventListener("keyup", (ev) => { if (S.story && (ev.key === " " || ev.key === "Spacebar")) ev.preventDefault(); });
     resetBeleg();
     window.addEventListener("resize", onResize);
     loadList();

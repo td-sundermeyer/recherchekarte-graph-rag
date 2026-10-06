@@ -40,6 +40,8 @@ Stand: 2026-10-05 nachmittags | Zuletzt: Claude Code (Opus als Planer, Arbeit ü
 - Tests: 178 Unit-Tests, 25 E2E-Schritte grün (zwei Läufe).
 - Nacht 05./06.10.: Code-Review (11 Funde, alle relevanten behoben), Zeitfilter „Alle/Aktuell/Früher/Offen“, Fortschrittsbalken mit Prozent und Restzeit, verständliche Fehlermeldungen (`friendlyError`), Bedienbarkeit (aria, Fokus, Kontrast), Zusammenführung R-V3 mit Schutzregel (Werke und Mutter/Tochter bleiben getrennt), Vorfilter-Rückfall, schnellere Ladefunktion. Finale Demo 35 und Auswertung V3 (`docs/eval_v3.md`). **Spickzettel `docs/spickzettel.md`** mit Demo-Ablauf auf Untersuchung 28 (Export `demo/demo_batterie_karte.json`, auf der Live-Seite vorher importieren).
 - Tests: 185 Unit-Tests, 32 E2E-Schritte grün.
+- 06.10. Morgen: **Gate 2** (inhaltliche Prüfung mit nano, `app/verify.py`, `VERIFY=1`): erkennt 14 von 15 schlechten Kanten, verwirft 0 von 14 guten, 2 bis 3 Cent je Untersuchung. **Vergleich ohne Quellen** (`docs/baseline.md`): nur ca. 1/3 der Modellaussagen belegbar, 3 von 5 Links tot. **Wow-Runde:** „Antwort abspielen“ (Story-Modus Station für Station), „Überraschende Verbindungen“, Kantendicke nach unabhängigen Domains, neue Startseite mit Beispielnetz, Gate-2-Plaketten und Filter „Nur inhaltlich tragende“. Folientexte für Gamma `docs/folien_gamma.md`. Screenshots 13 bis 16.
+- Tests: 191 Unit-Tests, 38 E2E-Schritte grün.
 - **Stand: lokal committet, noch NICHT deployt** (wartet auf Dorians Freigabe). Beim ersten Deploy führt der Server alle vorhandenen Untersuchungen einmalig zusammen (je ca. 0,1 Cent).
 
 ## Lokal starten
