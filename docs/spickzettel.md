@@ -1,6 +1,6 @@
 # Spickzettel Recherchekarte (Freitag 09.10.2026)
 
-Zum Ausdrucken, eine Seite. Live: https://recherche.td-sundermeyer.de (Basic Auth, Passwortmanager). Demo-Untersuchung: ID 28 (Batterie, erweitert), Rückfall `demo/demo_batterie_karte.json`. Alternative: ID 35, `demo/demo_batterie_final.json`. Hintergrund und Quellen aller Zahlen: `docs/praesentation.md`.
+Zum Ausdrucken, eine Seite. Live: https://recherche.td-sundermeyer.de (Basic Auth, Passwortmanager). Demo-Untersuchung: ID 28 (Batterie, erweitert), Rückfall `demo/demo_batterie_karte.json`. Alternative: ID 35, `demo/demo_batterie_final.json`. **Wow-Bild:** tiefe Recherche `demo/demo_tief.json` (212 Kanten, 94,8 % in einem Netz, 13,7 Cent). Hintergrund und Quellen aller Zahlen: `docs/praesentation.md`.
 
 **Kernbotschaft:** Aus vielen Quellen eine belegte, zusammenhängende Karte, die indirekte Verbindungen zeigt.
 **Leitfrage:** Wann hilft graphgestützte Suche gegenüber gewöhnlicher RAG, und wann ist sie nur Aufwand?
@@ -45,9 +45,10 @@ Getestet in Demo 28: die Pfade BMW–Volkswagen (Screenshots 03, 04, 11) und kei
 | Kosten je Recherche | 6,5 Cent, 88 s für Demo 28 (Start mit 15 Quellen plus Erweiterung, 112 Kanten); eine einzelne Recherche mit 15 Quellen 3 bis 5 Cent | `investigations` ID 28 und 35 |
 | Kosten je Frage | RAG 0,51 Cent, Graph 0,81 Cent | `docs/eval_v3.md` (6 Fragen je Modus) |
 | Entwicklung gesamt | 1,35 USD bei 1268 Modellaufrufen (04. bis 05.10.) | `llm_calls`, Summe |
+| Tiefe Recherche | 3 Runden, 212 Kanten, 94,8 % im größten Netz, 13,7 Cent | `demo/demo_tief.json` |
 | Vernetzung | Untersuchung 28: 72,7 % (9 Inseln) vor der Zusammenführung, 75,7 % danach. Demo 35: 85,5 % vor, 67,7 % nach der Erweiterung (5 Inseln) | `docs/fehler.md`, `demo/README.md`, stats_json |
-| Tests | 185 Unit-Tests grün, dazu E2E-Klicktest mit 25 Schritten | `pytest -q` am 05.10., `HANDOFF.md` |
-| Prompt-Versionen | 18 Einträge: Extraktion V1 bis V4 (V4 verworfen), Antwort A-V1 bis A-V4.2, Suche S-V1 bis S-V3, Zusammenführung R-V1 bis R-V3, Lückenprüfung G-V1 | `docs/prompts.md` |
+| Tests | 202 Unit-Tests grün, dazu E2E-Klicktest mit 44 Schritten | `pytest -q` am 06.10., `HANDOFF.md` |
+| Prompt-Versionen | 18 Einträge: Extraktion V1 bis V4 (V4 verworfen), Antwort A-V1 bis A-V5, Suche S-V1 bis S-V3, Zusammenführung R-V1 bis R-V3, Lückenprüfung G-V1 | `docs/prompts.md` |
 | Qualitätsprobe | „belegt“: 14 von 22 Kanten inhaltlich getragen (64 %), „unscharf“: 0 von 11 | `docs/qualitaet.md` (KI-Richter, Stichprobe) |
 | Gate 2 | erkennt 14 von 15 schlechten Kanten, verwirft 0 von 14 guten, 2 bis 3 Cent je Untersuchung | `docs/qualitaet.md`, Abschnitt Gate 2 |
 | Ohne Quellen | nur ca. 1/3 der Modellaussagen belegbar, 10 % widersprechen, 3 von 5 genannten Links tot | `docs/baseline.md` |
@@ -59,4 +60,4 @@ Getestet in Demo 28: die Pfade BMW–Volkswagen (Screenshots 03, 04, 11) und kei
 - **Was kostet das?** 2 bis 7 Cent je Recherche, 0,5 bis 0,9 Cent je Frage, 1,35 USD für die gesamte Entwicklung. Kostenbremsen: 0,25 USD je Untersuchung, 0,05 USD je Frage, 5 USD global.
 - **Wie sicher sind die Belege?** Das Evidenz-Gate garantiert, dass das Zitat im Quellabschnitt steht und beide Firmen vorkommen, nicht dass es die Beziehung inhaltlich trägt. Der KI-Richter fand bei „belegt“ 64 % getragen. Deshalb gibt es Gate 2: nano prüft jede Kante inhaltlich und erkannte 14 von 15 schlechten Kanten, ohne gute zu verwerfen. Das bleibt ein KI-Urteil, deshalb entscheidet am Ende der Mensch (Bestätigen oder Verwerfen).
 - **Datenschutz?** Nur öffentliche Quellen. Server und Datenbank in der EU (Hetzner), aber Fragen und Textabschnitte gehen an die OpenAI-API (USA). Für vertrauliche Daten bräuchte es ein lokales oder EU-Modell, das ist nicht umgesetzt.
-- **Was würdest du als Nächstes bauen?** Erstens gezielt Kanten nachziehen, die im Text stehen und der Extraktion fehlen (die Lückenprüfung kostete +62 %, deshalb nur für Paare ohne Pfad). Zweitens Bewertung durch Menschen statt durch eine KI. Drittens Untersuchungen löschen und die Typzuordnung stabilisieren.
+- **Was würdest du als Nächstes bauen?** Erstens gezielt Kanten nachziehen, die im Text stehen und der Extraktion fehlen (die Lückenprüfung kostete +62 %, deshalb nur für Paare ohne Pfad). Zweitens Bewertung durch Menschen statt durch eine KI. Drittens die Typzuordnung stabilisieren.

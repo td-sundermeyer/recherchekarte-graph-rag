@@ -1,6 +1,6 @@
 # Übergabe Recherchekarte
 
-Stand: 2026-10-05 nachmittags | Zuletzt: Claude Code (Opus als Planer, Arbeit über Sonnet- und Haiku-Unteragenten)
+Stand: 2026-10-06 abends | Zuletzt: Claude Code (Opus als Planer, Arbeit über Sonnet- und Haiku-Unteragenten)
 
 ## Zustand
 - Etappen 0 bis 3 fertig, alle „Kann“-Funktionen fertig (Kanten bestätigen/verwerfen, Filter inkl. „Knoten ohne Kante ausblenden“, Widersprüche, Weiterrecherche vorbefüllen).
@@ -42,7 +42,9 @@ Stand: 2026-10-05 nachmittags | Zuletzt: Claude Code (Opus als Planer, Arbeit ü
 - Tests: 185 Unit-Tests, 32 E2E-Schritte grün.
 - 06.10. Morgen: **Gate 2** (inhaltliche Prüfung mit nano, `app/verify.py`, `VERIFY=1`): erkennt 14 von 15 schlechten Kanten, verwirft 0 von 14 guten, 2 bis 3 Cent je Untersuchung. **Vergleich ohne Quellen** (`docs/baseline.md`): nur ca. 1/3 der Modellaussagen belegbar, 3 von 5 Links tot. **Wow-Runde:** „Antwort abspielen“ (Story-Modus Station für Station), „Überraschende Verbindungen“, Kantendicke nach unabhängigen Domains, neue Startseite mit Beispielnetz, Gate-2-Plaketten und Filter „Nur inhaltlich tragende“. Folientexte für Gamma `docs/folien_gamma.md`. Screenshots 13 bis 16.
 - Tests: 191 Unit-Tests, 38 E2E-Schritte grün.
-- **Stand: lokal committet, noch NICHT deployt** (wartet auf Dorians Freigabe). Beim ersten Deploy führt der Server alle vorhandenen Untersuchungen einmalig zusammen (je ca. 0,1 Cent).
+- Wow-Runde am 06.10. morgens deployt.
+- 06.10. abends (nach Dorians Kritik: Kanten „trägt nicht“, Antworten nicht direkt, Modi unklar, kein großes Netz): **Tiefe Recherche** (Tiefe 1 bis 3, automatische Erweiterungsrunden, Demo `demo/demo_tief.json`: 212 Kanten, 94,8 % im größten Netz, 13,7 Cent), **Untersuchungen löschen** (DELETE plus Dialog), **Antwort-Prompt A-V5** (direkte Kurzantwort, Kontext in Klartext), Ansicht **„Verlässlich“** als Standard (blendet von Gate 2 verworfene Kanten aus, Zähler), **Moduskarten** mit Beispiel („Dem Netz folgen / Textstellen suchen / Beides vergleichen“), „× Antwort schließen“ plus Esc, **Dunkelmodus**, Legende 50 % größer.
+- Tests: 202 Unit-Tests, 44 E2E-Schritte grün. Commit `7f2e36d`, mit Dorians Freigabe deployt.
 
 ## Lokal starten
 - `.venv\Scripts\python -m uvicorn app.main:app --port 8000`, dann http://127.0.0.1:8000
@@ -54,13 +56,13 @@ Stand: 2026-10-05 nachmittags | Zuletzt: Claude Code (Opus als Planer, Arbeit ü
 - OpenAI-Kosten Entwicklung gesamt laut `llm_calls`: ca. 1,06 USD (Stand 05.10. nachmittags, plus wenige Cent aus frühen CLI-Läufen ohne DB).
 
 ## Prompt-Versionen
-Extraktion V3, Antwort A-V4.1, Suche S-V3, Zusammenführung R-V2. Siehe `docs/prompts.md`.
+Extraktion V3, Antwort A-V5, Suche S-V3, Zusammenführung R-V3, Gate 2 V-V1. Siehe `docs/prompts.md`.
 
 ## Bekannte Schwächen (bewusst, Bauplan: nach dem Kurs)
 - Entitätsauflösung einfach (Abkürzungen wie TSMC und Taiwan Semiconductor Manufacturing getrennt).
 - Typzuordnung des Modells schwankt.
 - SSRF-Schutz ohne IP-Pinning (DNS-Rebinding theoretisch möglich), App ist aber hinter Basic Auth.
-- In der Liste stehen Testläufe (z. B. „Test“ mit Fehler, Importkopien). Löschen nur nach Rückfrage, eine Löschfunktion gibt es nicht.
+- In der Liste stehen Testläufe. Dorian kann sie jetzt selbst über das Papierkorb-Symbol löschen.
 
 ## Wofür Claude Dorian braucht
 1. bis 5. (DNS, GitHub, Coolify, Geheimnisse, Deploy): erledigt am 05.10.
@@ -70,4 +72,3 @@ Extraktion V3, Antwort A-V4.1, Suche S-V3, Zusammenführung R-V2. Siehe `docs/pr
 
 ## Später (nicht in Version 1)
 - Abkürzungen als Aliase zusammenführen.
-- Untersuchungen in der Oberfläche löschen.
