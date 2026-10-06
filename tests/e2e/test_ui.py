@@ -1941,5 +1941,157 @@ def test_47_karte_als_bild_export(page):
         page.wait_for_timeout(200)
 
 
+def test_48_praesentationsmodus(page):
+    open_inv(page, 5)
+    page.evaluate("try { localStorage.removeItem('rk_present'); } catch (e) {}")
+    first_fs = "parseFloat(window.__cy.nodes('[type]').filter(n => !n.hasClass('hub'))[0].style('font-size'))"
+    edge_w = "parseFloat(window.__cy.edges('[status]')[0].style('width'))"
+    fs0, w0 = page.evaluate(first_fs), page.evaluate(edge_w)
+    assert page.locator("#left").bounding_box()["x"] >= 0
+    assert page.locator("#present-btn").get_attribute("title") == "Präsentationsmodus (P)"
+    # in einem Eingabefeld schaltet P nicht um
+    page.locator("#search").focus()
+    page.keyboard.type("p")
+    assert not page.evaluate("document.documentElement.classList.contains('present')")
+    page.locator("#search").fill("")
+    page.evaluate("document.activeElement.blur()")
+    page.keyboard.press("p")
+    page.wait_for_function("document.documentElement.classList.contains('present')")
+    page.wait_for_timeout(400)
+    assert page.locator("#present-btn").get_attribute("aria-pressed") == "true"
+    box = page.locator("#left").bounding_box()
+    assert box is None or box["x"] + box["width"] <= 1, box  # Liste eingeklappt
+    assert page.evaluate(first_fs) > fs0 + 4, (fs0, page.evaluate(first_fs))
+    assert page.evaluate(edge_w) > w0
+    assert page.evaluate("localStorage.getItem('rk_present')") == "1"
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    shot(page, "50_praesentation")
+    # Liste per Knopf wieder aufklappbar
+    page.locator("#menu-btn").click()
+    page.wait_for_timeout(350)
+    assert page.locator("#left").bounding_box()["x"] >= 0 and page.locator("#inv-list").is_visible()
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(350)
+    # Zustand bleibt nach Reload
+    open_inv(page, 5)
+    assert page.evaluate("document.documentElement.classList.contains('present')")
+    assert page.evaluate(first_fs) > fs0 + 4
+    # Dunkelmodus
+    page.locator("#theme-btn").click()
+    try:
+        page.wait_for_timeout(300)
+        assert page.evaluate(first_fs) > fs0 + 4
+        shot(page, "50b_praesentation_dunkel")
+    finally:
+        page.locator("#theme-btn").click()
+    # aus per Knopf
+    page.locator("#present-btn").click()
+    page.wait_for_timeout(400)
+    assert not page.evaluate("document.documentElement.classList.contains('present')")
+    assert abs(page.evaluate(first_fs) - fs0) < 0.5
+    assert page.evaluate("localStorage.getItem('rk_present')") == "0"
+    assert page.locator("#left").bounding_box()["x"] >= 0
+
+
+def _station_state(page):
+    return page.evaluate("""() => ({
+      active: [...document.querySelectorAll('#progress .station')].findIndex(li => li.classList.contains('active')),
+      done: document.querySelectorAll('#progress .station.done').length,
+      now: (document.querySelector('#progress .now-text') || {}).textContent })""")
+
+
+def test_49_stationenleiste_gemockt(page):
+    state = {"i": 0}
+    seq = [
+        ("Suche über SearXNG (10 Treffer gesucht)", 0, "gesucht werden 10 Treffer"),
+        ("Suche: tsmc kunden | tsmc konkurrenten", 0, "Suchanfragen"),
+        ("10 URLs, lade Seiten", 1, "10 Seiten werden geladen"),
+        ("6 von 10 Quellen geladen", 1, "6 von 10 Seiten geladen"),
+        ("120 Chunks", 2, "120 Abschnitte"),
+        ("80 Chunks nach Vorfilter, starte Extraktion", 3, "80 passende Abschnitte"),
+        ("Extraktion 8/16", 3, "8 von 16 Abschnitten gelesen"),
+        ("Zitat-Gate: 41 von 52 Zitaten stehen in der Quelle", 4, "41 von 52 Zitaten"),
+        ("Namen zusammenführen", 5, "zusammengeführt"),
+        ("Kanten prüfen", 6, "Zweite KI-Prüfung"),
+        ("Irgendein neuer Text", 6, "Irgendein neuer Text"),  # unbekannt: Station bleibt
+    ]
+
+    def post_handler(route):
+        if route.request.method == "POST":
+            route.fulfill(status=200, content_type="application/json", body='{"id": 9996}')
+        else:
+            route.fallback()
+
+    def status_handler(route):
+        route.fulfill(status=200, content_type="application/json", body=_status_json(seq[state["i"]][0]))
+    page.route("**/api/investigations", post_handler)
+    page.route("**/api/investigations/9996/status", status_handler)
+    try:
+        open_inv(page, 5)
+        page.locator("#new-btn").click()
+        page.fill("#nq", "Wer liefert an wen? (Stationentest)")
+        page.locator("#start-btn").click()
+        page.wait_for_selector("#progress .station")
+        assert page.locator("#progress .station").count() == 8
+        names = [_norm(t) for t in page.locator("#progress .st-name").all_inner_texts()]
+        assert names == ["Suche", "Seiten laden", "Abschnitte", "Extraktion", "Zitat-Gate", "Namen zusammenführen", "Inhalt prüfen", "Karte"], names
+        assert "Steht das Zitat wörtlich in der Quelle?" in page.locator("#progress").inner_text()
+        for i, (text, active, now) in enumerate(seq):
+            state["i"] = i
+            page.wait_for_function(
+                "([a, n]) => { const l = [...document.querySelectorAll('#progress .station')]; const k = l.findIndex(x => x.classList.contains('active'));"
+                " const t = (document.querySelector('#progress .now-text') || {}).textContent || '';"
+                " return k === a && t.includes(n); }", arg=[active, now], timeout=8000)
+            st = _station_state(page)
+            assert st["active"] == active and st["done"] == active, (text, st)
+            if text.startswith("Extraktion") or text.startswith("Zitat-Gate"):
+                shot(page, "51_pipeline_" + ("extraktion" if text.startswith("Extraktion") else "gate"))
+        assert page.locator("#progress .station.active").get_attribute("aria-current") == "step"
+        assert "Zitate belegt" in page.locator("#progress .prog-facts").inner_text()
+    finally:
+        page.unroute("**/api/investigations", post_handler)
+        page.unroute("**/api/investigations/9996/status")
+        page.evaluate("document.getElementById('progress').hidden = true")
+
+
+def test_50_stationenleiste_tiefenrunde(page):
+    state = {"step": "Runde 1 von 3: Suche über SearXNG (10 Treffer gesucht)", "round": 1}
+
+    def post_handler(route):
+        if route.request.method == "POST":
+            route.fulfill(status=200, content_type="application/json", body='{"id": 9995}')
+        else:
+            route.fallback()
+    page.route("**/api/investigations", post_handler)
+    page.route("**/api/investigations/9995/status", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(
+        {"status": "laeuft", "step": state["step"], "error": None, "last_extend_error": None, "depth": 3, "round": state["round"]})))
+    try:
+        open_inv(page, 5)
+        page.locator("#new-btn").click()
+        page.locator("#depth-cards .mode-card").nth(1).click()
+        page.fill("#nq", "Wer liefert an wen? (Rundentest)")
+        page.locator("#start-btn").click()
+        page.wait_for_selector("#progress .station")
+        assert page.locator("#progress .round-badge").inner_text() == "Runde 1 von 3"
+        state.update(step="Runde 2 von 3: Lieferanten, Kunden und Beteiligungen von CATL: Extraktion 4/16", round=2)
+        page.wait_for_function("document.querySelector('#progress .round-badge').textContent === 'Runde 2 von 3'", timeout=8000)
+        page.wait_for_function("document.querySelector('#progress .station.active .st-name').textContent === 'Extraktion'", timeout=8000)
+        assert "4 von 16 Abschnitten gelesen" in page.locator("#progress .now-text").inner_text()
+        assert "Beteiligungen von CATL" in page.locator("#progress .round-cur").inner_text()
+        # Neue Firma in derselben Runde: Leiste beginnt von vorn
+        state.update(step="Runde 2 von 3: Lieferanten, Kunden und Beteiligungen von BYD")
+        page.wait_for_function("document.querySelector('#progress .station.active .st-name').textContent === 'Suche'", timeout=8000)
+        assert page.locator("#progress .station.done").count() == 0
+        # Firmenname mit Schlüsselwort stört die Zuordnung nicht
+        state.update(step="Runde 2 von 3: Lieferanten, Kunden und Beteiligungen von Namen Chunks AG: 6 von 8 Quellen geladen")
+        page.wait_for_function("document.querySelector('#progress .station.active .st-name').textContent === 'Seiten laden'", timeout=8000)
+        state.update(step="Runde 2 von 3: Namen zusammenführen")
+        page.wait_for_function("document.querySelector('#progress .station.active .st-name').textContent === 'Namen zusammenführen'", timeout=8000)
+    finally:
+        page.unroute("**/api/investigations", post_handler)
+        page.unroute("**/api/investigations/9995/status")
+        page.evaluate("document.getElementById('progress').hidden = true")
+
+
 def test_99_keine_konsolenfehler(page):
     assert page.errors == []

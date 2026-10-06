@@ -11,13 +11,14 @@ Zum Ausdrucken, eine Seite. Live: https://recherche.td-sundermeyer.de (Basic Aut
 - [ ] Untersuchung 28 geöffnet (Liste links, Batterie-Frage mit „112 Kanten“, Chip „+ Welche Zellhersteller beliefe…“). Fehlt sie: „JSON importieren“, Datei `demo/demo_batterie_karte.json`
 - [ ] Rückfall-JSON und lokaler Start auf dem Laptop bereit (Befehle unten)
 - [ ] Browser-Zoom 100 %, Fenster 1920x1080, Übersetzungs-Popup aus
+- [ ] Präsentationsmodus an (Taste P oder Bildschirm-Symbol oben rechts): größere Schrift für den Beamer
 - [ ] Die Fragen aus dem Drehbuch einmal vorher gestellt (je ca. 0,5 bis 0,9 Cent), Antworten können abweichen
 
 ## Demo-Ablauf (ca. 5 bis 6 Minuten)
 | Nr | Klicken | Sagen (1 Satz) | Zeigen |
 |---|---|---|---|
 | 1 | Folie mit der ChatGPT-Antwort | „Schnell und flüssig, aber ich kann nicht prüfen, welche Verbindung auf welcher Quelle beruht.“ | Antwort ohne Belege |
-| 2 | „+ Neue Recherche“, Batterie-Frage, 10 Quellen, starten. Bei Zeitnot stattdessen gleich Demo 28 öffnen | „Während sie läuft: Suche, Seiten laden, Abschnitte, Extraktion mit wörtlichem Zitat, Prüfung. Ca. 30 bis 90 Sekunden, 2 bis 7 Cent.“ | Fortschrittsanzeige. Nicht auf das Ergebnis warten, dann Demo 28 öffnen |
+| 2 | „+ Neue Recherche“, Batterie-Frage, 10 Quellen, starten. Bei Zeitnot stattdessen gleich Demo 28 öffnen | „Während sie läuft: Suche, Seiten laden, Abschnitte, Extraktion mit wörtlichem Zitat, Prüfung. Ca. 30 bis 90 Sekunden, 2 bis 7 Cent.“ | Pipeline-Anzeige mit 8 Stationen und Erklärzeile, an ihr entlang erzählen. Nicht auf das Ergebnis warten, dann Demo 28 öffnen |
 | 3 | Karte von Demo 28, Kachel „Vernetzung“, rechts „Zentrale Akteure“, Legende unten | „Kernnetz mit den wichtigsten Firmen, Inseln sind eingeklappt. Gleiche Firma unter mehreren Namen wird zusammengeführt, sonst zerfällt die Karte.“ | CATL (18 Verbindungen) und Tesla (13), Chips „Start“ und „+ Erweiterung“, „Kernnetz · 69 Firmen · 6 Inseln ausgeblendet“ |
 | 4 | Kante CATL → BMW anklicken | „Wörtliches Zitat, Quelle, Abschnitt. ‚Quelle öffnen‘ springt auf der Originalseite direkt zur gelb markierten Stelle. ‚Wörtlich belegt‘ heißt: das Zitat steht in der Quelle, nicht dass die Aussage stimmt. Das ist die Gefahr des Automation Bias, deshalb prüft Gate 2 zusätzlich den Inhalt.“ | Klartext „CATL liefert an BMW“, Plakette „Inhalt trägt“, Namen im Zitat markiert, „Quelle öffnen“. Zum Vergleich Samsung SDI → BMW: „trägt teilweise“ |
 | 5 | Firma BMW anklicken | „Die Kurzübersicht fasst zusammen, wen eine Firma beliefert und von wem sie bezieht.“ | „Bezieht von: CATL, EVE Energy, Samsung SDI, SVOLT“, „Beteiligt an: IONCHI“, Button „Verbindung zu …“ |

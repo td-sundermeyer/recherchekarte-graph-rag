@@ -110,6 +110,20 @@ def test_pipeline_gap_off(monkeypatch):
     assert not any("Lückenprüfung" in n for n in res.notes)
 
 
+def test_pipeline_progress_texts_in_order(monkeypatch):
+    """Die Stationenleiste der Oberflaeche haengt an diesen Texten (Schluesselwoerter, Reihenfolge)."""
+    msgs: list[str] = []
+    src = [Source("http://a", "A", "CATL liefert Zellen an Tesla und GM.", "2026-10-05", True)]
+    monkeypatch.setattr(pipeline, "fetch_all", lambda urls, s: src)
+    monkeypatch.setattr(pipeline.llm, "embed", lambda tr, m, texts, p: np.ones((len(texts), 4), dtype=np.float32) / 2)
+    monkeypatch.setattr(pipeline, "extract_chunk", lambda *a, **k: ChunkExtraction(
+        entities=[{"name": "CATL", "type": "unternehmen"}], relations=[_rel("CATL", "Tesla")]))
+    pipeline.run_investigation(Q, n_sources=1, urls=["http://a"], settings=Settings(gap_check=False), progress=msgs.append)
+    keys = ["lade Seiten", "Quellen geladen", "Chunks", "starte Extraktion", "Extraktion 1/1", "Zitat-Gate: 1 von 1 Zitaten"]
+    pos = [next(i for i, m in enumerate(msgs) if k in m) for k in keys]
+    assert pos == sorted(pos), msgs
+
+
 def test_settings_env(monkeypatch):
     monkeypatch.setenv("EXTRACT_WORKERS", "3")
     monkeypatch.setenv("GAP_CHECK", "1")

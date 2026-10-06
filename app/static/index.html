@@ -14,6 +14,7 @@
     else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) t = "dark";
   } catch (e) { /* kein Speicher: System oder hell */ }
   document.documentElement.setAttribute("data-theme", t);
+  try { if (localStorage.getItem("rk_present") === "1") document.documentElement.classList.add("present"); } catch (e) { /* kein Speicher: normal */ }
 })();
 </script>
 <link rel="stylesheet" href="/static/app.css">
@@ -82,6 +83,9 @@
               <button type="button" id="export-png-full" class="menu-item" role="menuitem"><b>Ganze Karte als Bild</b><span>Alle sichtbaren Knoten und Kanten</span></button>
             </div>
           </div>
+          <button type="button" id="present-btn" class="btn icon present-btn" aria-pressed="false" aria-label="Präsentationsmodus einschalten (P)" title="Präsentationsmodus (P)">
+            <svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="15" height="10" rx="1.6"/><path d="M10 13.5v3M6.5 16.5h7"/></g></svg>
+          </button>
           <button type="button" id="theme-btn" class="btn icon theme-btn" aria-label="Dunkelmodus einschalten" title="Dunkelmodus einschalten">
             <svg class="ico-moon" viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><path d="M16.5 11.8A6.8 6.8 0 0 1 8.2 3.5a6.8 6.8 0 1 0 8.3 8.3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
             <svg class="ico-sun" viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10" cy="10" r="3.4"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/></g></svg>
@@ -297,7 +301,7 @@
         <div><strong>Fragen und Verbindungen</strong><p>Im Reiter Fragen wählst du, ob die Antwort dem Netz folgt (Verbindungen und Umwege), Textstellen durchsucht oder beides vergleicht. Die Ansicht „Verlässlich“ blendet fragliche Kanten aus. „Verbindung finden“ zeigt Wege zwischen zwei Firmen. „Zur Karte hinzufügen“ ergänzt neue Quellen.</p></div></li>
     </ol>
     <div class="help-keys"><span class="small-text muted">Tastenkürzel</span>
-      <span><kbd>/</kbd> Firma suchen</span><span><kbd>N</kbd> Neue Recherche</span><span><kbd>Esc</kbd> Fokus und Auswahl aufheben</span></div>
+      <span><kbd>/</kbd> Firma suchen</span><span><kbd>N</kbd> Neue Recherche</span><span><kbd>P</kbd> Präsentationsmodus</span><span><kbd>Esc</kbd> Fokus und Auswahl aufheben</span></div>
     <div class="modal-foot"><button type="button" id="help-ok" class="btn primary">Verstanden</button></div>
   </div>
 </div>

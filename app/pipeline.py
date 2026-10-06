@@ -339,6 +339,8 @@ def run_investigation(
     n_b = sum(1 for e in evs if e.gate_status == "belegt")
     n_u = sum(1 for e in evs if e.gate_status == "belegt_unscharf")
     n_x = sum(1 for e in evs if e.gate_status == "unbelegt")
+    # 2026-10-06: eigener Schritt-Text fuer die Stationenleiste der Oberflaeche (Zitat-Gate-Ergebnis mit Zahlen)
+    progress(f"Zitat-Gate: {n_b + n_u} von {len(evs)} Zitaten stehen in der Quelle")
     res.calls = list(tracker.calls)
     res.stats = {
         "n_sources_ok": ok_n,

@@ -371,6 +371,8 @@ Alle in `docs/screenshots/`, 1920 mal 1080 (Bild 10 kleiner), aus Untersuchung 2
 | `21_inhalt_pruefen.png` | Hinweis „45 Kanten sind noch nicht inhaltlich geprüft“ mit Knopf „Jetzt prüfen“ | 9 |
 | `22_zeitraffer.png` | Zeitraffer der Tiefen-Recherche: „Schritt 3 von 5 … +19 Kanten“, neue Kanten leuchten | Höhepunkt Demo, 7 |
 | `23_export_karte.png` | Export „Karte als Bild“ (PNG, doppelte Auflösung), direkt als Folienbild nutzbar | 3 |
+| `24_pipeline.png` | Pipeline-Anzeige während der Recherche: 8 Stationen mit Erklärzeile, Station Extraktion aktiv | 5 Architektur, Demo |
+| `25_praesentationsmodus.png` | Präsentationsmodus 1920x1080: Liste eingeklappt, große Beschriftungen | Backup |
 
 Ältere Bilder `karte_batterie.png`, `karte_kamera.png`, `karte_tsmc.png` stammen aus der ersten Fassung der Oberfläche (nicht mehr als Hauptbilder).
 

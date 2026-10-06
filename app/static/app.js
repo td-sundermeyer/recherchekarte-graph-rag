@@ -36,7 +36,18 @@
     "Welche Zulieferer liefern Bildsensoren an Sony, Canon und Nikon?",
     "Mit welchen Unternehmen kooperiert Siemens Energy?",
   ];
-  const STEPS = ["Suche", "Laden", "Abschnitte", "Extraktion", "Speichern"];
+  // Stationen der Pipeline in der Reihenfolge, in der app/pipeline.py sie meldet (Namen zusammenführen vor Kanten prüfen)
+  const STATIONS = [
+    { name: "Suche", desc: "Die KI formuliert Suchanfragen, die Suchmaschine liefert Treffer." },
+    { name: "Seiten laden", desc: "Die Fundstellen werden abgerufen. Seiten hinter Paywalls fallen weg." },
+    { name: "Abschnitte", desc: "Die Texte werden in Abschnitte geteilt, die zur Frage passen." },
+    { name: "Extraktion", desc: "Die KI liest jeden Abschnitt und notiert Beziehungen mit Zitat." },
+    { name: "Zitat-Gate", desc: "Steht das Zitat wörtlich in der Quelle?" },
+    { name: "Namen zusammenführen", desc: "Verschiedene Schreibweisen derselben Firma werden vereint." },
+    { name: "Inhalt prüfen", desc: "Eine zweite KI prüft, ob das Zitat die Beziehung wirklich trägt." },
+    { name: "Karte", desc: "Das Netz wird aufgebaut und angezeigt." },
+  ];
+  const isPresent = () => document.documentElement.classList.contains("present");
   const MODE_LABEL = { rag: "Textstellen suchen", graph: "Dem Netz folgen" };
   const MODE_TECH = { rag: "RAG", graph: "Graph" };
   // Rohbegriffe aus den Beziehungstypen, die nie im Antworttext stehen sollen
@@ -424,8 +435,10 @@
     if (m) { const t = Number(m[2]); return t > 0 ? 40 + 50 * Math.min(1, Number(m[1]) / t) : 40; }
     if (/starte Extraktion/i.test(s)) return 40;
     if (/Lückenprüfung/i.test(s)) return 90;
-    if (/Namen zusammen/i.test(s)) return 92;
-    if (/Speicher|Ergebnisse einf/i.test(s)) return 97;
+    if (/Zitat-Gate/i.test(s)) return 91;
+    if (/Namen zusammen/i.test(s)) return 93;
+    if (/Kanten prüfen/i.test(s)) return 96;
+    if (/Speicher|Ergebnisse einf/i.test(s)) return 91;
     if (/Chunk|Abschnitt/i.test(s)) return 35;
     if (/Quellen geladen/i.test(s)) return 30;
     if (/lade Seiten|URLs/i.test(s)) return 10;
@@ -433,12 +446,53 @@
     if (/Gestartet|startet/i.test(s)) return 2;
     return null;  // unbekannt: bisherigen Wert behalten
   }
-  const stageOfPct = (p) => (p < 10 ? 0 : p < 35 ? 1 : p < 40 ? 2 : p < 92 ? 3 : 4);
+  // Schritt-Text -> Station (Schlüsselwörter, unbekannte Texte: null = Station bleibt). Reihenfolge der Prüfungen ist wichtig.
+  function stationOf(t) {
+    const s = String(t || "");
+    if (/^Suche/i.test(s)) return 0;  // Suchanfragen können beliebige Wörter enthalten
+    if (/Zitat-Gate/i.test(s)) return 4;
+    if (/Ergebnisse einf/i.test(s)) return 4;
+    if (/Namen zusammen/i.test(s)) return 5;
+    if (/Kanten prüfen/i.test(s)) return 6;
+    if (/Lückenprüfung|starte Extraktion|^Extraktion/i.test(s)) return 3;
+    if (/Chunk|Abschnitt/i.test(s)) return 2;
+    if (/Quellen geladen|lade Seiten|URLs/i.test(s)) return 1;
+    if (/Suche|Gestartet|startet/i.test(s)) return 0;
+    return null;
+  }
+  // Klartext und Zahlen aus dem Schritt-Text; facts sammelt die bisherigen Zahlen der laufenden Recherche
+  function plainStep(t, facts) {
+    const s = String(t || ""); let m;
+    if ((m = /^Suche über SearXNG \((\d+) Treffer/i.exec(s))) return "Suche läuft, gesucht werden " + m[1] + " Treffer";
+    if ((m = /^Suche:\s*(.+)$/i.exec(s))) return "Suchanfragen: " + m[1].split(" | ").join(" · ");
+    if ((m = /^(\d+) URLs, lade Seiten/i.exec(s))) { facts.urls = Number(m[1]); return m[1] + " Seiten werden geladen"; }
+    if ((m = /^(\d+) von (\d+) Quellen geladen/i.exec(s))) { facts.loaded = Number(m[1]); facts.of = Number(m[2]); return m[1] + " von " + m[2] + " Seiten geladen"; }
+    if ((m = /^(\d+) Chunks nach Vorfilter/i.exec(s))) { facts.sel = Number(m[1]); return m[1] + " passende Abschnitte gehen in die Extraktion"; }
+    if ((m = /^(\d+) Chunks$/i.exec(s))) { facts.chunks = Number(m[1]); return m[1] + " Abschnitte gebildet, Relevanz wird geprüft"; }
+    if ((m = /^Extraktion\s+(\d+)\s*\/\s*(\d+)/i.exec(s))) { facts.ext = m[1] + " von " + m[2]; return m[1] + " von " + m[2] + " Abschnitten gelesen"; }
+    if ((m = /^Lückenprüfung:\s*(\d+)/i.exec(s))) return m[1] + " Abschnitte werden noch einmal gezielt gelesen";
+    if ((m = /^Zitat-Gate:\s*(\d+) von (\d+)/i.exec(s))) { facts.gate = m[1] + " von " + m[2]; return m[1] + " von " + m[2] + " Zitaten stehen in der Quelle"; }
+    if (/Ergebnisse einf/i.test(s)) return "Ergebnisse werden gespeichert";
+    if (/Namen zusammen/i.test(s)) return "Schreibweisen derselben Firma werden zusammengeführt";
+    if (/Kanten prüfen/i.test(s)) return "Zweite KI-Prüfung: trägt jedes Zitat seine Beziehung?";
+    if (/^Gestartet/i.test(s)) return "Recherche startet";
+    return s || "…";
+  }
+  function factChips(f) {
+    const out = [];
+    if (f.loaded !== undefined) out.push(["Seiten geladen", f.loaded + " von " + f.of]);
+    if (f.chunks !== undefined) out.push(["Abschnitte", String(f.chunks)]);
+    if (f.sel !== undefined) out.push(["relevant", String(f.sel)]);
+    if (f.ext !== undefined) out.push(["gelesen", f.ext]);
+    if (f.gate !== undefined) out.push(["Zitate belegt", f.gate]);
+    return out;
+  }
+  const LABEL_RE = /^Lieferanten, Kunden und Beteiligungen von .*?(?:: |$)/;
   function fmtEta(sec) {
     if (sec < 60) return "ca. " + Math.max(5, Math.round(sec / 5) * 5) + " s";
     return "ca. " + Math.max(1, Math.round(sec / 60)) + " min";
   }
-  function progReset() { S.prog = { t0: Date.now(), p0: null, pct: 0, eta: null, stage: -1, depth: 1, round: 0, rpct: 0 }; }
+  function progReset() { S.prog = { t0: Date.now(), p0: null, pct: 0, eta: null, stage: -1, depth: 1, round: 0, rpct: 0, st: -1, facts: {} }; }
   const ROUND_RE = /Runde\s+(\d+)\s+von\s+(\d+)\s*:?\s*/i;
   function etaText(pr, pct) {
     if (pct < 15) return "Restzeit wird geschätzt";
@@ -475,12 +529,15 @@
     const depthN = Math.max((opt && opt.depth) || 0, rm ? Number(rm[2]) : 0, pr.depth || 1);
     pr.depth = depthN;
     const rest = rm ? String(text).replace(ROUND_RE, "") : String(text || "");
+    // Teilrecherche einer Tiefenrunde: "Lieferanten, Kunden und Beteiligungen von X: <Schritt>"
+    const labelM = depthN > 1 ? LABEL_RE.exec(rest) : null;
+    const body = labelM ? rest.slice(labelM[0].length) : rest;
     let round = 1, rpct = 0;
     let pct;
     if (depthN > 1) {
       round = Math.min(depthN, Math.max(1, (opt && opt.round) || (rm ? Number(rm[1]) : 0) || pr.round || 1));
-      if (round !== pr.round) { pr.round = round; pr.rpct = 0; }
-      const rf = pctOf(rest);
+      if (round !== pr.round) { pr.round = round; pr.rpct = 0; pr.st = -1; pr.facts = {}; }
+      const rf = pctOf(body);
       if (rf !== null) pr.rpct = Math.max(pr.rpct, rf);
       rpct = pr.rpct;
       pct = status === "fertig" ? 100 : Math.min(99, ((round - 1) + rpct / 100) / depthN * 100);
@@ -488,6 +545,10 @@
     if (pct === null) pct = pr.pct || 2;
     pct = Math.max(pct, pr.pct); pr.pct = pct;
     if (pr.p0 === null) pr.p0 = pct;
+    // Station: nur vorwärts, außer eine neue Teilrecherche beginnt (Suche oder neues Firmenlabel)
+    if (labelM && !body) { pr.st = 0; pr.facts = {}; }
+    const sn = status === "fertig" ? null : stationOf(body);
+    if (sn !== null) { if (sn === 0 && pr.st > 0) pr.facts = {}; if (sn === 0 || sn > pr.st) pr.st = sn; }
     const mode = "run" + (ext ? "x" : "") + (depthN > 1 ? "d" : "");
     if (p.dataset.mode !== mode || !p._r) {
       clear(p);
@@ -497,34 +558,44 @@
         "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": "0" }, r.fill);
       r.pct = el("span", { class: "ppct", text: "0 %" });
       r.eta = el("span", { class: "peta" });
-      r.steps = STEPS.map((s) => el("li", { text: s }));
-      r.raw = el("div", { class: "step-raw", text: "…" });
-      r.roundB = el("b", { text: "Runde 1 von " + depthN });
+      r.steps = STATIONS.map((s, i) => el("li", { class: "station" },
+        el("span", { class: "st-dot", "aria-hidden": "true" }, el("span", { class: "st-n", text: String(i + 1) })),
+        el("b", { class: "st-name", text: s.name }), el("span", { class: "st-desc", text: s.desc })));
+      r.now = el("div", { class: "prog-now", "aria-live": "off" }, el("span", { class: "now-dot", "aria-hidden": "true" }), r.nowText = el("span", { class: "now-text", text: "…" }));
+      r.facts = el("div", { class: "prog-facts" });
+      r.roundB = el("b", { class: "round-badge", text: "Runde 1 von " + depthN });
       r.roundCur = el("p", { class: "round-cur" });
       const deep = depthN > 1;
-      p.append(el("div", { class: "progress-card" },
+      p.append(el("div", { class: "progress-card stations" },
         el("h3", { text: ext ? "Karte wird erweitert" : deep ? "Gründliche Recherche läuft" : "Recherche läuft" }),
         el("div", { class: "muted small-text", text: ext ? "Die Karte bleibt sichtbar. Neue Knoten werden danach markiert."
           : deep ? "Das dauert meist drei bis vier Minuten. Jede Runde erweitert das Netz." : "Das dauert meist ein bis zwei Minuten." }),
         deep ? el("div", { class: "round-line" }, r.roundB, el("span", { text: "Gesamtfortschritt über alle Runden" })) : null,
         deep ? r.roundCur : null,
+        el("ol", { class: "steps stations-list", "aria-label": "Stationen der Pipeline" }, r.steps),
         r.bar, el("div", { class: "pmeta" }, r.pct, r.eta),
-        el("ol", { class: "steps" }, r.steps), deep ? null : r.raw));
+        r.now, r.facts));
       p.dataset.mode = mode; p._r = r;
       pr.stage = -1;
     }
-    const r = p._r, stage = status === "fertig" ? STEPS.length : stageOfPct(depthN > 1 ? rpct : pct);
+    const r = p._r, stage = status === "fertig" ? STATIONS.length : Math.max(0, pr.st);
     if (depthN > 1) {
       r.roundB.textContent = "Runde " + round + " von " + depthN;
-      r.roundCur.textContent = rest ? "Aktuelle Frage: " + rest : "";
+      if (labelM) r.roundCur.textContent = "Aktuelle Frage: " + labelM[0].replace(/: $/, "");
     }
     r.fill.style.width = pct + "%";
     r.bar.setAttribute("aria-valuenow", String(Math.round(pct)));
     r.pct.textContent = Math.round(pct) + " %";
     r.eta.textContent = etaText(pr, pct);
-    r.steps.forEach((li, i) => { li.className = i < stage ? "done" : i === stage ? "active" : ""; });
-    r.raw.textContent = text || "…";
-    if (stage !== pr.stage) { pr.stage = stage; announce((ext ? "Erweiterung: " : "Recherche: ") + (STEPS[stage] || "fertig") + ", " + Math.round(pct) + " Prozent"); }
+    r.steps.forEach((li, i) => {
+      li.className = "station" + (i < stage ? " done" : i === stage ? " active" : "");
+      if (i === stage) li.setAttribute("aria-current", "step"); else li.removeAttribute("aria-current");
+    });
+    r.nowText.textContent = plainStep(body || rest, pr.facts);
+    clear(r.facts);
+    for (const [k, v] of factChips(pr.facts)) r.facts.append(el("span", { class: "fact" }, el("small", { text: k }), el("b", { text: v })));
+    r.facts.hidden = !r.facts.childNodes.length;
+    if (stage !== pr.stage) { pr.stage = stage; announce((ext ? "Erweiterung: " : "Recherche: ") + (STATIONS[stage] ? STATIONS[stage].name : "fertig") + ", " + Math.round(pct) + " Prozent"); }
   }
   const canRetry = (ext, id) => !!S.lastReq && (ext ? S.lastReq.kind === "extend" && S.lastReq.id === id && S.id === id : S.lastReq.kind === "new");
   async function retryLast() {
@@ -1432,14 +1503,19 @@
     function cyStyles() {
     const nodeStyles = Object.entries(TYPE_STYLE).map(([t, s]) => ({
       selector: 'node[type = "' + t + '"]', style: { "background-color": s.color, shape: s.shape } }));
+    // Präsentationsmodus (Beamer): größere Beschriftung, dickere Kanten, etwas größere Knoten
+    const pm = isPresent();
+    const nodeSize = pm ? (n) => n.data("size") * 1.12 : "data(size)";
+    const edgeW1 = pm ? (e) => e.data("w") * 1.45 : "data(w)";
+    const edgeW2 = pm ? (e) => e.data("wh") * 1.3 : "data(wh)";
     return [
-        { selector: "node", style: { label: "data(name)", "font-size": 13, "font-weight": 500, color: P.label, "text-valign": "bottom", "text-margin-y": 5,
-          "min-zoomed-font-size": 6, "text-wrap": "wrap", "text-max-width": 100, width: "data(size)", height: "data(size)", "background-color": P.grey,
+        { selector: "node", style: { label: "data(name)", "font-size": pm ? 19 : 13, "font-weight": pm ? 600 : 500, color: P.label, "text-valign": "bottom", "text-margin-y": pm ? 7 : 5,
+          "min-zoomed-font-size": pm ? 11 : 6, "text-wrap": "wrap", "text-max-width": pm ? 150 : 100, width: nodeSize, height: nodeSize, "background-color": P.grey,
           "border-width": 2, "border-color": P.nodeBorder, "text-outline-color": P.outline, "text-outline-width": 3, "text-outline-opacity": 1, opacity: "data(op)" } },
         ...nodeStyles,
-        { selector: "edge", style: { width: "data(w)", "curve-style": "bezier", "target-arrow-shape": "triangle", "arrow-scale": 0.8,
-          label: "data(label)", "font-size": 10, color: P.edgeTxt, "text-rotation": "autorotate", "text-background-color": P.edgeBg,
-          "text-background-opacity": 0.95, "text-background-padding": 2, "text-background-shape": "roundrectangle", "text-opacity": 0, "min-zoomed-font-size": 7,
+        { selector: "edge", style: { width: edgeW1, "curve-style": "bezier", "target-arrow-shape": "triangle", "arrow-scale": pm ? 1.1 : 0.8,
+          label: "data(label)", "font-size": pm ? 15 : 10, color: P.edgeTxt, "text-rotation": "autorotate", "text-background-color": P.edgeBg,
+          "text-background-opacity": 0.95, "text-background-padding": 2, "text-background-shape": "roundrectangle", "text-opacity": 0, "min-zoomed-font-size": pm ? 10 : 7,
           "line-color": STATUS.belegt.edge, "target-arrow-color": STATUS.belegt.edge, opacity: "data(eop)" } },
         { selector: 'edge[status = "belegt_unscharf"]', style: { "line-color": STATUS.belegt_unscharf.edge, "target-arrow-color": STATUS.belegt_unscharf.edge } },
         { selector: 'edge[status = "unbelegt"]', style: { "line-style": "dashed", "line-color": STATUS.unbelegt.edge, "target-arrow-color": STATUS.unbelegt.edge } },
@@ -1448,9 +1524,9 @@
           "source-label": "⚠", "source-text-offset": 20, "source-text-opacity": 1, "source-text-rotation": "none", color: P.bad } },
         { selector: "edge.conflict", style: { "underlay-color": P.badLine, "underlay-opacity": 0.3, "underlay-padding": 5, color: P.bad } },
         { selector: "edge.rejected", style: { opacity: 0.25 } },
-        { selector: "node.hub", style: { "min-zoomed-font-size": 0, "font-size": 15, "font-weight": 600, "text-outline-width": 4 } },
+        { selector: "node.hub", style: { "min-zoomed-font-size": 0, "font-size": pm ? 24 : 15, "font-weight": pm ? 700 : 600, "text-outline-width": 4 } },
         { selector: "node.inq", style: { "underlay-color": ACC, "underlay-opacity": 0.22, "underlay-padding": 6, "underlay-shape": "ellipse" } },
-        { selector: "node.bundle", style: { "background-color": P.bundleBg, "border-color": P.bundleBd, "border-width": 1.6, "border-style": "dashed", label: "data(name)", "font-size": 12,
+        { selector: "node.bundle", style: { "background-color": P.bundleBg, "border-color": P.bundleBd, "border-width": 1.6, "border-style": "dashed", label: "data(name)", "font-size": pm ? 16 : 12,
           "font-weight": 600, color: P.bundleTx, "min-zoomed-font-size": 0, opacity: 1, "text-outline-width": 3 } },
         { selector: "node.bundle.open", style: { width: 16, height: 16, "background-color": P.bundleOpen, "font-size": 11, "font-weight": 500 } },
         { selector: "edge.bedge", style: { width: 1.3, "line-color": P.bedge, "target-arrow-shape": "none", "line-style": "dotted", label: "", opacity: 1 } },
@@ -1467,7 +1543,7 @@
         { selector: "edge.sv", style: { opacity: 1, "text-opacity": 1, "line-color": ACC, "target-arrow-color": ACC, "line-style": "solid", width: 4.2, "z-index": 25, "arrow-scale": 1.05 } },
         { selector: "edge.sdraw", style: { opacity: 1, "text-opacity": 1, "line-style": "solid", width: 4.4, "z-index": 28, "arrow-scale": 1.05, "target-arrow-color": TRACK, "line-color": TRACK } },
         { selector: "node.sc", style: { opacity: 1, "text-opacity": 1, "underlay-color": "#f59e0b", "underlay-opacity": 0.55, "underlay-padding": 13, "underlay-shape": "ellipse", "z-index": 40, "min-zoomed-font-size": 0 } },
-        { selector: "edge.fo", style: { opacity: 1, width: "data(wh)", "text-opacity": 1, "z-index": 20, "underlay-color": ACC, "underlay-opacity": 0.14, "underlay-padding": 5 } },
+        { selector: "edge.fo", style: { opacity: 1, width: edgeW2, "text-opacity": 1, "z-index": 20, "underlay-color": ACC, "underlay-opacity": 0.14, "underlay-padding": 5 } },
         { selector: "node.fn", style: { opacity: 1, "border-color": ACC, "border-width": 3.5, "z-index": 20, "min-zoomed-font-size": 0 } },
         { selector: "edge.pe", style: { width: 5, "line-color": ACC, "target-arrow-color": ACC, "line-style": "dashed", "line-dash-pattern": [9, 5],
           "arrow-scale": 1.1, "z-index": 30, opacity: 1, "text-opacity": 1 } },
@@ -1477,7 +1553,7 @@
         { selector: ".hl", style: { opacity: 1 } },
         { selector: "edge.rejected.hl", style: { opacity: 0.5 } },
         { selector: "edge.hl, edge.hover, edge:selected", style: { "text-opacity": 1, "z-index": 10 } },
-        { selector: "edge.hl", style: { width: "data(wh)" } },
+        { selector: "edge.hl", style: { width: edgeW2 } },
         { selector: ".tlhide", style: { opacity: 0, "text-opacity": 0, "underlay-opacity": 0, "source-text-opacity": 0, events: "no" } },
     ];
   }
@@ -1528,11 +1604,13 @@
     let hubRaf = 0;
     const hubFontNow = () => {
       if (cyNow.destroyed()) return;
-      const z = cyNow.zoom(), fs = Math.max(13, Math.min(42, 11 / z)), bs = Math.max(12, Math.min(38, 10.5 / z));
+      const z = cyNow.zoom(), pm = isPresent();
+      const fs = pm ? Math.max(20, Math.min(56, 16 / z)) : Math.max(13, Math.min(42, 11 / z)), bs = pm ? Math.max(16, Math.min(46, 14 / z)) : Math.max(12, Math.min(38, 10.5 / z));
       cyNow.batch(() => { cyNow.nodes(".hub").style("font-size", fs); cyNow.nodes(".bundle").style("font-size", bs); });
     };
     const hubFont = () => { if (hubRaf) return; hubRaf = requestAnimationFrame(() => { hubRaf = 0; hubFontNow(); }); };
     cyNow.on("zoom", hubFont); hubFontNow();
+    S.hubFontNow = hubFontNow;
     S.cy.on("mouseover", "edge[status]", (ev) => { ev.target.addClass("hover"); showTip(ev, edgeTip(ev.target)); });
     S.cy.on("mouseout", "edge[status]", (ev) => { ev.target.removeClass("hover"); hideTip(); });
     S.cy.on("mouseover", "node", (ev) => { showTip(ev, nodeTip(ev.target)); hoverNode(ev.target, true); });
@@ -3223,8 +3301,31 @@
     if (S.cy && !S.cy.destroyed()) S.cy.style(cyStyles());
     if (S.data) buildLegend(); else renderEmptyStart();
   }
+  // ---- Präsentationsmodus (Beamer): Taste P oder Knopf ----
+  const PRESENT_KEY = "rk_present";
+  function updatePresentBtn() {
+    const on = isPresent(), b = $("present-btn");
+    b.setAttribute("aria-pressed", String(on));
+    const t = on ? "Präsentationsmodus beenden (P)" : "Präsentationsmodus einschalten (P)";
+    b.setAttribute("aria-label", t); b.title = on ? "Präsentationsmodus beenden (P)" : "Präsentationsmodus (P)";
+  }
+  function setPresent(on, save) {
+    document.documentElement.classList.toggle("present", on);
+    if (save) { try { localStorage.setItem(PRESENT_KEY, on ? "1" : "0"); } catch (_) { /* privater Modus */ } }
+    updatePresentBtn();
+    closeDrawers();
+    const cy = S.cy;
+    if (cy && !cy.destroyed()) {
+      cy.style(cyStyles());
+      if (S.hubFontNow) S.hubFontNow();
+      // Layout hat sich geändert (Liste weg, Panel schmaler): neu messen und einpassen, außer eine Ansicht ist in Fokus
+      requestAnimationFrame(() => { if (cy.destroyed()) return; cy.resize(); if (!S.focus && !S.story && !S.tl) fitView(); });
+    }
+  }
   // ---- Start ----
   function init() {
+    $("present-btn").addEventListener("click", () => setPresent(!isPresent(), true));
+    updatePresentBtn();
     $("theme-btn").addEventListener("click", () => setTheme(theme() === "dark" ? "light" : "dark", true));
     updateThemeBtn();
     try {
@@ -3300,6 +3401,7 @@
         if (isTyping(ev.target) || overlay) return;
         if (ev.key === "/" && S.data) { ev.preventDefault(); $("search").focus(); }
         else if (ev.key.toLowerCase() === "n") { ev.preventDefault(); closeDrawers(); openModal(); }
+        else if (ev.key.toLowerCase() === "p") { ev.preventDefault(); setPresent(!isPresent(), true); }
         return;
       }
       if (!$("del-modal").hidden) closeDel();

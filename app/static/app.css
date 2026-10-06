@@ -1121,3 +1121,94 @@ li.bel:hover .bel-src:not(:empty), li.bel:focus-within .bel-src:not(:empty) { di
 .tl-count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .tl-box .btn { flex: none; }
 @media (max-width: 900px) { .tl-box { top: 56px; max-width: calc(100% - 24px); } }
+
+/* ===== Stationenleiste der Recherche ===== */
+.progress-card.stations { width: min(1040px, 100%); container-type: inline-size; }
+.progress-card.stations h3 { font-size: 20px; }
+.progress-card.stations .muted.small-text { font-size: 14px; }
+.progress-card.stations .steps.stations-list { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 0; margin: var(--s4) 0 var(--s2); }
+.stations-list .station { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 0 5px;
+  border-top: none; color: var(--faint); font-size: 12.5px; }
+.stations-list .station.done { color: var(--muted); }
+.stations-list .station.active { color: var(--accent); font-weight: inherit; }
+.stations-list .station.active::after { content: none; }
+.stations-list .station::before { content: ""; position: absolute; top: 15px; left: 50%; width: 100%; height: 3px; background: var(--line); z-index: 0; }
+.stations-list .station:last-child::before { display: none; }
+.stations-list .station.done::before { background: var(--accent); }
+.st-dot { position: relative; z-index: 1; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--panel);
+  border: 2px solid var(--line-strong); color: var(--faint); font-size: 14px; font-weight: 650; transition: background var(--t), border-color var(--t), color var(--t); }
+.station.done .st-dot { background: var(--accent); border-color: var(--accent); color: #fff; }
+.station.done .st-n { display: none; }
+.station.done .st-dot::after { content: ""; width: 6px; height: 12px; border: solid #fff; border-width: 0 2.6px 2.6px 0; transform: translateY(-1px) rotate(45deg); }
+.station.active .st-dot { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); animation: stpulse 1.4s ease-in-out infinite; }
+@keyframes stpulse { 0%, 100% { box-shadow: 0 0 0 0 var(--ring2); } 50% { box-shadow: 0 0 0 9px transparent; } }
+.st-name { font-size: 14px; font-weight: 650; line-height: 1.25; color: var(--muted); overflow-wrap: normal; hyphens: none; }
+.station.active .st-name { color: var(--accent); }
+.station.done .st-name { color: var(--text); }
+.st-desc { font-size: 12.5px; line-height: 1.35; color: var(--faint); }
+.station.active .st-desc { color: var(--text); }
+.progress-card.stations .pbar { margin-top: var(--s3); }
+.progress-card.stations .ppct { font-size: 18px; }
+.progress-card.stations .peta { font-size: 14px; }
+.prog-now { display: flex; align-items: flex-start; gap: 10px; font-size: 18px; font-weight: 600; line-height: 1.4; padding: 10px 14px; background: var(--accent-soft);
+  border: 1px solid var(--accent-line); border-radius: var(--r); color: var(--text); }
+.now-dot { flex: none; width: 10px; height: 10px; margin-top: 9px; border-radius: 50%; background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+.now-text { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.prog-facts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: var(--s3); }
+.fact { display: inline-flex; align-items: baseline; gap: 8px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--side); font-size: 15px; font-variant-numeric: tabular-nums; }
+.fact small { font-size: 12.5px; color: var(--muted); }
+.round-badge { display: inline-block; padding: 2px 12px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 14px !important; }
+.progress-card.stations .round-cur { font-size: 15px; }
+@container (max-width: 760px) {
+  .progress-card.stations .steps.stations-list { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: var(--s3); }
+  .stations-list .station:nth-child(4)::before { display: none; }
+}
+@media (max-width: 760px) {
+  .progress-card.stations .steps.stations-list { grid-template-columns: 1fr; gap: 10px; }
+  .stations-list .station { flex-direction: row; flex-wrap: wrap; text-align: left; align-items: center; gap: 2px 10px; padding: 0; }
+  .stations-list .station::before { display: none; }
+  .st-dot { width: 26px; height: 26px; font-size: 12.5px; }
+  .st-desc { flex-basis: 100%; padding-left: 36px; }
+  .progress-card.stations .steps li, .progress-card.stations .steps li.done, .progress-card.stations .steps li.active { border-left: none; }
+}
+@media (prefers-reduced-motion: reduce) { .station.active .st-dot, .now-dot { animation: none !important; } }
+
+/* ===== Präsentationsmodus (Beamer) ===== */
+.present-btn { width: 34px; }
+.present-btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+html.present #app { grid-template-columns: minmax(0, 1fr) 380px; }
+html.present #left { position: fixed; top: 0; left: 0; bottom: 0; width: min(340px, 88vw); z-index: 30; transform: translateX(-105%); transition: transform 200ms ease; visibility: hidden; }
+html.present #left.open { transform: none; visibility: visible; box-shadow: var(--shadow-float); }
+html.present #menu-btn { display: inline-flex !important; }
+html.present #head { zoom: 1.2; }
+html.present #right { zoom: 1.15; }
+html.present #legend-box { zoom: 1.2; }
+html.present .tile .k { font-size: 12.5px; }
+html.present .tile .v { font-size: 20px; }
+html.present .tile .v small { font-size: 12.5px; }
+html.present .metrics { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+html.present .zoom .btn { width: 40px; min-height: 40px; }
+html.present .search { width: 300px; }
+html.present .search input { font-size: 16px; }
+html.present .progress-card.stations { zoom: 1.2; width: min(900px, 100%); }
+@media (max-width: 1500px) {
+  html.present #app { grid-template-columns: minmax(0, 1fr) 340px; }
+  html.present #head, html.present #legend-box { zoom: 1.12; }
+  html.present #right { zoom: 1.1; }
+  html.present .progress-card.stations { zoom: 1.1; }
+}
+@media (max-width: 1100px) {
+  html.present #app { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { html.present #left { transition: none !important; } }
+/* Präsentationsmodus auf niedrigen Bildschirmen (1280x720): Kopf kompakt, damit die Karte Platz behält */
+@media (max-height: 800px) {
+  html.present #head, html.present #legend-box { zoom: 1; }
+  html.present #head-steps, html.present #core-row, html.present .head-sub { display: none; }
+  html.present #head-q { font-size: 20px; }
+  html.present .metrics { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); margin-top: var(--s2); }
+  html.present .tile .v { font-size: 19px; }
+  html.present .tile .k { font-size: 12.5px; }
+  html.present .legend-bar { padding-top: 4px; padding-bottom: 5px; }
+}
+@media (max-width: 760px) { .present-btn { display: none; } }
