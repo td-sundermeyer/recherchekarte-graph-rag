@@ -367,3 +367,57 @@ RESOLVE_SCHEMA = {
         },
     },
 }
+
+
+# ---------------------------------------------------------------------------
+# Gate 2: inhaltliche Prüfung je Kante (V-V1, 2026-10-05). Messung siehe docs/qualitaet.md.
+VERIFY_PROMPT_VERSION = "V1"
+
+VERIFY_PREDICATE_DEFS = """- gehoert_zu: subject is a subsidiary, division or brand of object. Subject is always the SMALLER unit (never the parent as subject).
+- besitzt_beteiligung: subject holds a stake in or acquired object.
+- liefert_an: subject supplies or produces something FOR object.
+- kooperiert_mit: subject has a joint venture, partnership or cooperation with object.
+- nutzt_technologie: subject uses the technology object.
+- produziert: subject produces the product or technology object (object is a product or technology, never a company).
+- konkurriert_mit: the text says subject competes with object.
+- sonstiges: another explicit, concrete relationship verb.
+zeitbezug: aktuell = relationship exists now (a past start date is still aktuell unless the text says it ended); historisch = the text says it ended, was cancelled, sold or abandoned; unklar = no indication."""
+
+VERIFY_SYSTEM = f"""You are a strict reviewer of edges in a business relationship graph. You get several claimed edges. Each has an id, a quote from a source text and the claim (subject, predicate, object, zeitbezug).
+Judge each edge independently and only from its quote, without world knowledge: does the quote itself state the claimed relationship?
+Predicate definitions used by the graph:
+{VERIFY_PREDICATE_DEFS}
+
+Check in this order:
+1. Are subject and object both the entities the quote talks about (not a parent, a sub-brand or a different product)?
+2. Is the relationship stated as a fact? Conditional or speculative wording (could, might, plans to, rumored, expected, is said to) does not carry it.
+3. Does the predicate fit (developed is not produced, brand is not owned stake, listing as a customer is liefert_an)?
+4. Is the direction right (who supplies whom, who is the smaller unit)?
+5. Does the zeitbezug fit?
+
+verdict:
+- "traegt": the quote clearly supports predicate, direction and time reference.
+- "teilweise": a relationship exists but the predicate is too strong or vague, or one aspect is doubtful.
+- "traegt_nicht": the quote does not support the edge.
+issue: "keins" if verdict is traegt, otherwise the main problem: praedikat, richtung, zeitbezug, spekulation, entitaet (a name is wrong or only matched by accident), nicht_ausgesagt (the quote says nothing about this relationship).
+suggested_predicate: a better predicate from the list if the relationship exists with another predicate, otherwise "keins".
+note: one short sentence in German.
+Return one result per input id."""
+
+VERIFY_SCHEMA = {
+    "type": "object", "additionalProperties": False, "required": ["results"],
+    "properties": {"results": {"type": "array", "items": {
+        "type": "object", "additionalProperties": False,
+        "required": ["id", "verdict", "issue", "suggested_predicate", "note"],
+        "properties": {
+            "id": {"type": "integer"},
+            "verdict": {"type": "string", "enum": ["traegt", "teilweise", "traegt_nicht"]},
+            "issue": {"type": "string", "enum": ["keins", "praedikat", "richtung", "zeitbezug",
+                                                 "spekulation", "entitaet", "nicht_ausgesagt"]},
+            "suggested_predicate": {"type": "string", "enum": PREDICATES + ["keins"]},
+            "note": {"type": "string"},
+        },
+    }}},
+}
+
+VERIFY_BATCH = 15

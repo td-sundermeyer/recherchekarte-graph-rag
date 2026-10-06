@@ -379,6 +379,11 @@ def run_and_store(question: str, n_sources: int = 10, urls: list[str] | None = N
     db.update_progress(inv_id, "Namen zusammenführen")
     try:
         resolve_safely(inv_id, settings=settings)
+        if settings.verify:
+            from .verify import verify_safely
+            (progress or _noop)("Kanten prüfen")
+            db.update_progress(inv_id, "Kanten prüfen")
+            verify_safely(inv_id, settings=settings)
     finally:
         db.mark_done(inv_id)
     return inv_id
@@ -412,6 +417,11 @@ def extend_and_store(inv_id: int, step_id: int, question: str, n_sources: int = 
         db.update_progress(inv_id, "Namen zusammenführen")
         r = resolve_safely(inv_id, settings=settings)
         extra = (r or {}).get("cost_usd", 0.0)
+        if settings.verify:
+            from .verify import verify_safely
+            db.update_progress(inv_id, "Kanten prüfen")
+            v = verify_safely(inv_id, settings=settings)
+            extra += (v or {}).get("cost_usd", 0.0)
     finally:
         db.finish_extend(inv_id, step_id, extra)
     return info

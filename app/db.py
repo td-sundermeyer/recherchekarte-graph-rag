@@ -66,6 +66,9 @@ _NEW_COLUMNS = (
     ("entities", "step_id", "INTEGER"),
     ("relations", "step_id", "INTEGER"),
     ("questions", "paths_json", "TEXT"),
+    ("relations", "verify_verdict", "TEXT"),  # 2026-10-05: Gate 2 (app/verify.py)
+    ("relations", "verify_issue", "TEXT"),
+    ("relations", "verify_note", "TEXT"),
     ("research_steps", "question_embedding", "BLOB"),  # 2026-10-05 (R2): Embedding der Frage je Schritt
 )
 STEP_COLS = "id, investigation_id, question, created_at, n_sources_ok, n_new_relations, cost_usd, kind"
@@ -631,9 +634,10 @@ def import_investigation(data: dict, db_path: str | None = None) -> int:
             for r in data["relations"]:
                 cur = con.execute(
                     "INSERT INTO relations(investigation_id,subject_id,predicate,object_id,zeitbezug,status,"
-                    "user_decision,step_id) VALUES(?,?,?,?,?,?,?,?)",
+                    "user_decision,step_id,verify_verdict,verify_issue,verify_note) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                     (new_inv, emap[r["subject_id"]], r["predicate"], emap[r["object_id"]], r["zeitbezug"],
-                     r["status"], r.get("user_decision"), stmap.get(r.get("step_id"))))
+                     r["status"], r.get("user_decision"), stmap.get(r.get("step_id")),
+                     r.get("verify_verdict"), r.get("verify_issue"), r.get("verify_note")))
                 rmap[r["id"]] = int(cur.lastrowid)
             for ev in data["evidence"]:
                 con.execute("INSERT INTO evidence(relation_id,chunk_id,quote,gate_status) VALUES(?,?,?,?)",

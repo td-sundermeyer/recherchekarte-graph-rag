@@ -31,6 +31,7 @@ Neue Ideen nur unter „Später“ in `HANDOFF.md`.
 - Sichern und laden: `.venv\Scripts\python -m app.cli export <id> datei.json` und `... import datei.json`
 - E2E-Klicktest (Edge, nur dev, `requirements-dev.txt`, startet Server auf Port 8014, ein Frage-Aufruf unter 1 ct, arbeitet auf einer Kopie der Datenbank): `$env:E2E=1; .venv\Scripts\python -m pytest tests/e2e -q`
 - Tempo und Lückenprüfung: `EXTRACT_WORKERS` (parallele Extraktionsaufrufe, Default 8). `GAP_CHECK=1` schaltet die Lückenprüfung ein (Default aus, Messung siehe `docs/fehler.md`). Bericht als Markdown: `GET /api/investigations/{id}/report`.
+- Gate 2 (inhaltliche Prüfung mit nano, Felder `verify_verdict`, `verify_issue`, `verify_note` je Kante): `VERIFY=1` (Standard), `VERIFY_REASONING_EFFORT=medium`. CLI: `.venv\Scripts\python -m app.cli verify <id>|all [--redo]`. Läuft nach Recherche und Erweiterung, ca. 2 bis 3 Cent je Untersuchung.
 - Vorfilter: `PREFILTER_MIN_SIM` (Default 0.35, Kosinus-Untergrenze für Abschnitte, 0 = aus, Messung in `docs/fehler.md`).
 - Karten-Daten (`GET /api/investigations/{id}`): je Entität `relevance`, `in_question`, `summary` (Nachbarn nach Rolle), je Kante `relevance` (Fragen-Embeddings in `research_steps.question_embedding`, beim ersten Laden nachgerechnet, ohne Key `null`). Folgefragen ohne LLM: `GET /api/investigations/{id}/suggestions`.
 - Globale Kostenbremse `MAX_TOTAL_COST_USD` (Default 5.0), je Frage 0,05 USD.

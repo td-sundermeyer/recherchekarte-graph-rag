@@ -1,0 +1,674 @@
+{
+ "low": {
+  "cost": 0.0056683,
+  "calls": 3,
+  "rows": [
+   {
+    "relation_id": 223,
+    "status": "belegt_unscharf",
+    "judge": "nein",
+    "judge_fehler": "nicht_belegt",
+    "nano": "teilweise",
+    "issue": "praedikat",
+    "suggested": "sonstiges",
+    "note": "„Key customers“ belegt keine explizite Lieferung, nur Kundenschaft."
+   },
+   {
+    "relation_id": 156,
+    "status": "belegt",
+    "judge": "ja",
+    "judge_fehler": "keiner",
+    "nano": "teilweise",
+    "issue": "praedikat",
+    "suggested": "sonstiges",
+    "note": "Die Passage nennt „customers of TSMC“, sagt aber nicht ausdrücklich „liefert an“."
+   },
+   {
+    "relation_id": 145,
+    "status": "belegt",
+    "judge": "ja",
+    "judge_fehler": "keiner",
+    "nano": "teilweise",
+    "issue": "praedikat",
+    "suggested": "sonstiges",
+    "note": "„customers of TSMC“ belegt eher Kundschaft als explizite Lieferung."
+   },
+   {
+    "relation_id": 236,
+    "status": "belegt_unscharf",
+    "judge": "nein",
+    "judge_fehler": "entitaet_falsch",
+    "nano": "traegt_nicht",
+    "issue": "nicht_ausgesagt",
+    "suggested": "keins",
+    "note": "Der Text nennt Apple M1, aber keine Verbindung zu TSMC’s „5 nm“-Node."
+   },
+   {
+    "relation_id": 177,
+    "status": "belegt",
+    "judge": "ja",
+    "judge_fehler": "keiner",
+    "nano": "teilweise",
+    "issue": "praedikat",
+    "suggested": "sonstiges",
+    "note": "„3DFabric bündelt … Technologien wie CoWoS“ ist vorhanden, aber „sonstiges“ ist ungenau statt „enthält/bündelt“."
+   },
+   {
+    "relation_id": 173,
+    "status": "belegt",
+    "judge": "ja",
+    "judge_fehler": "keiner",
+    "nano": "traegt",
+    "issue": "keins",
+    "suggested": "nutzt_technologie",
+    "note": "„Seit 2015 bieten TSMC … Chips im 16-nm-FinFET-Verfahren“ stützt die Nutzung und Dauer."
+   },
+   {
+    "relation_id": 170,
+    "status": "belegt",
+    "judge": "nein",
+    "judge_fehler": "entitaet_falsch",
+    "nano": "traegt",
+    "issue": "keins",
+    "suggested": "produziert",
+    "note": "„Von 2009 bis 2015 produzierte … TSMC Solar … Module“ stützt Produktion und historischen Zeitraum."
+   },
+   {
+    "relation_id": 159,
+    "status": "belegt",
+    "judge": "ja",
+    "judge_fehler": "keiner",
+    "nano": "teilweise",
+    "issue": "praedikat",
+    "suggested": "sonstiges",
+    "note": "„outsource … to TSMC“ spricht für Beauftragung/Produktion durch TSMC, aber nicht explizit als „liefert an“."
+   },
+   {
+    "relation_id": 155,
+    "status": "belegt",
+    "judge": "ja",
+    "judge_fehler": "keiner",
+    "nano": "teilweise",
+    "issue": "praedikat",
+    "suggested": "sonstiges",
+    "note": "„customers of TSMC“ belegt Kundschaft, nicht ausdrücklich die Lieferbeziehung."
+   },
+   {
+    "relation_id": 228,
+    "status": "belegt_unscharf",
+    "judge": "nein",
+    "judge_fehler": "entitaet_falsch",
+    "nano": "traegt_nicht",
+    "issue": "nicht_ausgesagt",
+    "suggested": "keins",
+    "note": "Der Quote-Text erwähnt keine „Platform 3.0“-Technologie bei UMC."
+   },
+   {
+    "relation_id": 211,
+    "status": "belegt_unscharf",
+    "judge": "nein",
+    "judge_fehler": "nicht_belegt",
+    "nano": "teilweise",
+    "issue": "nicht_ausgesagt",
+    "suggested": "kooperiert_mit",
+    "note": "Es gibt zwar Joint Ventures mit Denso, die konkrete Aussage zur Technologie/Partnerschaftsart ist aber nur indirekt."
+   },
+   {
+    "relation_id": 153,
+    "status": "belegt",
+    "judge": "ja",
+    "judge_fehler": "keiner",
+    "nano": "teilweise",
+    "issue": "praedikat",
+    "suggested": "sonstiges",
+    "note": "Die Passage sagt „customers of TSMC“, aber nicht explizit „liefert an“."
+   },
+   {
+    "relation_id": 217,
+    "status": "belegt_unscharf",
+    "judge": "nein",
+    "judge_fehler": "nicht_belegt",
+    "nano": "traegt",
+    "issue": "keins",
+    "suggested": "nutzt_technologie",
+    "note": "„Zum Angebot gehören … Spezialverfahren“ stützt, dass TSMC solche Verfahren anbietet/nutzt."
+   },
+   {
+    "relation_id": 374,
+    "status": "belegt",
+    "judge": "ja",
+    "judge_fehler": "keiner",
+    "nano": "traegt",
+    "issue": "keins",
+    "suggested": "nutzt_technologie",
+    "note": "„first phone to use the 50MP Sony LYT828 main sensor“ stützt die Technologienutzung."
+   },
+   {
+    "relation_id": 349,
+    "status": "belegt",
+    "judge": "nein",
+    "judge_fehler": "falsches_praedikat",
+    "nano": "traegt",
+    "issue": "keins",
+    "suggested": "nutzt_technologie",
+    "note": "„feature … Leica … triple camera system“ belegt die Nutzung des Leica-Systems."
+   },
+   {
+    "relation_id": 348,
+    "status": "belegt",
+    "judge": "ja",
+    "judge_fehler": "keiner",
+    "nano": "traegt",
+    "issue": "keins",
+    "suggested": "nutzt_technologie",
+    "note": "Die Xperia 1 VII wird mit Sony Pro Video Software zur Erstellung von Videoinhalten beschrieben."
+   },
+   {
+    "relation_id": 352,
+    "status": "belegt",
+    "judge": "ja",
+    "judge_fehler": "keiner",
+    "nano": "traegt",
+    "issue": "keins",
+    "suggested": "kooperiert_mit",
+    "note": "Es wird eine Partnerschaft zwischen Xiaomi und Leica genannt, um Software-Änderungen zu liefern."
+   },
+   {
+    "relation_id": 360,
+    "status": "belegt",
+    "judge": "ja",
+    "judge_fehler": "keiner",
+    "nano": "teilweise",
+    "issue": "zeitbezug",
+    "suggested": "nutzt_technologie",
+    "note": "Samsung wird mit einer bestimmten Pixelstruktur/Algorithmus-Technologie zur Verarbeitung beschrieben, aber der Zeitpunkt bleibt im Text offen."
+   },
+   {
+    "relation_id": 361,
+    "status": "belegt",
+    "judge": "teilweise",
+    "judge_fehler": "falsches_praedikat",
+    "nano": "traegt_nicht",
+    "issue": "spekulation",
+    "suggested": "keins",
+    "note": "Die Technologie wird nur als erwartet/angekündigt beschrieben („expected to“), nicht als gesicherte Tatsache."
+   },
+   {
+    "relation_id": 379,
+    "status": "belegt",
+    "judge": "teilweise",
+    "judge_fehler": "nicht_belegt",
+    "nano": "traegt_nicht",
+    "issue": "spekulation",
+    "suggested": "keins",
+    "note": "Der Text spricht von einer Behauptung („claims“) zu zukünftigen Schritten, ohne bestätigte Nutzungspartnerschaft."
+   },
+   {
+    "relation_id": 385,
+    "status": "belegt_unscharf",
+    "judge": "nein",
+    "judge_fehler": "nicht_belegt",
+    "nano": "teilweise",
+    "issue": "entitaet",
+    "suggested": "sonstiges",
+    "note": "Es heißt, die Kameras sind Zeiss-branded; das belegt aber nicht eindeutig „Nutzung“ einer technischen Zeiss-Technologie als Objekt."
+   },
+   {
+    "relation_id": 390,
+    "status": "belegt_unscharf",
+    "judge": "nein",
+    "judge_fehler": "nicht_belegt",
+    "nano": "traegt_nicht",
+    "issue": "entitaet",
+    "suggested": "keins",
+    "note": "Der Text nennt zwar „Tensor G6“, aber verbindet ihn nicht explizit mit „Google Pixel 11 Pro“."
+   },
+   {
+    "relation_id": 382,
+    "status": "belegt_unscharf",
+    "judge": "nein",
+    "judge_fehler": "entitaet_falsch",
+    "nano": "traegt_nicht",
+    "issue": "entitaet",
+    "suggested": "keins",
+    "note": "Die Merkmalsbeschreibung (ProRes RAW/Dolby Vision) nennt kein „Apple’s iPhone 17 Pro“ im Zitat."
+   },
+   {
+    "relation_id": 359,
+    "status": "belegt",
+    "judge": "ja",
+    "judge_fehler": "keiner",
+    "nano": "traegt",
+    "issue": "keins",
+    "suggested": "nutzt_technologie",
+    "note": "Samsung wird als in der Vergangenheit eine Rolling-Shutter-Methode genutzt beschreiben, die ersetzt werden soll."
+   },
+   {
+    "relation_id": 381,
+    "status": "belegt_unscharf",
+    "judge": "nein",
+    "judge_fehler": "nicht_belegt",
+    "nano": "traegt_nicht",
+    "issue": "entitaet",
+    "suggested": "keins",
+    "note": "Im Zitat wird die iPhone-spezifische Zuordnung („Apple’s iPhone 17 Pro“) nicht genannt."
+   },
+   {
+    "relation_id": 373,
+    "status": "belegt",
+    "judge": "ja",
+    "judge_fehler": "keiner",
+    "nano": "teilweise",
+    "issue": "praedikat",
+    "suggested": "nutzt_technologie",
+    "note": "Der Surge-Chip wird zur Bildverarbeitung genutzt, aber nicht als von Xiaomi produziert bezeichnet."
+   },
+   {
+    "relation_id": 430,
+    "status": "belegt",
+    "judge": "ja",
+    "judge_fehler": "keiner",
+    "nano": "traegt",
+    "issue": "keins",
+    "suggested": "liefert_an",
+    "note": "Automotive Cells Co. liefert die Long-Range-Packs an Stellantis (als „supplied by“ beschrieben)."
+   },
+   {
+    "relation_id": 444,
+    "status": "belegt_unscharf",
+    "judge": "nein",
+    "judge_fehler": "entitaet_falsch",
+    "nano": "traegt_nicht",
+    "issue": "nicht_ausgesagt",
+    "suggested": "keins",
+    "note": "Es wird nur über selbst entwickelte/produzierte Zellen gesprochen, aber nicht explizit über Belieferung von Volkswagen."
+   },
+   {
+    "relation_id": 453,
+    "status": "belegt_unscharf",
+    "judge": "teilweise",
+    "judge_fehler": "nicht_belegt",
+    "nano": "traegt",
+    "issue": "keins",
+    "suggested": "liefert_an",
+    "note": "Es wird gesagt, dass Autohersteller beliefert werden und zu den Kunden Volkswagen gehört."
+   },
+   {
+    "relation_id": 433,
+    "status": "belegt",
+    "judge": "nein",
+    "judge_fehler": "nicht_belegt",
+    "nano": "traegt",
+    "issue": "keins",
+    "suggested": "konkurriert_mit",
+    "note": "Northvolt wird als fähig beschrieben, mit großen Anbietern wie CATL zu konkurrieren."
+   },
+   {
+    "relation_id": 416,
+    "status": "belegt",
+    "judge": "teilweise",
+    "judge_fehler": "falsches_praedikat",
+    "nano": "traegt_nicht",
+    "issue": "nicht_ausgesagt",
+    "suggested": "keins",
+    "note": "Die Quelle sagt nur, dass PowerCo SE von Volkswagen gegründet wurde, aber keine Zugehörigkeit im Sinn von gehoert_zu."
+   },
+   {
+    "relation_id": 426,
+    "status": "belegt",
+    "judge": "nein",
+    "judge_fehler": "falsche_richtung",
+    "nano": "teilweise",
+    "issue": "praedikat",
+    "suggested": "kooperiert_mit",
+    "note": "ACC ist von Stellantis, Mercedes-Benz und TotalEnergies gemeinsam gegründet; das stützt eine Zusammenarbeit/Einbindung, aber nicht eindeutig eine Beteiligung von TotalEnergies."
+   },
+   {
+    "relation_id": 443,
+    "status": "belegt",
+    "judge": "nein",
+    "judge_fehler": "falsches_praedikat",
+    "nano": "traegt_nicht",
+    "issue": "nicht_ausgesagt",
+    "suggested": "keins",
+    "note": "Die Quote beschreibt Lieferungen von L&F an Tesla und Materialien für Teslas 4680-Zellen, sagt aber nicht, dass Tesla die 4680-Zelle produziert."
+   }
+  ]
+ },
+ "medium": {
+  "cost": 0.00874955,
+  "calls": 3,
+  "rows": [
+   {
+    "relation_id": 223,
+    "status": "belegt_unscharf",
+    "judge": "nein",
+    "judge_fehler": "nicht_belegt",
+    "nano": "traegt_nicht",
+    "issue": "entitaet",
+    "suggested": "keins",
+    "note": "Im Zitat wird nicht genannt, dass diese „Key customers“ von United Microelectronics stammen."
+   },
+   {
+    "relation_id": 156,
+    "status": "belegt",
+    "judge": "ja",
+    "judge_fehler": "keiner",
+    "nano": "traegt",
+    "issue": "keins",
+    "suggested": "liefert_an",
+    "note": "Das Zitat sagt aus, dass UNISOC Kunde von TSMC ist, also TSMC liefert an UNISOC (aktuell impliziert)."
+   },
+   {
+    "relation_id": 145,
+    "status": "belegt",
+    "judge": "ja",
+    "judge_fehler": "keiner",
+    "nano": "traegt",
+    "issue": "keins",
+    "suggested": "liefert_an",
+    "note": "Broadcom wird als Kunde von TSMC genannt, wodurch die Richtung „TSMC liefert an Broadcom“ gestützt ist (aktuell impliziert)."
+   },
+   {
+    "relation_id": 236,
+    "status": "belegt_unscharf",
+    "judge": "nein",
+    "judge_fehler": "entitaet_falsch",
+    "nano": "traegt_nicht",
+    "issue": "nicht_ausgesagt",
+    "suggested": "keins",
+    "note": "Das Zitat nennt das Apple M1, aber keine TSMC-„5 nm“-Node bzw. keinen Zusammenhang zu dieser Technologie."
+   },
+   {
+    "relation_id": 177,
+    "status": "belegt",
+    "judge": "ja",
+    "judge_fehler": "keiner",
+    "nano": "traegt",
+    "issue": "keins",
+    "suggested": "sonstiges",
+    "note": "Das Zitat sagt, dass 3DFabric TSMC-Technologien wie CoWoS bündelt."
+   },
+   {
+    "relation_id": 173,
+    "status": "belegt",
+    "judge": "ja",
+    "judge_fehler": "keiner",
+    "nano": "traegt",
+    "issue": "keins",
+    "suggested": "nutzt_technologie",
+    "note": "„Seit 2015“ bietet TSMC Chips im 16-nm-FinFET-Verfahren an, was eine Nutzung dieser Technologie nahelegt (weiterhin aktuell)."
+   },
+   {
+    "relation_id": 170,
+    "status": "belegt",
+    "judge": "nein",
+    "judge_fehler": "entitaet_falsch",
+    "nano": "traegt_nicht",
+    "issue": "entitaet",
+    "suggested": "keins",
+    "note": "Im Zitat produziert die Tochterfirma „TSMC Solar“ die Module, nicht TSMC selbst als Einheit."
+   },
+   {
+    "relation_id": 159,
+    "status": "belegt",
+    "judge": "ja",
+    "judge_fehler": "keiner",
+    "nano": "traegt",
+    "issue": "keins",
+    "suggested": "liefert_an",
+    "note": "„Outsource … production to TSMC“ stützt, dass TSMC für Intel produziert/lieferte (aktuell impliziert)."
+   },
+   {
+    "relation_id": 155,
+    "status": "belegt",
+    "judge": "ja",
+    "judge_fehler": "keiner",
+    "nano": "traegt",
+    "issue": "keins",
+    "suggested": "liefert_an",
+    "note": "Spectra7 wird als Kunde von TSMC genannt, wodurch „TSMC liefert an Spectra7“ gestützt ist (aktuell impliziert)."
+   },
+   {
+    "relation_id": 228,
+    "status": "belegt_unscharf",
+    "judge": "nein",
+    "judge_fehler": "entitaet_falsch",
+    "nano": "traegt_nicht",
+    "issue": "nicht_ausgesagt",
+    "suggested": "keins",
+    "note": "Das Zitat spricht über Erdbeben und Produktionseinbrüche, aber nicht über „Platform 3.0“."
+   },
+   {
+    "relation_id": 211,
+    "status": "belegt_unscharf",
+    "judge": "nein",
+    "judge_fehler": "nicht_belegt",
+    "nano": "traegt_nicht",
+    "issue": "entitaet",
+    "suggested": "keins",
+    "note": "Das Zitat nennt Denso in Joint-Venture-Kontext, aber erwähnt nicht ausdrücklich TSMC als Partner."
+   },
+   {
+    "relation_id": 153,
+    "status": "belegt",
+    "judge": "ja",
+    "judge_fehler": "keiner",
+    "nano": "traegt",
+    "issue": "keins",
+    "suggested": "liefert_an",
+    "note": "Allwinner Technology wird als Kunde von TSMC genannt, also liefert TSMC an Allwinner Technology (aktuell impliziert)."
+   },
+   {
+    "relation_id": 217,
+    "status": "belegt_unscharf",
+    "judge": "nein",
+    "judge_fehler": "nicht_belegt",
+    "nano": "teilweise",
+    "issue": "praedikat",
+    "suggested": "sonstiges",
+    "note": "„Spezialverfahren“ werden als Bestandteil des Angebots genannt, aber ob das als „nutzt_technologie“ (Nutzung) exakt passt, ist nicht eindeutig."
+   },
+   {
+    "relation_id": 374,
+    "status": "belegt",
+    "judge": "ja",
+    "judge_fehler": "keiner",
+    "nano": "traegt",
+    "issue": "keins",
+    "suggested": "nutzt_technologie",
+    "note": "Das Zitat sagt, dass das Vivo X300 Pro den Sony LYT828 Hauptsensor verwendet."
+   },
+   {
+    "relation_id": 349,
+    "status": "belegt",
+    "judge": "nein",
+    "judge_fehler": "falsches_praedikat",
+    "nano": "traegt",
+    "issue": "keins",
+    "suggested": "nutzt_technologie",
+    "note": "Das Zitat sagt, dass das Xiaomi 18 Fold ein „Leica professional triple camera system“ nutzt/hat."
+   },
+   {
+    "relation_id": 348,
+    "status": "belegt",
+    "judge": "ja",
+    "judge_fehler": "keiner",
+    "nano": "traegt",
+    "issue": "keins",
+    "suggested": "nutzt_technologie",
+    "note": "Das Xperia 1 VII nutzt die Sony Pro Video Software für professionelle Video-Features."
+   },
+   {
+    "relation_id": 352,
+    "status": "belegt",
+    "judge": "ja",
+    "judge_fehler": "keiner",
+    "nano": "traegt",
+    "issue": "keins",
+    "suggested": "kooperiert_mit",
+    "note": "Der Text nennt eine Partnerschaft von Xiaomi (17 Ultra) mit Leica, um Software-Änderungen zu liefern."
+   },
+   {
+    "relation_id": 360,
+    "status": "belegt",
+    "judge": "ja",
+    "judge_fehler": "keiner",
+    "nano": "traegt",
+    "issue": "keins",
+    "suggested": "nutzt_technologie",
+    "note": "Samsung verwendet eine Pixel-Struktur und Algorithmus-Technologie (mit ADC), um die Verarbeitung zu verbessern."
+   },
+   {
+    "relation_id": 361,
+    "status": "belegt",
+    "judge": "teilweise",
+    "judge_fehler": "falsches_praedikat",
+    "nano": "teilweise",
+    "issue": "spekulation",
+    "suggested": "produziert",
+    "note": "Es wird nur erwartet, dass Xiaomi diese Periskop-Telefoto-Technologie entwickelt hat (Formulierung „expected“)."
+   },
+   {
+    "relation_id": 379,
+    "status": "belegt",
+    "judge": "teilweise",
+    "judge_fehler": "nicht_belegt",
+    "nano": "traegt_nicht",
+    "issue": "spekulation",
+    "suggested": "keins",
+    "note": "Der Text spricht nur von einer Berichtsbeschuldigung („claims“) und „moving toward“, keine gesicherte Nutzung."
+   },
+   {
+    "relation_id": 385,
+    "status": "belegt_unscharf",
+    "judge": "nein",
+    "judge_fehler": "nicht_belegt",
+    "nano": "traegt_nicht",
+    "issue": "praedikat",
+    "suggested": "keins",
+    "note": "Es wird nur von „Zeiss-branded cameras“ gesprochen; eine Technologie-Nutzung von Zeiss wird nicht explizit genannt."
+   },
+   {
+    "relation_id": 390,
+    "status": "belegt_unscharf",
+    "judge": "nein",
+    "judge_fehler": "nicht_belegt",
+    "nano": "traegt_nicht",
+    "issue": "entitaet",
+    "suggested": "keins",
+    "note": "Im Zitat wird Tensor G6 genannt, aber kein Bezug auf „Google Pixel 11 Pro“ hergestellt."
+   },
+   {
+    "relation_id": 382,
+    "status": "belegt_unscharf",
+    "judge": "nein",
+    "judge_fehler": "entitaet_falsch",
+    "nano": "traegt_nicht",
+    "issue": "entitaet",
+    "suggested": "keins",
+    "note": "Der Ausschnitt nennt Dolby Vision, aber nicht explizit „Apple’s iPhone 17 Pro“ als Subjekt."
+   },
+   {
+    "relation_id": 359,
+    "status": "belegt",
+    "judge": "ja",
+    "judge_fehler": "keiner",
+    "nano": "traegt",
+    "issue": "keins",
+    "suggested": "nutzt_technologie",
+    "note": "Samsung nutzte in der Vergangenheit das Rolling-Shutter-Verfahren, soll es aber ersetzen."
+   },
+   {
+    "relation_id": 381,
+    "status": "belegt_unscharf",
+    "judge": "nein",
+    "judge_fehler": "nicht_belegt",
+    "nano": "traegt_nicht",
+    "issue": "entitaet",
+    "suggested": "keins",
+    "note": "Der Text nennt ProRes RAW, erwähnt aber im Ausschnitt nicht „Apple’s iPhone 17 Pro“."
+   },
+   {
+    "relation_id": 373,
+    "status": "belegt",
+    "judge": "ja",
+    "judge_fehler": "keiner",
+    "nano": "teilweise",
+    "issue": "praedikat",
+    "suggested": "nutzt_technologie",
+    "note": "Genannt wird, dass Xiaomi den Surge-Chip für die Bildverarbeitung nutzt; eine Produktion durch Xiaomi ist nicht belegt."
+   },
+   {
+    "relation_id": 430,
+    "status": "belegt",
+    "judge": "ja",
+    "judge_fehler": "keiner",
+    "nano": "traegt",
+    "issue": "keins",
+    "suggested": "liefert_an",
+    "note": "„Supplied by“ belegt, dass Automotive Cells Co. Pack-Einheiten an Stellantis liefert."
+   },
+   {
+    "relation_id": 444,
+    "status": "belegt_unscharf",
+    "judge": "nein",
+    "judge_fehler": "entitaet_falsch",
+    "nano": "traegt_nicht",
+    "issue": "nicht_ausgesagt",
+    "suggested": "keins",
+    "note": "Der Text sagt nur, dass PowerCo Zellen entwickelt/produziert, um VW unabhängiger zu machen; eine Lieferung an VW ist nicht klar ausgesagt."
+   },
+   {
+    "relation_id": 453,
+    "status": "belegt_unscharf",
+    "judge": "teilweise",
+    "judge_fehler": "nicht_belegt",
+    "nano": "traegt",
+    "issue": "keins",
+    "suggested": "liefert_an",
+    "note": "„beliefert“ und „zu den Kunden gehören Volkswagen“ belegen eine Lieferung (seit Mai 2022, also aktuell)."
+   },
+   {
+    "relation_id": 433,
+    "status": "belegt",
+    "judge": "nein",
+    "judge_fehler": "nicht_belegt",
+    "nano": "traegt_nicht",
+    "issue": "spekulation",
+    "suggested": "keins",
+    "note": "„konkurrieren könnten“ ist spekulativ/bedingt und nennt keine gesicherte Konkurrenz."
+   },
+   {
+    "relation_id": 416,
+    "status": "belegt",
+    "judge": "teilweise",
+    "judge_fehler": "falsches_praedikat",
+    "nano": "teilweise",
+    "issue": "praedikat",
+    "suggested": "sonstiges",
+    "note": "Die Quote sagt nur, dass Volkswagen PowerCo SE gegründet hat, nicht eindeutig, dass PowerCo SE Volkswagen zugehört."
+   },
+   {
+    "relation_id": 426,
+    "status": "belegt",
+    "judge": "nein",
+    "judge_fehler": "falsche_richtung",
+    "nano": "traegt_nicht",
+    "issue": "richtung",
+    "suggested": "kooperiert_mit",
+    "note": "Die Quote beschreibt, dass ACC gemeinsam von Stellantis, Mercedes-Benz und TotalEnergies gegründet wurde—nicht dass ACC eine Beteiligung an TotalEnergies besitzt."
+   },
+   {
+    "relation_id": 443,
+    "status": "belegt",
+    "judge": "nein",
+    "judge_fehler": "falsches_praedikat",
+    "nano": "traegt_nicht",
+    "issue": "praedikat",
+    "suggested": "sonstiges",
+    "note": "Die Quote erwähnt, dass Tesla die 4680-Zelle entwickelt hat, aber keine Produktion durch Tesla bzw. eine aktuelle Herstellung."
+   }
+  ]
+ }
+}

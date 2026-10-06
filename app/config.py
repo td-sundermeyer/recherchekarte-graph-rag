@@ -38,6 +38,9 @@ class Settings:
     basic_auth_user: str = ""
     basic_auth_pass: str = ""
     require_auth: bool = False
+    verify: bool = True  # Gate 2 (inhaltliche Prüfung mit nano), 2026-10-05, VERIFY=0 schaltet ab
+    verify_model: str = "gpt-5.4-nano"
+    verify_reasoning_effort: str = "medium"  # Messung: low erkennt gute Kanten schlecht (docs/qualitaet.md)
     auto_resolve: bool = True  # beim Serverstart ungelöste Untersuchungen im Hintergrund zusammenführen
 
     @classmethod
@@ -70,6 +73,9 @@ class Settings:
             basic_auth_user=_env("BASIC_AUTH_USER", ""),
             basic_auth_pass=_env("BASIC_AUTH_PASS", ""),
             require_auth=_env("REQUIRE_AUTH", "0").lower() in ("1", "true", "yes", "on"),
+            verify=_env("VERIFY", "1" if d.verify else "0").lower() in ("1", "true", "yes", "on"),
+            verify_model=_env("VERIFY_MODEL", d.verify_model),
+            verify_reasoning_effort=_env("VERIFY_REASONING_EFFORT", d.verify_reasoning_effort),
             auto_resolve=_env("AUTO_RESOLVE", "1").lower() in ("1", "true", "yes", "on"),
         )
 

@@ -110,3 +110,24 @@ Beispiele aus den Rohdaten:
 Fazit: V4 verbessert die inhaltliche Treue in dieser Messung nicht, sondern verschlechtert sie. nano wählt unter V4 allgemeinere Subjekte (Xiaomi statt Xiaomi 17 Ultra) und leitet Beziehungen aus Namensbestandteilen ab, außerdem sind weniger Kanten `belegt_unscharf` und mehr `belegt`, ohne dass die Qualität dahinter steht. V4 wird deshalb nicht aktiviert, V3 bleibt Standard. Die Regeln lassen sich nur mit einem stärkeren Extraktionsmodell oder einer Prüfung nach der Extraktion erneut testen.
 
 Grenzen: Sehr kleine Stichprobe (20 und 18 Relationen, 12 Abschnitte aus drei Untersuchungen zu Halbleitern, Kameras und Batterien). Ein einziger Lauf, V3 stammt aus dem Lauf von Teil B und wurde nicht erneut extrahiert, die Streuung zwischen Läufen ist unbekannt. Der KI-Richter widersprach bei meiner Nachprüfung in etwa 18 % der Fälle, Unterschiede von wenigen Kanten liegen daher im Rauschen. 4 V4-Kanten sind unbewertet. Die Richtung des Ergebnisses ist trotzdem deutlich.
+
+
+## Gate 2: inhaltliche Prüfung mit nano (06.10.)
+**Ziel:** Das Evidenz-Gate garantiert nur, dass das Zitat wörtlich in der Quelle steht. Gate 2 prüft zusätzlich, ob das Zitat die Beziehung trägt (Prädikat, Richtung, Zeitbezug, Spekulation, richtige Entität). Umsetzung `app/verify.py`, Prompt `VERIFY_SYSTEM` (V-V1), bis zu 15 Kanten pro Aufruf, Modell gpt-5.4-nano.
+
+**Messung gegen den KI-Richter (gpt-5.4-mini, 33 Kanten aus `scripts/judge_result.json`, Skript `scripts/gate2_measure.py`):**
+
+| nano (reasoning medium) | Richter „nein“ (15) | Richter „ja“ (14) | Richter „teilweise“ (4) |
+|---|---|---|---|
+| trägt nicht | 13 | 0 | 1 |
+| teilweise | 1 | 1 | 2 |
+| trägt | 1 | 13 | 1 |
+
+- Schlechte Kanten erkannt (trägt nicht oder teilweise): 14 von 15 (93 %). Gute Kanten fälschlich als „trägt nicht“: 0 von 14.
+- Mit reasoning „low“ deutlich schwächer: 8 von 14 guten Kanten nur „teilweise“, 4 schlechte als „trägt“. Deshalb Standard „medium“.
+- Kosten: 0,87 Cent für 33 Kanten (medium), im Betrieb 2,3 bis 2,9 Cent je Untersuchung (Untersuchungen 35 und 28).
+- **Entscheidung:** eingebaut, Standard an (`VERIFY=1`). Das Gate bleibt deterministisch und unverändert; Gate 2 ist ein zusätzliches, als KI-Urteil gekennzeichnetes Merkmal.
+
+**Ergebnis im Betrieb:** Untersuchung 28: 66 trägt, 24 teilweise, 21 trägt nicht. Untersuchung 35: 36 / 23 / 26. Häufigste Gründe: Zeitbezug, Prädikat, falsche Entität, nicht ausgesagt, Spekulation.
+**Beispiel Demo-Pfad BMW und Volkswagen:** CATL liefert an BMW und an Volkswagen: beide „trägt“. Samsung SDI liefert an BMW: „teilweise“ (nur frühere Verträge, keine ausdrückliche Lieferung). Samsung SDI liefert an Volkswagen: „teilweise“ (Lieferung ab 2026, eher künftig als aktuell).
+**Grenzen:** 33 Kanten Stichprobe, Richter ist selbst ein Modell (ca. 18 % Widerspruch bei menschlicher Nachprüfung), nano ist nicht deterministisch.

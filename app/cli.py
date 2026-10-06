@@ -128,6 +128,25 @@ def cmd_resolve(a) -> int:
     return 0
 
 
+def cmd_verify(a) -> int:
+    from .verify import verify_investigation
+
+    if a.id == "all":
+        ids = [r["id"] for r in db.list_investigations() if r["status"] == "fertig"]
+    else:
+        ids = [int(a.id)]
+    total = 0.0
+    for i in ids:
+        r = verify_investigation(i, only_missing=not a.redo)
+        total += r["cost_usd"]
+        d = r["distribution"]
+        print(f"Untersuchung {i}: {r['checked']} von {r['pending']} Kanten geprüft: trägt {d['traegt']}, "
+              f"teilweise {d['teilweise']}, trägt nicht {d['traegt_nicht']}, fehlgeschlagen {r['failed']}, "
+              f"Kosten {r['cost_usd']:.5f} USD")
+    print(f"Gesamtkosten Prüfung: {total:.5f} USD")
+    return 0
+
+
 def cmd_extend(a) -> int:
     from .answer import TotalBudgetExceeded
     from .pipeline import extend_and_store
@@ -206,6 +225,11 @@ def main(argv: list[str] | None = None) -> int:
     rs.add_argument("-v", "--verbose", action="store_true", help="größte Merge-Gruppen ausgeben")
     rs.add_argument("--top", type=int, default=15)
     rs.set_defaults(fn=cmd_resolve)
+
+    vf = sub.add_parser("verify", help="Gate 2: Kanten inhaltlich prüfen (id oder all)")
+    vf.add_argument("id")
+    vf.add_argument("--redo", action="store_true", help="auch Kanten mit vorhandenem Urteil neu prüfen")
+    vf.set_defaults(fn=cmd_verify)
 
     ex = sub.add_parser("extend", help="Untersuchung um eine weitere Frage erweitern")
     ex.add_argument("id", type=int)
