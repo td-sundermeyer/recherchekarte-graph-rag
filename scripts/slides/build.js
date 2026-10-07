@@ -10,7 +10,7 @@ const { applyTheme } = require("./apply_theme.js");
 const ROOT = path.resolve(__dirname, "..", "..");
 const IMG = (f) => path.join(ROOT, "docs", "folien", "bilder", f);
 const SHOT = (f) => path.join(ROOT, "docs", "screenshots", f);
-const OUT = path.join(ROOT, "docs", "folien", process.env.OUT_NAME || "Recherchekarte_v2.pptx");
+const OUT = path.join(ROOT, "docs", "folien", process.env.OUT_NAME || "Recherchekarte_v3.pptx");
 
 // ---------- Marke ----------
 const K = {
@@ -138,35 +138,37 @@ Das Problem ist nicht, dass die Antwort falsch klingt, sondern dass man nicht si
 Roter Faden: Projekt 1 (Make) und 2 (n8n, PROVENANCE) folgten schon dem Prinzip keine Aussage ohne Beleg. Hier übertrage ich es auf Recherche, diesmal als eigener Code.`);
 }
 
+// ---------- 3b Die App ----------
+{
+  const s = content("Frage rein, belegte Karte raus");
+  kicker(s, "03", "Die App");
+  s.addShape(pres.shapes.RECTANGLE, { x: 0, y: 1.95, w: W, h: H - 1.95, fill: { color: K.mint }, line: { type: "none" } });
+  s.addImage(Object.assign(fit(SHOT("25_praesentationsmodus.png"), 1.0, 2.2, W - 2.0, 4.85), { shadow: shadow(), altText: "Die Recherchekarte mit dem Batterie-Netz" }));
+  s.addNotes(`Ein Blick auf das Ergebnis, bevor ich erkläre, wie es entsteht: Links die Untersuchungen, in der Mitte die Karte, oben die Kennzahlen, rechts Belege und Fragen.
+Frage war: Welche Batteriezellenhersteller beliefern VW, BMW, Mercedes-Benz und Tesla? Jede Linie ist eine Beziehung mit Quelle.`);
+}
+
 // ---------- 4 Pipeline ----------
 {
   const s = content("Eine feste Pipeline statt eines Agenten");
-  kicker(s, "03", "Lösung");
-  const st = [["Suche", "KI formuliert Anfragen, eigene Suchmaschine"], ["Seiten laden", "Haupttext extrahieren"],
-              ["Abschnitte", "nur passende Abschnitte weiter"], ["Extraktion", "Beziehungen mit wörtlichem Zitat"],
-              ["Zitat-Gate", "steht das Zitat wörtlich in der Quelle?"], ["Namen vereinen", "VW und Volkswagen werden ein Knoten"],
-              ["Inhalt prüfen", "zweite KI: trägt das Zitat?"], ["Karte und Fragen", "Netz, Pfade, Lagebild"]];
-  const x0 = 1.15, x1 = 12.2, step = (x1 - x0) / 7, ly = 3.55;
-  hline(s, x0, ly, x1 - x0, K.ink, 1);
-  st.forEach(([n, d], i) => {
-    const cx = x0 + i * step, gate = i === 4, r = gate ? 0.17 : 0.1;
-    s.addShape(pres.shapes.OVAL, { x: cx - r, y: ly - r, w: 2 * r, h: 2 * r, fill: { color: gate ? K.signal : K.green }, line: { type: "none" } });
-    mono(s, String(i + 1).padStart(2, "0"), { x: cx - 0.7, y: ly - 0.62, w: 1.4, h: 0.3, align: "center", fontSize: 11, color: gate ? K.signal : K.muted });
-    head(s, n, { x: cx - 0.78, y: ly + 0.35, w: 1.56, h: 0.6, fontSize: 15, align: "center" });
-    text(s, d, { x: cx - 0.74, y: ly + 0.95, w: 1.48, h: 1.0, fontSize: 12, align: "center", color: K.muted });
+  kicker(s, "04", "Lösung");
+  s.addImage(Object.assign(fit(IMG("pipeline_stationen.png"), MX, 1.95, 8.0, 4.8, "left"), { shadow: shadow(), altText: "Pipeline-Anzeige der App während einer Recherche" }));
+  const pts = [["8", "feste Schritte von der Frage zur Karte", K.ink], ["1", "Schritt ist reiner Code: das Zitat-Gate", K.signal], ["0", "Werkzeugwahl durch ein Modell", K.green]];
+  pts.forEach(([v, t, c], i) => {
+    const y = 1.95 + i * 1.6;
+    head(s, v, { x: 9.3, y, w: 3.3, h: 0.85, fontSize: 54, color: c });
+    text(s, t, { x: 9.3, y: y + 0.85, w: 3.3, h: 0.6, fontSize: 15, color: K.muted });
   });
-  mono(s, "REINER CODE, OHNE KI", { x: x0 + 4 * step - 1.2, y: ly - 1.05, w: 2.4, h: 0.3, align: "center", fontSize: 9, color: K.signal });
-  text(s, "Kein Modell wählt Werkzeuge. Das macht die Recherche günstiger, wiederholbar und prüfbar.",
-    { x: MX, y: 6.05, w: 11, h: 0.5, fontSize: 16, italic: true, color: K.muted });
-  s.addNotes(`Einmal von links nach rechts durch. Station 5 in Orange ist reiner Code: Das Zitat-Gate ist eine Funktion ohne KI, mit Tests. Die KI darf also nichts erfinden, was nicht wörtlich in der Quelle steht.
+  s.addNotes(`Das ist die Anzeige, die das Publikum gleich live sieht: acht Stationen von der Suche bis zur Karte.
+Station 5, das Zitat-Gate, ist reiner Code ohne KI, mit Tests. Die KI darf nichts erfinden, was nicht wörtlich in der Quelle steht.
 Namen vereinen arbeitet mit Regeln, einem kleinen Modell und einem Schutz im Code. Inhalt prüfen ist Gate 2, eine zweite KI.
-Kein Agent, sondern Pipeline. Kosten: 2 bis 7 Cent je Recherche. Dieselben Stationen sieht das Publikum gleich live in der App.`);
+Kein Agent, sondern Pipeline: günstiger, wiederholbar, prüfbar. Kosten: 2 bis 7 Cent je Recherche.`);
 }
 
 // ---------- 5 Zitat ----------
 {
   const s = pres.addSlide({ masterName: "NACHT" });
-  kicker(s, "04", "Beleg", true);
+  kicker(s, "05", "Beleg", true);
   head(s, "Jede Verbindung hängt an einem wörtlichen Zitat", { x: MX, y: 0.9, w: 11.5, h: 0.7, fontSize: 28, color: K.mint });
   const q = { fontFace: BODY, italic: true, color: K.paper };
   const hi = { fontFace: BODY, italic: false, bold: true, color: K.signalBright };
@@ -190,7 +192,7 @@ In der App springt „Quelle öffnen“ direkt zu dieser Stelle auf der Original
 // ---------- 6 Zwei Prüfungen ----------
 {
   const s = content("Belegt heißt nicht wahr. Eine zweite KI prüft");
-  kicker(s, "05", "Prüfung");
+  kicker(s, "06", "Prüfung");
   s.addShape(pres.shapes.RECTANGLE, { x: 7.25, y: 1.95, w: W - 7.25, h: H - 1.95, fill: { color: K.mint }, line: { type: "none" } });
   const a = fit(IMG("beleg_kante.png"), 7.75, 2.35, 2.45, 4.6), b = fit(IMG("beleg_gate2.png"), 10.4, 2.35, 2.45, 4.6);
   s.addImage(Object.assign(a, { shadow: shadow(), altText: "Beleg CATL liefert an BMW, Inhalt trägt" }));
@@ -208,17 +210,17 @@ Fachbegriff Automation Bias: Eine saubere Karte wirkt wahrer, als sie ist. Am En
 
 // ---------- 7 Netz ----------
 {
-  const s = content("Aus Inseln wird ein Netz");
-  kicker(s, "06", "Karte");
-  s.addImage(Object.assign(fit(IMG("netz_marke_hell.png"), 5.3, 1.25, 7.9, 6.1), { altText: "Kernnetz der Tiefen-Recherche" }));
-  head(s, "212", { x: MX, y: 2.15, w: 4.5, h: 1.2, fontSize: 80, color: K.ink });
-  text(s, "Verbindungen nach drei Rechercherunden, 14 Cent", { x: MX, y: 3.45, w: 4.2, h: 0.8, fontSize: 17 });
-  head(s, "95 %", { x: MX, y: 4.3, w: 4.5, h: 1.2, fontSize: 80, color: K.green });
-  text(s, "der Firmen hängen in einem einzigen Netz", { x: MX, y: 5.6, w: 4.2, h: 0.8, fontSize: 17 });
-  s.addNotes(`Beim ersten Live-Test zerfiel die Karte in kleine Inseln, weil dieselbe Firma unter mehreren Namen auftauchte (VW, Volkswagen, Volkswagen-Konzern). Ohne Zusammenführung gibt es keine Pfade.
+  const s = content("Drei Runden Recherche, ein Netz");
+  kicker(s, "07", "Karte");
+  s.addImage(Object.assign(fit(IMG("netz_app.png"), MX, 1.95, 7.8, 4.8, "left"), { shadow: shadow(), altText: "Zeitraffer der Karte in der App" }));
+  head(s, "212", { x: 9.1, y: 2.0, w: 3.6, h: 1.05, fontSize: 66, color: K.ink });
+  text(s, "Verbindungen für 14 Cent", { x: 9.1, y: 3.1, w: 3.6, h: 0.5, fontSize: 16, color: K.muted });
+  head(s, "95 %", { x: 9.1, y: 4.0, w: 3.6, h: 1.05, fontSize: 66, color: K.green });
+  text(s, "der Firmen in einem Netz", { x: 9.1, y: 5.1, w: 3.6, h: 0.5, fontSize: 16, color: K.muted });
+  s.addNotes(`Bild: der Zeitraffer in der App. Jede Runde recherchiert gezielt bei den zentralen Firmen weiter, neue Kanten leuchten auf.
+Beim ersten Live-Test zerfiel die Karte in Inseln, weil dieselbe Firma unter mehreren Namen auftauchte (VW, Volkswagen, Volkswagen-Konzern). Ohne Zusammenführung keine Pfade.
 Lösung: Regeln, dann ein kleines Modell, dann ein Schutz im Code, weil der Prompt allein in 2 von 10 Läufen falsch zusammenführte.
-Tiefe Recherche: Nach dem ersten Lauf sucht die App automatisch bei den zentralen Firmen weiter. 212 Kanten, 94,8 % im größten Netz, 13,7 Cent.
-Ehrlich: Die Zusammenführung allein bewegte die Vernetzung wenig (72,7 auf 75,7 %), den Sprung bringen die Erweiterungsrunden.`);
+Zahlen: 212 Kanten, 94,8 % im größten Netz, 13,7 Cent. Ehrlich: Die Zusammenführung allein bewegte die Vernetzung wenig, den Sprung bringen die Erweiterungsrunden.`);
 }
 
 // ---------- 8 Demo ----------
@@ -243,28 +245,24 @@ Wenn etwas hakt: Reservefolien am Ende oder lokal starten (Spickzettel).`);
 
 // ---------- 9 Lagebild ----------
 {
-  const s = content("Vom Netz zum Lagebild");
-  kicker(s, "07", "Für die Beratung");
-  s.addImage(Object.assign(fit(IMG("lagebild.png"), MX, 1.95, 7.5, 4.75, "left"), { shadow: shadow(), altText: "Lagebild mit hervorgehobenen Belegen" }));
-  const pts = [["Antwort zuerst", "Die Überschrift beantwortet die Frage direkt."],
-               ["Belege per Klick", "Jede Kernaussage hebt ihre Kanten auf der Karte hervor."],
-               ["Belegpflicht im Code", "Aussagen ohne passende geprüfte Kante werden verworfen."]];
-  pts.forEach(([h, t], i) => {
-    const y = 2.05 + i * 1.45;
-    mono(s, String(i + 1).padStart(2, "0"), { x: 8.75, y, w: 0.6, h: 0.3, color: K.signal, fontSize: 11 });
-    head(s, h, { x: 9.35, y: y - 0.05, w: 3.3, h: 0.45, fontSize: 18 });
-    text(s, t, { x: 9.35, y: y + 0.42, w: 3.3, h: 0.9, fontSize: 14, color: K.muted });
+  const s = content("Ein Klick: Lagebild mit Belegen");
+  kicker(s, "08", "Für die Beratung");
+  s.addImage(Object.assign(fit(IMG("lagebild.png"), MX, 1.95, 8.3, 4.8, "left"), { shadow: shadow(), altText: "Lagebild mit hervorgehobenen Belegen" }));
+  [["Antwort zuerst", K.ink], ["Belege per Klick", K.ink], ["Ohne Beleg verworfen", K.signal]].forEach(([h, c], i) => {
+    const y = 2.15 + i * 1.25;
+    mono(s, String(i + 1).padStart(2, "0"), { x: 9.6, y: y + 0.08, w: 0.6, h: 0.3, color: K.signal, fontSize: 11 });
+    head(s, h, { x: 10.2, y, w: 2.5, h: 0.9, fontSize: 20, color: c });
   });
-  mono(s, "CA. 1 CENT JE LAGEBILD", { x: 9.35, y: 6.35, w: 3.3, h: 0.3, fontSize: 9, color: K.faint });
-  s.addNotes(`Der Schritt von der Karte zur Entscheidungsvorlage, wie man sie in einer Beratung braucht.
-Prinzip wie beim Gate: Das Modell formuliert, der Code prüft. Eine Aussage zählt nur mit Verweis auf eine geprüfte Kante, deren Firmen im Satz vorkommen.
-Beispiel Tiefen-Demo: Tesla hat die breiteste Lieferbasis, Samsung SDI verbindet BMW, Mercedes-Benz und Volkswagen. Lücke: keine Beteiligung von Tesla an einem Zellhersteller in den Quellen gefunden.`);
+  mono(s, "CA. 1 CENT JE LAGEBILD", { x: 9.6, y: 6.2, w: 3, h: 0.3, fontSize: 9, color: K.faint });
+  s.addNotes(`Der Schritt von der Karte zur Entscheidungsvorlage, wie man sie in einer Beratung braucht: Überschrift, Kernaussagen, Schlüsselakteure, Lücken.
+Prinzip wie beim Gate: Das Modell formuliert, der Code prüft. Eine Aussage zählt nur mit Verweis auf eine geprüfte Kante, deren Firmen im Satz vorkommen. Sonst wird sie verworfen.
+Im Bild: „Belege zeigen“ bei Kernaussage 1 hebt genau diese Kanten hervor.`);
 }
 
 // ---------- 10 Ergebnis ----------
 {
   const s = content("Der Graph findet Umwege, die RAG übersieht");
-  kicker(s, "08", "Ergebnis zur Leitfrage");
+  kicker(s, "09", "Ergebnis zur Leitfrage");
   const N = { BMW: [1.9, 4.0], VW: [6.1, 4.0], CATL: [4.0, 2.55], SDI: [4.0, 5.45] };
   const r = 0.2;
   const edge = (a, b, color = K.ink) => {
@@ -307,7 +305,7 @@ Zahlen: V2 (6 Fragen) Graph 4/2/0, RAG 3/2/1. V3: Graph 3/2/1, RAG 2/3/1. Gut ge
 // ---------- 11 Prompting ----------
 {
   const s = content("Jede Prompt-Änderung gemessen, nicht geraten");
-  kicker(s, "09", "Prompting");
+  kicker(s, "10", "Prompting");
   const ms = [["V2", "Aufzählungen sind keine Beziehung", "7 auf 0", "Aufzählungskanten", K.green],
               ["V3", "Zeitbezug heißt: besteht noch", "2 von 2", "Testfälle korrekt", K.green],
               ["V4", "Mehr Regeln gegen Spekulation", "30 %", "statt 64 % getragen. Verworfen", K.signal],
@@ -322,8 +320,8 @@ Zahlen: V2 (6 Fragen) Graph 4/2/0, RAG 3/2/1. V3: Graph 3/2/1, RAG 2/3/1. Gut ge
     head(s, m, { x, y: 3.75, w: cw - 0.3, h: 0.8, fontSize: 40, color: c });
     text(s, l, { x, y: 4.6, w: cw - 0.35, h: 0.7, fontSize: 14, color: K.muted });
   });
-  text(s, [{ text: "Über 20 Versionen in fünf Prompt-Familien. ", options: { bold: true } },
-           { text: "Mehr Regeltext macht kleine Modelle nicht besser. Was ein Prompt nicht stabil hält, gehört in den Code." }],
+  text(s, [{ text: "Lehre: ", options: { bold: true } },
+           { text: "Mehr Regeln machen kleine Modelle nicht besser. Messen statt raten." }],
     { x: MX, y: 5.85, w: 11.9, h: 0.8, fontSize: 16, color: K.ink });
   s.addNotes(`Familien: Extraktion, Suche, Antwort, Zusammenführung, Prüfung, dazu das Lagebild. Hier nur die Extraktion als Beispiel.
 V4 war gut gemeint, mehr Regeln gegen Spekulation, und wurde messbar schlechter. Lehre: messen statt raten.
@@ -334,98 +332,95 @@ Weitere Beispiele: Suche S-V1 auf S-V2 (Kamerasensoren 6 auf 50 Kanten), Antwort
 // ---------- 12 Werkzeuge und Begriffe ----------
 {
   const s = content("Werkzeuge und Fachbegriffe");
-  kicker(s, "10", "Kursbezug");
+  kicker(s, "11", "Kursbezug");
   mono(s, "WERKZEUGE", { x: MX, y: 2.0, w: 4, h: 0.3, color: K.green });
-  const tools = [["Claude", "Konzept und Bauplan"], ["Claude Code", "Bauen mit Unteragenten, Tests"], ["ChatGPT", "Vergleich ohne Quellen"],
-                 ["NotebookLM", "Vergleich: Quellen-RAG, Mindmap"], ["Perplexity", "Vergleich: Websuche mit Quellen"], ["OpenAI API", "nano, mini, Embeddings"]];
+  const tools = [["Claude", "Konzept"], ["Claude Code", "Bauen und Testen"], ["ChatGPT", "Vergleich ohne Quellen"],
+                 ["NotebookLM", "Vergleich: Quellen-RAG"], ["Perplexity", "Vergleich: Websuche"]];
   tools.forEach(([n, d], i) => {
-    const y = 2.4 + i * 0.55;
+    const y = 2.45 + i * 0.66;
     hline(s, MX, y, 5.5);
-    head(s, n, { x: MX, y: y + 0.11, w: 2.1, h: 0.4, fontSize: 15 });
-    text(s, d, { x: 2.85, y: y + 0.12, w: 3.35, h: 0.4, fontSize: 13, color: K.muted });
+    head(s, n, { x: MX, y: y + 0.15, w: 2.3, h: 0.4, fontSize: 18 });
+    text(s, d, { x: 3.1, y: y + 0.17, w: 3.1, h: 0.4, fontSize: 15, color: K.muted });
   });
-  hline(s, MX, 2.4 + 6 * 0.55, 5.5);
-  text(s, [todo("Zuordnung zu den drei Kursbereichen")], { x: MX, y: 5.95, w: 5.5, h: 0.4, fontSize: 13 });
-  mono(s, "FACHBEGRIFFE, WO SIE IM PROJEKT STECKEN", { x: 7.0, y: 2.0, w: 5.6, h: 0.3, color: K.green });
-  const terms = [["RAG", "Modus „Textstellen suchen“"], ["Graphgestützte RAG", "Modus „Dem Netz folgen“, Pfade"],
-                 ["Embedding", "Vorfilter, Vektorsuche"], ["Structured Output", "Extraktion als JSON-Schema"],
-                 ["Halluzination", "Zitat-Gate gegen erfundene Zitate"], ["Selection Bias", "die Suche bestimmt die Karte"],
-                 ["Automation Bias", "Gate 2, Mensch bestätigt"]];
+  hline(s, MX, 2.45 + 5 * 0.66, 5.5);
+  text(s, [todo("Zuordnung zu den drei Kursbereichen")], { x: MX, y: 6.0, w: 5.5, h: 0.4, fontSize: 13 });
+  mono(s, "FACHBEGRIFFE", { x: 7.0, y: 2.0, w: 5.6, h: 0.3, color: K.green });
+  const terms = [["RAG", "Textstellen suchen"], ["Graphgestützte RAG", "dem Netz folgen"], ["Structured Output", "Extraktion als Schema"],
+                 ["Halluzination", "Zitat-Gate dagegen"], ["Bias", "Selection und Automation"]];
   terms.forEach(([n, d], i) => {
-    const y = 2.4 + i * 0.5;
+    const y = 2.45 + i * 0.66;
     hline(s, 7.0, y, 5.63);
-    mono(s, n.toUpperCase(), { x: 7.0, y: y + 0.13, w: 2.55, h: 0.3, fontSize: 10, color: K.ink, charSpacing: 1 });
-    text(s, d, { x: 9.6, y: y + 0.1, w: 3.05, h: 0.38, fontSize: 13, color: K.muted });
+    head(s, n, { x: 7.0, y: y + 0.15, w: 2.9, h: 0.4, fontSize: 18 });
+    text(s, d, { x: 9.95, y: y + 0.17, w: 2.7, h: 0.4, fontSize: 15, color: K.muted });
   });
-  hline(s, 7.0, 2.4 + 7 * 0.5, 5.63);
-  s.addNotes(`Mindestens fünf Kurstools aus drei Bereichen. [Dorian: Kursbereiche einsetzen.]
-Begriffsdisziplin: „graphgestützte RAG“, nicht Microsoft GraphRAG. Kein eigenes Modell trainiert, nur Prompts, Schemas und Code. Claude Code mit Unteragenten nur beim Bauen, die App selbst ist kein Agent.
-Zu Claude Code: Hauptsitzung plant und prüft, Unteragenten schreiben Code und Tests. Jede Aussage eines Unteragenten wurde nachgeprüft (Beispiel: falscher API-Parameter; ein Unteragent beendete alle Python-Prozesse, daraufhin Regel).`);
+  hline(s, 7.0, 2.45 + 5 * 0.66, 5.63);
+  s.addNotes(`Mindestens fünf Kurstools aus drei Bereichen. [Dorian: Kursbereiche einsetzen.] Dazu im Projekt: OpenAI API (nano, mini, Embeddings).
+Weitere Begriffe bei Bedarf: Embedding und Vektor (Vorfilter, Vektorsuche), Kontextfenster (Abschnitte, gedeckelter Kontext), Inferenz (jeder Modellaufruf kostet).
+Begriffsdisziplin: „graphgestützte RAG“, nicht Microsoft GraphRAG. Kein eigenes Modell trainiert. Claude Code mit Unteragenten nur beim Bauen, die App selbst ist kein Agent.`);
 }
 
 // ---------- 13 Grenzen ----------
 {
   const s = content("Die Karte zeigt, was die Quellen hergeben");
-  kicker(s, "11", "Grenzen und Biases");
-  const g = [["Selection Bias", "Die Suche bestimmt die Karte. Andere Suchbegriffe, andere Karte."],
-             ["Automation Bias", "Eine saubere Karte wirkt wahrer, als sie ist. Deshalb Gate 2 und Entscheidung durch den Menschen."],
-             ["Lücken der Extraktion", "Was nicht als Kante erkannt wird, findet kein Pfad. Keine Verbindung auf der Karte heißt nicht keine Verbindung."],
-             ["Datenschutz", "Server in der EU, aber Textabschnitte gehen an die OpenAI-API in den USA. Deshalb nur öffentliche Quellen."]];
+  kicker(s, "12", "Grenzen und Biases");
+  const g = [["Selection Bias", "Andere Suche, andere Karte."],
+             ["Automation Bias", "Eine saubere Karte wirkt wahrer, als sie ist."],
+             ["Lücken der Extraktion", "Keine Kante heißt nicht keine Verbindung."],
+             ["Datenschutz", "Textabschnitte gehen an eine US-API."]];
   g.forEach(([h, t], i) => {
-    const x = MX + (i % 2) * 6.25, y = 2.05 + Math.floor(i / 2) * 2.2;
+    const x = MX + (i % 2) * 6.25, y = 2.1 + Math.floor(i / 2) * 2.1;
     hline(s, x, y, 5.65, K.ink, 1);
-    mono(s, String(i + 1).padStart(2, "0"), { x, y: y + 0.25, w: 0.6, h: 0.3, color: K.signal, fontSize: 11 });
-    head(s, h, { x: x + 0.65, y: y + 0.2, w: 4.9, h: 0.45, fontSize: 20 });
-    text(s, t, { x: x + 0.65, y: y + 0.75, w: 4.9, h: 1.2, fontSize: 15, color: K.muted });
+    mono(s, String(i + 1).padStart(2, "0"), { x, y: y + 0.3, w: 0.6, h: 0.3, color: K.signal, fontSize: 11 });
+    head(s, h, { x: x + 0.65, y: y + 0.22, w: 4.9, h: 0.5, fontSize: 22 });
+    text(s, t, { x: x + 0.65, y: y + 0.85, w: 4.9, h: 0.6, fontSize: 18, color: K.muted });
   });
-  s.addNotes(`Konkrete Beispiele: Tesla und EVE Energy, der Vertrag steht im Text, aber nicht als Kante. Tesla und GM: im Text über CATL verbunden, auf der Karte nicht.
-Die Bewertung RAG gegen Graph macht eine KI, stichprobenartig gegengeprüft (der Richter widersprach bei Nachprüfung in etwa 18 % der Fälle).
-Gate 2 urteilt nicht ganz stabil: dieselbe Kante bekam in zwei Läufen unterschiedliche Urteile.
-Für vertrauliche Daten bräuchte es ein lokales oder EU-gehostetes Modell, nicht umgesetzt.`);
+  s.addNotes(`Selection Bias: Die Suche bestimmt, welche Quellen gelesen werden. Vom Modell ergänzte Namen werden im Code gestrichen, ein Rest bleibt.
+Automation Bias: „Belegt“ heißt nur, das Zitat existiert. Deshalb Gate 2 und die Entscheidung durch den Menschen.
+Lücken: Tesla und EVE Energy, der Vertrag steht im Text, aber nicht als Kante. Tesla und GM: im Text über CATL verbunden, auf der Karte nicht.
+Datenschutz: Server in der EU (Hetzner), Modellaufrufe an die OpenAI-API in den USA. Deshalb nur öffentliche Quellen.
+Außerdem: Die Bewertung RAG gegen Graph macht eine KI (Richter widersprach bei Nachprüfung in etwa 18 % der Fälle). Gate 2 urteilt nicht ganz stabil.`);
 }
 
 // ---------- 14 Anwendung ----------
 {
   const s = content("Schneller zur prüfbaren Übersicht");
-  kicker(s, "12", "Anwendung und Einordnung");
-  const u = [["Lieferantenrisiko", "Wer beliefert wen, welche Verbindung hängt an einem einzigen Dritten?"],
-             ["Wettbewerbsanalyse", "Konkurrenz, Kooperationen und Technologien als Netz statt Fließtext."],
-             ["Due Diligence", "Beteiligungen und Konzernstruktur mit Quelle zu jeder Verbindung."]];
+  kicker(s, "13", "Anwendung und Einordnung");
+  const u = [["Lieferantenrisiko", "Wer hängt an wem?"], ["Wettbewerb", "Wer arbeitet mit wem?"], ["Due Diligence", "Wem gehört was?"]];
   const cw = (W - 2 * MX) / 3;
   u.forEach(([h, t], i) => {
     const x = MX + i * cw;
     hline(s, x, 2.05, cw - 0.4, K.ink, 1);
     mono(s, String(i + 1).padStart(2, "0"), { x, y: 2.3, w: 0.6, h: 0.3, color: K.signal, fontSize: 11 });
-    head(s, h, { x, y: 2.7, w: cw - 0.5, h: 0.45, fontSize: 20 });
-    text(s, t, { x, y: 3.25, w: cw - 0.6, h: 1.1, fontSize: 15, color: K.muted });
+    head(s, h, { x, y: 2.7, w: cw - 0.5, h: 0.5, fontSize: 24 });
+    text(s, t, { x, y: 3.3, w: cw - 0.6, h: 0.6, fontSize: 18, italic: true, color: K.muted });
   });
-  s.addShape(pres.shapes.RECTANGLE, { x: 0, y: 4.75, w: W, h: 1.95, fill: { color: K.mint }, line: { type: "none" } });
-  const st = [["2 bis 7 Cent", "je Recherche"], ["≈ 2 $", "Modellkosten der ganzen Entwicklung"], ["Pipeline", "Modell, Plattform, Werkzeug, Infrastruktur, kein Agent"]];
+  s.addShape(pres.shapes.RECTANGLE, { x: 0, y: 4.6, w: W, h: 2.1, fill: { color: K.mint }, line: { type: "none" } });
+  const st = [["2 bis 7 Cent", "je Recherche"], ["≈ 2 $", "Modellkosten der Entwicklung"], ["Pipeline", "kein Agent"]];
   st.forEach(([v, l], i) => {
     const x = MX + i * cw;
-    head(s, v, { x, y: 5.0, w: cw - 0.4, h: 0.75, fontSize: 36, color: K.deep });
-    text(s, l, { x, y: 5.8, w: cw - 0.6, h: 0.7, fontSize: 14, color: K.ink });
+    head(s, v, { x, y: 4.95, w: cw - 0.4, h: 0.8, fontSize: 40, color: K.deep });
+    text(s, l, { x, y: 5.8, w: cw - 0.6, h: 0.5, fontSize: 16, color: K.ink });
   });
-  s.addNotes(`Der Wert liegt in der Zeit bis zur ersten prüfbaren Übersicht, nicht darin, dass die Karte vollständig wäre. Voraussetzung: Ein Mensch bestätigt oder verwirft Kanten.
-[Dorian: Realitätsnähe der Szenarien bewerten, ggf. eigenes Beispiel aus Beratungssicht.]
-Fünf Ebenen: Modell (gpt-5.4-nano, -mini, Embeddings), Plattform (OpenAI Responses API), Werkzeug (Recherchekarte), Infrastruktur (Hetzner, Coolify, SearXNG, SQLite). Ausdrücklich kein Agent.
-Datenschutzampel grün, weil nur öffentliche Quellen. [Dorian: KI-Kompass aus dem Kurs einsetzen.]
-Kosten: knapp 2 USD für über 1.500 Modellaufrufe, Claude Code nicht eingerechnet. Bremsen: 0,25 USD je Recherche, 0,05 USD je Frage, 5 USD gesamt.`);
+  s.addNotes(`Lieferantenrisiko: Wer beliefert wen, welche Verbindung hängt an einem einzigen Dritten? Wettbewerb: Konkurrenz, Kooperationen, Technologien. Due Diligence: Beteiligungen und Konzernstruktur, mit Quelle zu jeder Verbindung.
+Der Wert liegt in der Zeit bis zur ersten prüfbaren Übersicht, nicht darin, dass die Karte vollständig wäre. Ein Mensch bestätigt oder verwirft Kanten.
+[Dorian: Realitätsnähe bewerten, ggf. eigenes Beispiel aus Beratungssicht.]
+Fünf Ebenen: Modell (gpt-5.4-nano, -mini), Plattform (OpenAI Responses API), Werkzeug (Recherchekarte), Infrastruktur (Hetzner, Coolify, SearXNG, SQLite). Datenschutzampel grün, weil nur öffentliche Quellen. [Dorian: KI-Kompass einsetzen.]
+Kosten: knapp 2 USD für über 1.500 Modellaufrufe, Claude Code nicht eingerechnet.`);
 }
 
 // ---------- 15 Fazit ----------
 {
   const s = pres.addSlide({ masterName: "DUNKEL" });
-  kicker(s, "13", "Fazit", true);
+  kicker(s, "14", "Fazit", true);
   head(s, "Was ich mitnehme", { x: MX, y: 0.9, w: 11, h: 0.9, fontSize: 40, color: K.plane });
   mono(s, "ANTWORT AUF DIE LEITFRAGE", { x: MX, y: 2.2, w: 6, h: 0.3, color: K.mint });
-  text(s, "Graphgestützte Suche lohnt sich bei Verbindungen über Dritte und gemeinsame Lieferanten. Bei Einzelfakten ist sie nur Aufwand. Sie ist nur so gut wie die Extraktion.",
+  text(s, "Der Graph lohnt sich, wenn Verbindungen über Dritte laufen. Bei Einzelfakten reicht RAG.",
     { x: MX, y: 2.6, w: 6.6, h: 1.6, fontSize: 18, color: K.paper, lineSpacingMultiple: 1.2 });
   mono(s, "WAS ICH GELERNT HABE", { x: MX, y: 4.4, w: 6, h: 0.3, color: K.mint });
   text(s, [{ text: "[Dorian: 2 bis 3 Sätze zur eigenen Lernentwicklung, Leitfragen in den Notizen]", options: { color: K.signalBright, italic: true } }],
     { x: MX, y: 4.8, w: 6.6, h: 1.0, fontSize: 18 });
   mono(s, "NÄCHSTE SCHRITTE", { x: 8.3, y: 2.2, w: 4.3, h: 0.3, color: K.mint });
-  ["Bewertung durch Menschen statt durch eine KI", "Fehlende Kanten gezielt nachziehen", "Lokales Modell für vertrauliche Daten"]
+  ["Bewertung durch Menschen", "Fehlende Kanten nachziehen", "Lokales Modell für vertrauliche Daten"]
     .forEach((t, i) => {
       mono(s, String(i + 1).padStart(2, "0"), { x: 8.3, y: 2.68 + i * 0.85, w: 0.5, h: 0.3, color: K.signalBright, fontSize: 11 });
       text(s, t, { x: 8.85, y: 2.62 + i * 0.85, w: 3.8, h: 0.75, fontSize: 16, color: K.paper });
