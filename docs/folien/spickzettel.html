@@ -12,18 +12,18 @@
   :root { --ink:#17201c; --paper:#efeee9; --green:#087a55; --signal:#c8552f; --muted:#5b655f; --rule:#cfcec6; --mint:#ddebe4; }
   @page { size: A4; margin: 12mm 13mm; }
   * { box-sizing: border-box; }
-  body { margin:0; font-family:"Source Serif 4", Georgia, serif; font-size:9.6pt; line-height:1.32; color:var(--ink); background:#fff; }
+  body { margin:0; font-family:"Source Serif 4", Georgia, serif; font-size:9.2pt; line-height:1.28; color:var(--ink); background:#fff; }
   h1 { font-family:"Bricolage Grotesque", sans-serif; font-size:19pt; margin:0 0 1mm; letter-spacing:-.01em; }
   h2 { font-family:"Bricolage Grotesque", sans-serif; font-size:11.5pt; margin:4mm 0 1.5mm; }
   .k { font-family:"JetBrains Mono", monospace; font-size:7.2pt; letter-spacing:.08em; text-transform:uppercase; color:var(--green); }
   .k b { color:var(--signal); font-weight:400; }
   .sub { color:var(--muted); margin:0 0 3mm; }
   table { width:100%; border-collapse:collapse; }
-  td, th { text-align:left; vertical-align:top; padding:1.1mm 1.5mm 1.1mm 0; border-bottom:.6pt solid var(--rule); }
+  td, th { text-align:left; vertical-align:top; padding:0.75mm 1.5mm 0.75mm 0; border-bottom:.6pt solid var(--rule); }
   th { font-family:"JetBrains Mono", monospace; font-size:7pt; font-weight:400; letter-spacing:.06em; text-transform:uppercase; color:var(--green); border-bottom:.8pt solid var(--ink); }
   .t { font-family:"JetBrains Mono", monospace; font-size:8pt; white-space:nowrap; color:var(--signal); width:13mm; }
   .n { font-family:"JetBrains Mono", monospace; font-size:8pt; color:var(--muted); width:7mm; }
-  .demo td { padding-top:1.5mm; padding-bottom:1.5mm; }
+  .demo td { padding-top:1.1mm; padding-bottom:1.1mm; }
   .box { background:var(--mint); padding:2.5mm 3mm; margin:2.5mm 0; }
   .warn { color:var(--signal); font-weight:700; }
   .say { font-style:italic; }
@@ -40,31 +40,33 @@
 <section class="page">
   <div class="k"><b>Fr 09.10.</b> · Abschlussprojekt KI-Analyst · 20 Minuten inkl. 3 Minuten Fragen</div>
   <h1>Spickzettel Recherchekarte</h1>
-  <p class="sub">Datei: docs/folien/Recherchekarte_v3.pptx · Live: recherche.td-sundermeyer.de · Referentenansicht: Alt+F5</p>
+  <p class="sub">Datei: docs/folien/Recherchekarte_v4.pptx · Live: recherche.td-sundermeyer.de · Referentenansicht: Alt+F5</p>
 
   <div class="box"><span class="k">Vorher</span><br>
-    Präsentation öffnen, App im Browser eingeloggt, große Karte offen (oben in der Liste, 212 Kanten), Strg+F5, in der App Taste <b>P</b> (Präsentationsmodus), Lagebild einmal geöffnet (dann kommt es morgen sofort), Handy lautlos.</div>
+    Präsentation öffnen, App im Browser eingeloggt, große Karte offen (oben in der Liste, 212 Verbindungen), Strg+F5, in der App Taste <b>P</b> (Präsentationsmodus), Lagebild einmal geöffnet (dann kommt es morgen sofort), Handy lautlos.</div>
 
   <h2>Ablauf</h2>
   <table>
     <tr><th>Bis</th><th>Nr</th><th>Folie</th><th>Kernsatz</th></tr>
-    <tr><td class="t">0:30</td><td class="n">1</td><td>Titel</td><td>Aus Webquellen eine Beziehungskarte, jede Verbindung mit Zitat.</td></tr>
-    <tr><td class="t">1:30</td><td class="n">2</td><td>Problem</td><td>Nur ein Drittel gedeckt, 3 von 5 Links tot. Man sieht nicht, worauf etwas beruht.</td></tr>
-    <tr><td class="t">2:00</td><td class="n">3</td><td>Leitfrage</td><td>Vorlesen. Roter Faden: keine Aussage ohne Beleg.</td></tr>
-    <tr><td class="t">2:30</td><td class="n">4</td><td>Die App</td><td>Frage rein, belegte Karte raus.</td></tr>
-    <tr><td class="t">3:45</td><td class="n">5</td><td>Pipeline</td><td>8 feste Schritte, kein Agent. Schritt 5 ist reiner Code.</td></tr>
-    <tr><td class="t">4:45</td><td class="n">6</td><td>Zitat</td><td>Gate 1: Zitat steht wörtlich in der Quelle.</td></tr>
-    <tr><td class="t">5:45</td><td class="n">7</td><td>Prüfung</td><td>Belegt heißt nicht wahr. Gate 2: 14 von 15 erkannt. Mensch entscheidet.</td></tr>
-    <tr><td class="t">6:45</td><td class="n">8</td><td>Netz</td><td>Erst Inseln, dann zusammengeführt. 212 Verbindungen, 14 Cent.</td></tr>
-    <tr><td class="t">10:45</td><td class="n">9</td><td><b>Live-Demo</b></td><td>siehe unten, 4 Minuten</td></tr>
-    <tr><td class="t">11:45</td><td class="n">10</td><td>Ergebnis</td><td>Graph findet Umwege, einfaches RAG nicht. Einzelfakten: gleich gut, teurer.</td></tr>
-    <tr><td class="t">12:45</td><td class="n">11</td><td>Vergleich</td><td>Alle finden CATL. ChatGPT stark. Unterschied: Beleg je Verbindung.</td></tr>
-    <tr><td class="t">13:30</td><td class="n">12</td><td>Baum und Netz</td><td>Mindmap zeigt CATL viermal getrennt, die Karte einmal.</td></tr>
-    <tr><td class="t">14:15</td><td class="n">13</td><td>Prompting</td><td>V4 schlechter, V5 besser. Messen statt raten.</td></tr>
-    <tr><td class="t">14:45</td><td class="n">14</td><td>Werkzeuge</td><td>Drei Bereiche: KI-Assistenten, Automatisierung, Recherche.</td></tr>
-    <tr><td class="t">15:30</td><td class="n">15</td><td>Grenzen</td><td>Selection, Automation Bias, Lücken, Datenschutz. Betrieb: Login, Kostenbremsen.</td></tr>
-    <tr><td class="t">16:00</td><td class="n">16</td><td>Anwendung</td><td>Lieferantenrisiko, Wettbewerb, Due Diligence.</td></tr>
-    <tr><td class="t">17:00</td><td class="n">17</td><td>Fazit</td><td>Antwort in einem Satz, Lernentwicklung, Danke.</td></tr>
+    <tr><td class="t">0:20</td><td class="n">1</td><td>Titel</td><td>Web-Recherche wird zur Karte, jede Verbindung mit Zitat.</td></tr>
+    <tr><td class="t">1:20</td><td class="n">2</td><td>Problem</td><td>Selbst gemessen: nur ein Drittel belegbar, 3 von 5 Links tot.</td></tr>
+    <tr><td class="t">1:50</td><td class="n">3</td><td>Leitfrage</td><td>Vorlesen. Einfach gesagt: Netz speichern oder nur Texte suchen?</td></tr>
+    <tr><td class="t">2:20</td><td class="n">4</td><td>Die App</td><td>Frage stellen, Karte ansehen, Belege prüfen.</td></tr>
+    <tr><td class="t">3:20</td><td class="n">5</td><td>Pipeline</td><td>Die KI liest, der Code prüft. Kein Agent.</td></tr>
+    <tr><td class="t">4:10</td><td class="n">6</td><td>Zitat</td><td>CATL liefert an BMW, Zitat Wort für Wort in der Quelle.</td></tr>
+    <tr><td class="t">5:10</td><td class="n">7</td><td>Prüfung</td><td>Echtes Zitat ist kein Beweis. Zweite KI: 14 von 15 erkannt.</td></tr>
+    <tr><td class="t">6:00</td><td class="n">8</td><td>Netz</td><td>VW, Volkswagen, Volkswagen AG werden ein Punkt. 212 Verbindungen.</td></tr>
+    <tr><td class="t">10:00</td><td class="n">9</td><td><b>Live-Demo</b></td><td>siehe unten, 4 Minuten</td></tr>
+    <tr><td class="t">11:00</td><td class="n">10</td><td>Ergebnis</td><td>Graph findet den Umweg über CATL und Samsung SDI, einfaches RAG nicht.</td></tr>
+    <tr><td class="t">12:00</td><td class="n">11</td><td>Vergleich</td><td>Alle finden CATL. Beleg je Verbindung nur bei der Karte.</td></tr>
+    <tr><td class="t">12:40</td><td class="n">12</td><td>Baum und Netz</td><td>Mindmap zeigt CATL viermal, die Karte einmal.</td></tr>
+    <tr><td class="t">13:30</td><td class="n">13</td><td>Prompting</td><td>Drei Änderungen: 7 auf 0, schlechter und verworfen, 22 auf 7.</td></tr>
+    <tr><td class="t">14:00</td><td class="n">14</td><td>Werkzeuge</td><td>Sechs Kurswerkzeuge aus drei Bereichen.</td></tr>
+    <tr><td class="t">14:50</td><td class="n">15</td><td>Grenzen</td><td>Selection, Automation Bias, Lücken, Datenschutz, je mit Gegenmittel.</td></tr>
+    <tr><td class="t">15:30</td><td class="n">16</td><td>Sicherheit</td><td>Inhalt: Gate, KI-Prüfung, Mensch. Betrieb: Login, Kostenbremsen, Tests.</td></tr>
+    <tr><td class="t">16:00</td><td class="n">17</td><td>Anwendung</td><td>Lieferantenrisiko, Wettbewerb, Due Diligence.</td></tr>
+    <tr><td class="t">16:50</td><td class="n">18</td><td>Fazit</td><td>Antwort auf die Leitfrage, was ich gelernt habe, nächste Schritte.</td></tr>
+    <tr><td class="t">17:00</td><td class="n">19</td><td>Danke</td><td>Fragen, ca. 3 Minuten.</td></tr>
   </table>
 
   <h2>Live-Demo, 4 Minuten</h2>
@@ -72,7 +74,7 @@
     <tr><th>Zeit</th><th>Klicken</th><th>Sagen</th></tr>
     <tr><td class="t">0:40</td><td>„+ Neue Recherche“, Batterie-Frage, normale Tiefe, starten</td><td class="say">„Jetzt sucht sie Quellen, liest sie, prüft jedes Zitat.“ An den Stationen entlang. <span class="warn">Nicht warten</span>, dann große Karte öffnen.</td></tr>
     <tr><td class="t">0:30</td><td>Große Karte, Kachel Vernetzung</td><td class="say">„212 Verbindungen, 94 Prozent der Firmen hängen in einem Netz.“</td></tr>
-    <tr><td class="t">0:40</td><td>Kante CATL → BMW anklicken, „Quelle öffnen“</td><td class="say">„Wörtliches Zitat, Quelle, und die Stelle ist auf der Originalseite markiert.“</td></tr>
+    <tr><td class="t">0:40</td><td>Linie CATL → BMW anklicken, „Quelle öffnen“</td><td class="say">„Wörtliches Zitat, Quelle, und die Stelle ist auf der Originalseite markiert.“</td></tr>
     <tr><td class="t">1:20</td><td>Reiter „Fragen“, Modus Vergleich: „Wie hängen BMW und Volkswagen zusammen?“, dann „Abspielen“</td><td class="say">„Einfaches RAG: keine direkte Beziehung. Der Graph findet den Umweg: CATL und Samsung SDI liefern an beide.“</td></tr>
     <tr><td class="t">0:50</td><td>Knopf „Lagebild“, bei Kernaussage 1 „Belege zeigen“</td><td class="say">„Ein Lagebild wie für eine Beratung. Jede Aussage hängt an geprüften Verbindungen.“</td></tr>
   </table>
@@ -85,9 +87,9 @@
       <h2>Wenn etwas hakt</h2>
       <table>
         <tr><td><b>Recherche dauert</b></td><td>Nicht warten, große Karte öffnen: „Das Ergebnis liegt schon fertig vor.“</td></tr>
-        <tr><td><b>Seite weg oder Internet</b></td><td>In PowerPoint Zahl tippen und Enter: <b>19</b> Pipeline, <b>20</b> Antwort mit Pfaden, <b>21</b> Lagebild.</td></tr>
+        <tr><td><b>Seite weg oder Internet</b></td><td>In PowerPoint Zahl tippen und Enter: <b>20</b> Pipeline, <b>21</b> Antwort mit Pfaden, <b>22</b> Lagebild.</td></tr>
         <tr><td><b>Antwort schwach</b></td><td>„Genau deshalb stehen die Belege daneben, ich kann es prüfen.“</td></tr>
-        <tr><td><b>Frage zu Sicherheit</b></td><td><b>18</b> und Enter: Folie Sicherheit.</td></tr>
+        <tr><td><b>Frage zu Sicherheit</b></td><td>Folie <b>16</b> (Sicherheit), Zahl tippen und Enter.</td></tr>
         <tr><td><b>Zeit knapp</b></td><td>Folie 13 und 14 je ein Satz, Demo ohne „Quelle öffnen“.</td></tr>
       </table>
 
@@ -98,7 +100,7 @@
         <tr><td>Entwicklung</td><td>knapp 2 $ Modellkosten, über 1.500 Aufrufe</td></tr>
         <tr><td>Gate 2</td><td>14 von 15 schlechten erkannt, 0 von 14 guten verworfen</td></tr>
         <tr><td>Ohne Quellen</td><td>1/3 gedeckt, 47 % unauffindbar, 3 von 5 Links tot</td></tr>
-        <tr><td>Extraktion V5</td><td>nicht tragende Kanten 22 auf 7</td></tr>
+        <tr><td>Extraktion V5</td><td>falsche Verbindungen 22 auf 7</td></tr>
         <tr><td>Tests</td><td>über 220 automatische Tests, 55 Klickschritte</td></tr>
       </table>
 
@@ -122,7 +124,7 @@
       <p class="q">Wie sicher sind die Belege?</p>
       <p>Gate 1 garantiert: Das Zitat steht wörtlich in der Quelle. Ob es die Aussage trägt, prüft Gate 2, eine zweite KI. Das letzte Wort hat der Mensch: Bestätigen oder Verwerfen.</p>
       <p class="q">Warum fehlen manche Verbindungen?</p>
-      <p>Die Karte zeigt, was die gefundenen Quellen hergeben (Selection Bias), und die Extraktion übersieht manches. Keine Kante heißt nicht keine Verbindung.</p>
+      <p>Die Karte zeigt, was die gefundenen Quellen hergeben (Selection Bias), und die Extraktion übersieht manches. Fehlt eine Linie, heißt das nur: nicht gefunden.</p>
       <p class="q">Datenschutz?</p>
       <p>Nur öffentliche Quellen. Server in der EU, Modellaufrufe an die OpenAI-API in den USA. Für vertrauliche Daten wäre ein lokales Modell der nächste Schritt.</p>
       <p class="q">Was kostet das?</p>
