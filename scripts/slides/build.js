@@ -428,7 +428,8 @@ const content = (title) => { const s = pres.addSlide({ masterName: "INHALT" }); 
 • Selection Bias: die Suche bestimmt die Karte
 • Automation Bias: saubere Karte wirkt wahrer
 • Lücke: Vertrag Tesla und EVE Energy fehlt als Kante
-• Datenschutz: EU-Server, US-API, nur öffentliche Quellen`);
+• Datenschutz: EU-Server, US-API, nur öffentliche Quellen
+• Betrieb abgesichert: Login, Kostenbremsen, sicherer Abruf (Details: Folie 18)`);
 }
 
 // ---------- 14 Anwendung ----------
