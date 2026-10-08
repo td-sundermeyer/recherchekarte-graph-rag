@@ -251,12 +251,13 @@ const content = (title) => { const s = pres.addSlide({ masterName: "INHALT" }); 
   });
   mono(s, "RECHERCHE.TD-SUNDERMEYER.DE", { x: MX, y: 6.6, w: 6, h: 0.3, fontSize: 10, color: K.mint });
   s.addNotes(`ZEIT 4:00  ·  BIS 10:45
-• Vorher: Taste P, Demo offen, Strg+F5
-• 1. Recherche starten, an der Pipeline erzählen, nicht warten
-• 2. Kante CATL → BMW, Quelle öffnen
-• 3. Vergleich: „Wie hängen BMW und Volkswagen zusammen?“
-• 4. Lagebild, „Belege zeigen“
-• Hakt etwas: Reservefolien am Ende`);
+• Vorher: Taste P, große Karte offen, Strg+F5
+• 0:40 Recherche starten (normale Tiefe), an den Stationen erzählen, wechseln
+• 0:30 Große Karte: 94 % der Firmen in einem Netz
+• 0:40 Kante CATL → BMW: Zitat, „Quelle öffnen“
+• 1:20 Vergleich: „Wie hängen BMW und Volkswagen zusammen?“, dann Abspielen
+• 0:50 Lagebild, „Belege zeigen“
+• Sprechen: C-A-T-L, Samsung SDI. CATL liefert AN BMW`);
 }
 
 // ---------- 10 Ergebnis ----------
