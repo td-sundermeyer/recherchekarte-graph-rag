@@ -121,8 +121,7 @@ const content = (title) => { const s = pres.addSlide({ masterName: "INHALT" }); 
 • Chat-Modell ohne Recherche gefragt, 6 Fragen
 • Nur 1/3 durch Quellen gedeckt, fast die Hälfte unauffindbar
 • Mit Bitte um Quellen: 3 von 5 Links tot
-• Kern: Man sieht nicht, worauf eine Aussage beruht
-• Ehrlich: kleine Stichprobe, Größenordnung`);
+• Kern: Man sieht nicht, worauf eine Aussage beruht`);
 }
 
 // ---------- 3 Leitfrage ----------
@@ -142,8 +141,7 @@ const content = (title) => { const s = pres.addSlide({ masterName: "INHALT" }); 
   s.addNotes(`ZEIT 0:30  ·  BIS 2:00
 • Leitfrage vorlesen
 • Antwort kommt bei „Ergebnis“
-• Roter Faden: Make, n8n, jetzt eigener Code
-• Immer: keine Aussage ohne Beleg`);
+• Roter Faden: Make, n8n, jetzt eigener Code`);
 }
 
 // ---------- 3b Die App ----------
@@ -261,27 +259,10 @@ const content = (title) => { const s = pres.addSlide({ masterName: "INHALT" }); 
 • Hakt etwas: Reservefolien am Ende`);
 }
 
-// ---------- 9 Lagebild ----------
-{
-  const s = content("Ein Klick: Lagebild mit Belegen");
-  kicker(s, "08", "Für die Beratung");
-  s.addImage(Object.assign(fit(IMG("lagebild.png"), MX, 1.95, 8.3, 4.8, "left"), { shadow: shadow(), altText: "Lagebild mit hervorgehobenen Belegen" }));
-  [["Antwort zuerst", K.ink], ["Belege per Klick", K.ink], ["Ohne Beleg verworfen", K.signal]].forEach(([h, c], i) => {
-    const y = 2.15 + i * 1.25;
-    mono(s, String(i + 1).padStart(2, "0"), { x: 9.6, y: y + 0.08, w: 0.6, h: 0.3, color: K.signal, fontSize: 11 });
-    head(s, h, { x: 10.2, y, w: 2.5, h: 0.9, fontSize: 20, color: c });
-  });
-  mono(s, "CA. 1 CENT JE LAGEBILD", { x: 9.6, y: 6.2, w: 3, h: 0.3, fontSize: 9, color: K.faint });
-  s.addNotes(`ZEIT 0:30  ·  BIS 11:15
-• In der Demo gezeigt: nur ein Satz, weiter
-• Modell formuliert, Code prüft
-• Aussage ohne passende Kante wird verworfen`);
-}
-
 // ---------- 10 Ergebnis ----------
 {
-  const s = content("Der Graph findet Umwege, die RAG übersieht");
-  kicker(s, "09", "Ergebnis zur Leitfrage");
+  const s = content("Der Graph findet Umwege, einfaches RAG nicht");
+  kicker(s, "08", "Ergebnis zur Leitfrage");
   const N = { BMW: [1.9, 4.0], VW: [6.1, 4.0], CATL: [4.0, 2.55], SDI: [4.0, 5.45] };
   const r = 0.2;
   const edge = (a, b, color = K.ink) => {
@@ -304,7 +285,7 @@ const content = (title) => { const s = pres.addSlide({ masterName: "INHALT" }); 
   node("VW", "Volkswagen", K.green, 6.4, 3.8, "left");
   node("CATL", "CATL", K.signal, 4.3, 2.35);
   node("SDI", "Samsung SDI", K.signal, 4.3, 5.25);
-  mono(s, "RAG", { x: 8.3, y: 2.25, w: 2, h: 0.3, color: K.muted, fontSize: 10 });
+  mono(s, "EINFACHES RAG (8 TEXTSTELLEN)", { x: 8.3, y: 2.25, w: 4.4, h: 0.3, color: K.muted, fontSize: 10 });
   text(s, "„Keine direkte Beziehung.“", { x: 8.3, y: 2.55, w: 4.4, h: 0.5, fontSize: 20, italic: true, color: K.muted });
   mono(s, "GRAPH", { x: 8.3, y: 3.3, w: 2, h: 0.3, color: K.green, fontSize: 10 });
   text(s, "Zwei belegte Umwege über CATL und Samsung SDI.", { x: 8.3, y: 3.6, w: 4.4, h: 0.8, fontSize: 20 });
@@ -314,18 +295,63 @@ const content = (title) => { const s = pres.addSlide({ masterName: "INHALT" }); 
   mono(s, "GRAPH  ·  RAG: KORREKT, TEILWEISE, FALSCH (6 FRAGEN, KI-BEWERTUNG)", { x: 8.3, y: 5.4, w: 4.4, h: 0.5, fontSize: 8, color: K.faint });
   text(s, "Lohnt sich bei Verbindungen über Dritte. Bei Einzelfakten gleich gut, nur teurer (0,81 statt 0,51 Cent je Frage).",
     { x: MX, y: 6.15, w: 11.9, h: 0.5, fontSize: 16, italic: true, color: K.ink });
-  s.addNotes(`ZEIT 1:30  ·  BIS 12:45
+  s.addNotes(`ZEIT 1:00  ·  BIS 11:45
 • Antwort auf die Leitfrage
-• RAG: „keine direkte Beziehung“
+• Einfaches RAG mit 8 Textstellen: „keine direkte Beziehung“
 • Graph: zwei belegte Umwege über CATL und Samsung SDI
 • Einzelfakten: gleich gut, Graph 1,6-mal teurer
-• Grenze: nur so gut wie die Kanten. Hinweis, kein Beweis`);
+• Hinweis, kein Beweis: 6 Fragen, KI-Bewertung`);
+}
+
+// ---------- 10b Vergleich ----------
+{
+  const s = content("Alle finden CATL. Der Unterschied ist der Beleg");
+  kicker(s, "09", "Vergleich mit Kurswerkzeugen");
+  const hdr = (t, c = K.green) => ({ text: t.toUpperCase(), options: { fontFace: MONO, fontSize: 10, color: c, charSpacing: 1 } });
+  const me = (t) => ({ text: t, options: { bold: true, color: K.green } });
+  const rows = [
+    [hdr(""), hdr("NotebookLM"), hdr("Perplexity"), hdr("ChatGPT"), hdr("Recherchekarte", K.signal)],
+    ["Quellen", "16 von 23 Seiten geladen", "eigene Websuche", "Websuche, Primärquellen", me("sucht selbst, 23 gelesen")],
+    ["BMW und VW: gemeinsame Lieferanten", "CATL, Samsung SDI", "nur CATL, ein Halbsatz", "CATL, Samsung SDI", me("zwei Pfade auf der Karte")],
+    ["Beleg je Aussage", "Verweis auf Quelle", "Link je Absatz", "Link je Zeile", me("wörtliches Zitat, geprüft")],
+    ["Stichprobe", "nicht geprüft", "Link trägt Satz nicht (VW und ACC)", "nicht geprüft", me("Gate prüft jede Kante")],
+    ["Darstellung", "Mindmap als Baum", "Text und Tabelle", "Text und Tabelle", me("Netz mit Pfaden")],
+  ].map((r, i) => r.map((c) => {
+    const cell = typeof c === "string" ? { text: c, options: {} } : { text: c.text, options: Object.assign({}, c.options) };
+    cell.options.border = [{ type: "none" }, { type: "none" }, { pt: 0.75, color: i === 0 ? K.ink : K.rule }, { type: "none" }];
+    return cell;
+  }));
+  s.addTable(rows, { x: MX, y: 1.95, w: W - 2 * MX, colW: [3.0, 2.25, 2.3, 2.2, 2.18], fontFace: BODY, fontSize: 14,
+    color: K.ink, rowH: 0.62, valign: "middle", margin: [0, 0.08, 0, 0] });
+  mono(s, "08.10.2026  ·  CHATGPT: GPT-6 HIGH  ·  MODELLE VON NOTEBOOKLM UND PERPLEXITY NICHT ANGEGEBEN  ·  2 FRAGEN, KEINE STATISTIK",
+    { x: MX, y: 6.25, w: 11.9, h: 0.3, fontSize: 8, color: K.faint });
+  s.addNotes(`ZEIT 1:00  ·  BIS 12:45
+• Gleiche 2 Fragen in NotebookLM, Perplexity, ChatGPT
+• Ehrlich: alle finden CATL, ChatGPT sehr stark mit Primärquellen
+• NotebookLM: 7 von 23 Seiten nicht ladbar
+• Perplexity: Link zu „VW an ACC beteiligt“, Seite sagt das nicht
+• Unterschied: wörtliches, geprüftes Zitat je Verbindung`);
+}
+
+// ---------- 10c Baum gegen Netz ----------
+{
+  const s = content("Mindmap ist ein Baum, die Karte ein Netz");
+  kicker(s, "10", "Darstellung");
+  mono(s, "NOTEBOOKLM  ·  CATL STEHT VIERMAL DA, GETRENNT", { x: MX, y: 2.0, w: 5.9, h: 0.3, fontSize: 10, color: K.muted });
+  mono(s, "RECHERCHEKARTE  ·  CATL EINMAL, ALLE HÄNGEN DARAN", { x: 6.95, y: 2.0, w: 5.7, h: 0.3, fontSize: 10, color: K.green });
+  s.addImage(Object.assign(fit(IMG("mindmap.png"), MX, 2.45, 5.85, 4.25, "left"), { shadow: shadow(), altText: "Mindmap von NotebookLM" }));
+  s.addImage(Object.assign(fit(IMG("karte_netz.png"), 6.95, 2.45, 5.7, 4.25, "left"), { shadow: shadow(), altText: "Netz der Recherchekarte" }));
+  s.addNotes(`ZEIT 0:45  ·  BIS 13:30
+• Mindmap ist zum Lernen gemacht, nicht schlecht
+• Aber: CATL steht viermal da, getrennt
+• Karte: CATL einmal, alle Hersteller hängen daran
+• Erst im Netz wird der gemeinsame Lieferant sichtbar`);
 }
 
 // ---------- 11 Prompting ----------
 {
   const s = content("Jede Prompt-Änderung gemessen, nicht geraten");
-  kicker(s, "10", "Prompting");
+  kicker(s, "11", "Prompting");
   const ms = [["V2", "Aufzählungen sind keine Beziehung", "7 auf 0", "Aufzählungskanten", K.green],
               ["V3", "Zeitbezug heißt: besteht noch", "2 von 2", "Testfälle korrekt", K.green],
               ["V4", "Mehr Regeln gegen Spekulation", "30 %", "statt 64 % getragen. Verworfen", K.signal],
@@ -343,7 +369,7 @@ const content = (title) => { const s = pres.addSlide({ masterName: "INHALT" }); 
   text(s, [{ text: "Lehre: ", options: { bold: true } },
            { text: "Mehr Regeln machen kleine Modelle nicht besser. Messen statt raten." }],
     { x: MX, y: 5.85, w: 11.9, h: 0.8, fontSize: 16, color: K.ink });
-  s.addNotes(`ZEIT 0:45  ·  BIS 13:30
+  s.addNotes(`ZEIT 0:45  ·  BIS 14:15
 • Beispiel Extraktion
 • V4: mehr Regeln, messbar schlechter, verworfen
 • V5: zwei Sätze, Fehlkanten 22 auf 7
@@ -353,18 +379,20 @@ const content = (title) => { const s = pres.addSlide({ masterName: "INHALT" }); 
 // ---------- 12 Werkzeuge und Begriffe ----------
 {
   const s = content("Werkzeuge und Fachbegriffe");
-  kicker(s, "11", "Kursbezug");
+  kicker(s, "12", "Kursbezug");
   mono(s, "WERKZEUGE", { x: MX, y: 2.0, w: 4, h: 0.3, color: K.green });
-  const tools = [["Claude", "Konzept"], ["Claude Code", "Bauen und Testen"], ["ChatGPT", "Vergleich ohne Quellen"],
-                 ["NotebookLM", "Vergleich: Quellen-RAG"], ["Perplexity", "Vergleich: Websuche"]];
-  tools.forEach(([n, d], i) => {
-    const y = 2.45 + i * 0.66;
+  const tools = [["Claude", "KI-ASSISTENT", "Bauplan"], ["ChatGPT", "KI-ASSISTENT", "Vergleich"],
+                 ["OpenAI-API", "AUTOMATISIERUNG", "Kern der App"], ["NotebookLM", "QUELLENRECHERCHE", "Vergleich"],
+                 ["Perplexity", "RECHERCHE", "Vergleich"], ["Claude Code", "ENTWICKLUNG", "App gebaut"]];
+  tools.forEach(([n, a, d], i) => {
+    const y = 2.45 + i * 0.58;
     hline(s, MX, y, 5.5);
-    head(s, n, { x: MX, y: y + 0.15, w: 2.3, h: 0.4, fontSize: 18 });
-    text(s, d, { x: 3.1, y: y + 0.17, w: 3.1, h: 0.4, fontSize: 15, color: K.muted });
+    head(s, n, { x: MX, y: y + 0.13, w: 2.0, h: 0.4, fontSize: 17 });
+    mono(s, a, { x: 2.75, y: y + 0.19, w: 1.75, h: 0.3, fontSize: 9, color: K.green, charSpacing: 0.5 });
+    text(s, d, { x: 4.5, y: y + 0.14, w: 1.7, h: 0.4, fontSize: 14, color: K.muted });
   });
-  hline(s, MX, 2.45 + 5 * 0.66, 5.5);
-  text(s, [todo("Zuordnung zu den drei Kursbereichen")], { x: MX, y: 6.0, w: 5.5, h: 0.4, fontSize: 13 });
+  hline(s, MX, 2.45 + 6 * 0.58, 5.5);
+  text(s, "Dazu in Projekt 1 und 2: Make und n8n", { x: MX, y: 6.15, w: 5.5, h: 0.4, fontSize: 13, italic: true, color: K.muted });
   mono(s, "FACHBEGRIFFE", { x: 7.0, y: 2.0, w: 5.6, h: 0.3, color: K.green });
   const terms = [["RAG", "Textstellen suchen"], ["Graphgestützte RAG", "dem Netz folgen"], ["Structured Output", "Extraktion als Schema"],
                  ["Halluzination", "Zitat-Gate dagegen"], ["Bias", "Selection und Automation"]];
@@ -375,17 +403,16 @@ const content = (title) => { const s = pres.addSlide({ masterName: "INHALT" }); 
     text(s, d, { x: 9.95, y: y + 0.17, w: 2.7, h: 0.4, fontSize: 15, color: K.muted });
   });
   hline(s, 7.0, 2.45 + 5 * 0.66, 5.63);
-  s.addNotes(`ZEIT 0:45  ·  BIS 14:15
-• [Kursbereiche nennen]
-• Claude Code: Unteragenten bauen, ich prüfe jede Aussage
-• Graphgestützte RAG, nicht Microsoft GraphRAG
-• Die App selbst ist kein Agent`);
+  s.addNotes(`ZEIT 0:30  ·  BIS 14:45
+• Drei Bereiche: KI-Assistenten, Automatisierung, Recherche
+• Claude Code: Unteragenten bauen, ich prüfe
+• Graphgestützte RAG, nicht GraphRAG. App ist kein Agent`);
 }
 
 // ---------- 13 Grenzen ----------
 {
   const s = content("Die Karte zeigt, was die Quellen hergeben");
-  kicker(s, "12", "Grenzen und Biases");
+  kicker(s, "13", "Grenzen und Biases");
   const g = [["Selection Bias", "Andere Suche, andere Karte."],
              ["Automation Bias", "Eine saubere Karte wirkt wahrer, als sie ist."],
              ["Lücken der Extraktion", "Keine Kante heißt nicht keine Verbindung."],
@@ -397,7 +424,7 @@ const content = (title) => { const s = pres.addSlide({ masterName: "INHALT" }); 
     head(s, h, { x: x + 0.65, y: y + 0.22, w: 4.9, h: 0.5, fontSize: 22 });
     text(s, t, { x: x + 0.65, y: y + 0.85, w: 4.9, h: 0.6, fontSize: 18, color: K.muted });
   });
-  s.addNotes(`ZEIT 1:00  ·  BIS 15:15
+  s.addNotes(`ZEIT 0:45  ·  BIS 15:30
 • Selection Bias: die Suche bestimmt die Karte
 • Automation Bias: saubere Karte wirkt wahrer
 • Lücke: Vertrag Tesla und EVE Energy fehlt als Kante
@@ -407,7 +434,7 @@ const content = (title) => { const s = pres.addSlide({ masterName: "INHALT" }); 
 // ---------- 14 Anwendung ----------
 {
   const s = content("Schneller zur prüfbaren Übersicht");
-  kicker(s, "13", "Anwendung und Einordnung");
+  kicker(s, "14", "Anwendung und Einordnung");
   const u = [["Lieferantenrisiko", "Wer hängt an wem?"], ["Wettbewerb", "Wer arbeitet mit wem?"], ["Due Diligence", "Wem gehört was?"]];
   const cw = (W - 2 * MX) / 3;
   u.forEach(([h, t], i) => {
@@ -424,7 +451,7 @@ const content = (title) => { const s = pres.addSlide({ masterName: "INHALT" }); 
     head(s, v, { x, y: 4.95, w: cw - 0.4, h: 0.8, fontSize: 40, color: K.deep });
     text(s, l, { x, y: 5.8, w: cw - 0.6, h: 0.5, fontSize: 16, color: K.ink });
   });
-  s.addNotes(`ZEIT 0:30  ·  BIS 15:45
+  s.addNotes(`ZEIT 0:30  ·  BIS 16:00
 • Einkauf, Strategie, Due Diligence
 • Wert: schneller zur prüfbaren Übersicht
 • Ein Mensch bestätigt die Kanten`);
@@ -433,7 +460,7 @@ const content = (title) => { const s = pres.addSlide({ masterName: "INHALT" }); 
 // ---------- 15 Fazit ----------
 {
   const s = pres.addSlide({ masterName: "DUNKEL" });
-  kicker(s, "14", "Fazit", true);
+  kicker(s, "15", "Fazit", true);
   head(s, "Was ich mitnehme", { x: MX, y: 0.9, w: 11, h: 0.9, fontSize: 40, color: K.plane });
   mono(s, "ANTWORT AUF DIE LEITFRAGE", { x: MX, y: 2.2, w: 6, h: 0.3, color: K.mint });
   text(s, "Der Graph lohnt sich, wenn Verbindungen über Dritte laufen. Bei Einzelfakten reicht RAG.",
@@ -448,41 +475,18 @@ const content = (title) => { const s = pres.addSlide({ masterName: "INHALT" }); 
       text(s, t, { x: 8.85, y: 2.62 + i * 0.85, w: 3.8, h: 0.75, fontSize: 16, color: K.paper });
     });
   head(s, "Danke. Fragen?", { x: MX, y: 6.15, w: 8, h: 0.7, fontSize: 30, color: K.plane });
-  s.addNotes(`ZEIT 1:00  ·  BIS 16:45
+  s.addNotes(`ZEIT 1:00  ·  BIS 17:00
 • Antwort auf die Leitfrage in einem Satz
 • Lernentwicklung: [2 Sätze]
 • Danke, Fragen (ca. 3 Minuten)`);
 }
 
 // ---------- Reserve ----------
-{
-  const s = content("Vergleich mit anderen Werkzeugen");
-  kicker(s, "R1", "Reserve");
-  const q = { text: "[?]", options: { color: K.todo, italic: true } };
-  const hdr = (t) => ({ text: t.toUpperCase(), options: { fontFace: MONO, fontSize: 10, color: K.green, charSpacing: 2, bold: false } });
-  const rows = [
-    ["Kriterium", "NotebookLM", "Perplexity", "ChatGPT", "Recherchekarte"].map(hdr),
-    ["Quelle direkt hinter jeder Aussage", q, q, q, "ja, wörtliches Zitat"],
-    ["Stichprobe: Aussage wörtlich gefunden", q, q, q, "Gate prüft jede Kante"],
-    ["Fehlt-Fall ehrlich „nicht belegt“", q, q, q, "ja"],
-    ["Indirekte Verbindung mit Belegen", q, q, q, "Pfade über Dritte"],
-    ["Folgefrage baut auf Bestand auf", q, q, q, "ja, Karte wächst"],
-  ].map((r, i) => r.map((c) => {
-    const cell = typeof c === "string" ? { text: c, options: {} } : { text: c.text, options: Object.assign({}, c.options) };
-    cell.options.border = [{ type: "none" }, { type: "none" }, { pt: 0.75, color: i === 0 ? K.ink : K.rule }, { type: "none" }];
-    return cell;
-  }));
-  s.addTable(rows, { x: MX, y: 2.0, w: W - 2 * MX, colW: [3.9, 2.0, 2.0, 2.0, 2.03], fontFace: BODY, fontSize: 14,
-    color: K.ink, rowH: 0.55, valign: "middle", margin: [0, 0.1, 0, 0] });
-  text(s, [todo("Vergleich nach Anleitung in docs/praesentation.md, Abschnitt 7, durchführen und eintragen")],
-    { x: MX, y: 5.8, w: 11, h: 0.4, fontSize: 14 });
-  s.addNotes("Nur zeigen, wenn danach gefragt wird oder Zeit bleibt.");
-}
 [["pipeline.png", "Pipeline-Anzeige während einer Recherche", "Rückfall, falls die Live-Recherche hakt."],
  [SHOT("11_antwort_pfade.png"), "Antwort mit Pfaden auf der Karte", "Rückfall für Demo-Schritt 3."],
  [SHOT("17_lagebild.png"), "Lagebild der Tiefen-Recherche", "Rückfall für Demo-Schritt 4."]].forEach(([f, t, n], i) => {
   const s = content(t);
-  kicker(s, "R" + (i + 2), "Reserve");
+  kicker(s, "R" + (i + 1), "Reserve");
   s.addImage(Object.assign(fit(f.includes(path.sep) ? f : IMG(f), MX, 2.0, W - 2 * MX, 4.7), { shadow: shadow(), altText: t }));
   s.addNotes(n);
 });
