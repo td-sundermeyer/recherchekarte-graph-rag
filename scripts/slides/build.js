@@ -482,11 +482,43 @@ const content = (title) => { const s = pres.addSlide({ masterName: "INHALT" }); 
 }
 
 // ---------- Reserve ----------
+{
+  const s = content("Sicherheit: Inhalt und Betrieb");
+  kicker(s, "R1", "Reserve");
+  mono(s, "GEGEN FEHLINFORMATION", { x: MX, y: 2.0, w: 5.6, h: 0.3, color: K.green });
+  [["Zitat-Gate", "Code prüft: Zitat steht wörtlich in der Quelle"],
+   ["KI-Prüfung", "zweite KI: trägt das Zitat die Beziehung?"],
+   ["Warnung", "teilweise belegt wird gelb markiert"],
+   ["Verlässlich-Ansicht", "fragliche Kanten standardmäßig ausgeblendet"],
+   ["Mensch entscheidet", "Bestätigen oder Verwerfen je Kante"]].forEach(([h, t], i) => {
+    const y = 2.45 + i * 0.75;
+    hline(s, MX, y, 5.7);
+    mono(s, String(i + 1).padStart(2, "0"), { x: MX, y: y + 0.2, w: 0.5, h: 0.3, color: K.signal, fontSize: 11 });
+    head(s, h, { x: MX + 0.55, y: y + 0.13, w: 5.1, h: 0.4, fontSize: 17 });
+    text(s, t, { x: MX + 0.55, y: y + 0.45, w: 5.1, h: 0.3, fontSize: 13, color: K.muted });
+  });
+  mono(s, "IM BETRIEB", { x: 7.0, y: 2.0, w: 5.6, h: 0.3, color: K.green });
+  [["Login", "Zugang nur mit Passwort"],
+   ["Kostenbremsen", "0,25 $ je Recherche, 0,05 $ je Frage, 5 $ gesamt"],
+   ["Abruf abgesichert", "keine internen Adressen, Größen- und Zeitlimit"],
+   ["Nur öffentliche Quellen", "EU-Server, Modellaufrufe an US-API"],
+   ["Zwei Code-Reviews", "Funde behoben, über 220 automatische Tests"]].forEach(([h, t], i) => {
+    const y = 2.45 + i * 0.75;
+    hline(s, 7.0, y, 5.63);
+    head(s, h, { x: 7.0, y: y + 0.13, w: 5.6, h: 0.4, fontSize: 17 });
+    text(s, t, { x: 7.0, y: y + 0.45, w: 5.6, h: 0.3, fontSize: 13, color: K.muted });
+  });
+  s.addNotes(`NUR BEI NACHFRAGE
+• Links: wie die App Fehlinformation verhindert und kennzeichnet
+• „Belegt“ heißt: Zitat existiert. Gate 2 prüft den Inhalt, der Mensch entscheidet
+• Rechts: Betrieb. Login, Kostenbremsen, sicherer Abruf, Reviews
+• Grenze: vertrauliche Daten bräuchten ein lokales Modell`);
+}
 [["pipeline.png", "Pipeline-Anzeige während einer Recherche", "Rückfall, falls die Live-Recherche hakt."],
  [SHOT("11_antwort_pfade.png"), "Antwort mit Pfaden auf der Karte", "Rückfall für Demo-Schritt 3."],
  [SHOT("17_lagebild.png"), "Lagebild der Tiefen-Recherche", "Rückfall für Demo-Schritt 4."]].forEach(([f, t, n], i) => {
   const s = content(t);
-  kicker(s, "R" + (i + 1), "Reserve");
+  kicker(s, "R" + (i + 2), "Reserve");
   s.addImage(Object.assign(fit(f.includes(path.sep) ? f : IMG(f), MX, 2.0, W - 2 * MX, 4.7), { shadow: shadow(), altText: t }));
   s.addNotes(n);
 });
