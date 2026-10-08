@@ -33,9 +33,55 @@
   .page { page-break-after: always; }
   .page:last-child { page-break-after: auto; }
   .draft { border-left:none; background:#fdf3d6; padding:2.5mm 3mm; }
+  .demo-page { font-size:10.6pt; line-height:1.38; }
+  .demo-page h1 { font-size:22pt; margin-bottom:3mm; }
+  .copy { border:.8pt solid var(--green); padding:2.2mm 3mm; margin:0 0 2.5mm; }
+  .code { font-family:"JetBrains Mono", monospace; font-size:10pt; margin-top:1mm; color:var(--ink); }
+  .steps { margin:3mm 0 0; padding-left:0; list-style:none; }
+  .steps li { border-top:.8pt solid var(--rule); padding:2.2mm 0; }
+  .st { font-family:"Bricolage Grotesque", sans-serif; font-weight:700; font-size:12.5pt; }
+  .tm { font-family:"JetBrains Mono", monospace; font-size:8.5pt; color:var(--signal); float:right; }
+  .small { font-size:9pt; color:var(--muted); margin-top:2mm; }
 </style>
 </head>
 <body>
+
+<section class="page demo-page">
+  <div class="k"><b>Live-Demo</b> · ca. 4 Minuten · Folie 9</div>
+  <h1>Demo Schritt für Schritt</h1>
+
+  <div class="copy"><span class="k">Zum Kopieren 1 · neue Recherche</span>
+    <div class="code">Welche Batteriezellenhersteller beliefern Volkswagen, BMW, Mercedes-Benz und Tesla, und an welchen Zellherstellern sind die Autohersteller beteiligt?</div>
+  </div>
+  <div class="copy"><span class="k">Zum Kopieren 2 · Frage an die Karte</span>
+    <div class="code">Wie hängen BMW und Volkswagen zusammen?</div>
+  </div>
+
+  <div class="box"><span class="k">Vorher</span><br>App eingeloggt · große Karte (212 Verbindungen) offen · Strg+F5 · Taste <b>P</b> · Lagebild einmal geöffnet · beide Texte oben in der Zwischenablage griffbereit</div>
+
+  <ol class="steps">
+    <li><span class="st">1 · Recherche starten</span> <span class="tm">0:40</span><br>
+      „+ Neue Recherche“ → Text 1 einfügen → normale Tiefe → <b>Recherche starten</b><br>
+      <span class="say">„Jetzt sucht sie Quellen, liest die Abschnitte und prüft jedes Zitat.“</span> An den Stationen zeigen. <span class="warn">Nicht warten.</span></li>
+    <li><span class="st">2 · Große Karte</span> <span class="tm">0:40</span><br>
+      Links die große Karte öffnen (212 Verbindungen)<br>
+      <span class="say">„Vorbereitet in drei Runden: 212 Verbindungen, 94 Prozent der Firmen hängen in einem Netz.“</span><br>
+      Kurz zeigen: Legende unten (blau Firma, dunkle Linie wörtlich belegt, orange unscharf) · oben <b>Verlässlich</b>: <span class="say">„Fragliche Verbindungen blende ich aus, deshalb 118 von 212.“</span></li>
+    <li><span class="st">3 · Ein Beleg</span> <span class="tm">0:40</span><br>
+      Eine Linie anklicken, z. B. <b>CATL → BMW</b> oder CATL → Tesla → rechts Zitat und Quelle → <b>Quelle öffnen</b><br>
+      <span class="say">„Wörtliches Zitat, und auf der Originalseite ist die Stelle markiert.“</span></li>
+    <li><span class="st">4 · Versteckte Verbindung</span> <span class="tm">0:30</span><br>
+      Rechts „Überraschende Verbindungen“ → <b>BMW ↔ Volkswagen</b> (oder Tesla ↔ BMW) → <b>Abspielen</b><br>
+      <span class="say">„Keine direkte Verbindung, aber ein Umweg über einen gemeinsamen Lieferanten.“</span></li>
+    <li><span class="st">5 · Frage stellen</span> <span class="tm">1:00</span><br>
+      Reiter <b>Fragen</b> → Modus <b>Beides vergleichen</b> → Text 2 einfügen → abschicken<br>
+      <span class="say">„Einfaches RAG sagt: keine direkte Beziehung. Der Graph findet die Umwege über CATL und Samsung SDI.“</span> Auf der Karte leuchten die Pfade.</li>
+    <li><span class="st">6 · Lagebild</span> <span class="tm">0:30</span><br>
+      Knopf <b>Lagebild</b> oben → bei Kernaussage 1 <b>Belege zeigen</b><br>
+      <span class="say">„Ein Lagebild wie für eine Beratung. Jede Aussage hängt an geprüften Verbindungen.“</span> Dann zurück zur Präsentation.</li>
+  </ol>
+  <p class="small"><b>Aussprache:</b> C-A-T-L · Samsung S-D-I · CATL liefert <b>an</b> BMW · „Kanten“ = Verbindungen · Hakt etwas: zurück zu PowerPoint, Folie 20 bis 22 (Screenshots).</p>
+</section>
 
 <section class="page">
   <div class="k"><b>Fr 09.10.</b> · Abschlussprojekt KI-Analyst · 20 Minuten inkl. 3 Minuten Fragen</div>
@@ -69,16 +115,7 @@
     <tr><td class="t">17:00</td><td class="n">19</td><td>Danke</td><td>Fragen, ca. 3 Minuten.</td></tr>
   </table>
 
-  <h2>Live-Demo, 4 Minuten</h2>
-  <table class="demo">
-    <tr><th>Zeit</th><th>Klicken</th><th>Sagen</th></tr>
-    <tr><td class="t">0:40</td><td>„+ Neue Recherche“, Batterie-Frage, normale Tiefe, starten</td><td class="say">„Jetzt sucht sie Quellen, liest sie, prüft jedes Zitat.“ An den Stationen entlang. <span class="warn">Nicht warten</span>, dann große Karte öffnen.</td></tr>
-    <tr><td class="t">0:30</td><td>Große Karte, Kachel Vernetzung</td><td class="say">„212 Verbindungen, 94 Prozent der Firmen hängen in einem Netz.“</td></tr>
-    <tr><td class="t">0:40</td><td>Linie CATL → BMW anklicken, „Quelle öffnen“</td><td class="say">„Wörtliches Zitat, Quelle, und die Stelle ist auf der Originalseite markiert.“</td></tr>
-    <tr><td class="t">1:20</td><td>Reiter „Fragen“, Modus Vergleich: „Wie hängen BMW und Volkswagen zusammen?“, dann „Abspielen“</td><td class="say">„Einfaches RAG: keine direkte Beziehung. Der Graph findet den Umweg: CATL und Samsung SDI liefern an beide.“</td></tr>
-    <tr><td class="t">0:50</td><td>Knopf „Lagebild“, bei Kernaussage 1 „Belege zeigen“</td><td class="say">„Ein Lagebild wie für eine Beratung. Jede Aussage hängt an geprüften Verbindungen.“</td></tr>
-  </table>
-  <p><b>Sprechen:</b> C-A-T-L · Samsung S-D-I · <b>CATL liefert an BMW</b> (nicht umgekehrt) · Farben: dunkel = wörtlich belegt, orange = unscharf, grau gestrichelt = nicht gefunden.</p>
+  <p class="small">Demo-Ablauf: siehe Seite 1.</p>
 </section>
 
 <section class="page">
