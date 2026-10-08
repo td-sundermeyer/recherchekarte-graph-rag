@@ -106,23 +106,32 @@ const content = (title) => { const s = pres.addSlide({ masterName: "INHALT" }); 
 {
   const s = content("KI antwortet schnell. Prüfen kann man es kaum");
   kicker(s, "01", "Problem");
-  const cols = [["33 %", "der Aussagen eines Chat-Modells waren durch Quellen gedeckt"],
-                ["47 %", "waren in den Quellen gar nicht auffindbar"],
-                ["3 von 5", "genannten Links führten ins Leere, als ich um Quellen bat"]];
+  const cols = [["33 %", "der 30 Aussagen ließen sich mit Quellen belegen"],
+                ["47 %", "waren in den Quellen nicht zu finden"],
+                ["3 von 5", "zufällig geprüften Links führten ins Leere"]];
   cols.forEach(([v, l], i) => {
     const x = MX + i * 4.05;
-    if (i) vline(s, x - 0.35, 2.55, 2.5);
-    head(s, v, { x, y: 2.45, w: 3.6, h: 1.3, fontSize: 72, color: K.signal });
-    text(s, l, { x, y: 3.9, w: 3.3, h: 1.1, fontSize: 17, color: K.ink });
+    if (i) vline(s, x - 0.35, 2.3, 2.3);
+    head(s, v, { x, y: 2.2, w: 3.6, h: 1.3, fontSize: 72, color: K.signal });
+    text(s, l, { x, y: 3.6, w: 3.3, h: 0.9, fontSize: 17, color: K.ink });
   });
-  mono(s, "MESSUNG: 6 FRAGEN AN EIN CHAT-MODELL OHNE RECHERCHE, AUSSAGEN GEGEN BELEGTE QUELLEN GEPRÜFT",
-    { x: MX, y: 6.15, w: 11.5, h: 0.3, fontSize: 9, color: K.faint });
+  hline(s, MX, 5.0, W - 2 * MX);
+  mono(s, "SO GEMESSEN", { x: MX, y: 5.2, w: 3, h: 0.3, color: K.green, fontSize: 10 });
+  [["6 Fragen an ein Sprachmodell, ohne Recherche, wie im normalen Chat"],
+   ["30 Aussagen gegen die belegten Quellen meiner Karte geprüft"],
+   ["um Links gebeten: 16 genannt, 5 zufällig aufgerufen"]].forEach(([t], i) => {
+    const x = MX + i * 4.05;
+    mono(s, String(i + 1).padStart(2, "0"), { x, y: 5.62, w: 0.5, h: 0.3, color: K.signal, fontSize: 11 });
+    text(s, t, { x: x + 0.5, y: 5.57, w: 3.2, h: 0.8, fontSize: 14, color: K.muted });
+  });
   s.addNotes(`ZEIT 1:00  ·  BIS 1:30
-• Chat-Modell ohne Recherche gefragt, 6 Fragen
-• Nur 1/3 durch Quellen gedeckt, fast die Hälfte unauffindbar
-• Mit Bitte um Quellen: 3 von 5 Links tot
+• Selbst gemessen: 6 Fragen an ein Sprachmodell ohne Recherche
+• Antworten in 30 Aussagen zerlegt, gegen meine belegten Quellen geprüft
+• Nur 1/3 belegbar, fast die Hälfte nicht zu finden
+• Um Links gebeten: 3 von 5 geprüften führten ins Leere
 • Kern: Man sieht nicht, worauf eine Aussage beruht
-• Falls gefragt: mit Websuche wird es besser (siehe Vergleich), prüfen muss man trotzdem`);
+• Falls gefragt: „nicht zu finden“ heißt nicht falsch, sondern nicht prüfbar
+• Falls gefragt: mit Websuche wird es besser (siehe Vergleich)`);
 }
 
 // ---------- 3 Leitfrage ----------
