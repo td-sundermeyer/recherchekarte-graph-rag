@@ -469,18 +469,19 @@ const content = (title) => { const s = pres.addSlide({ masterName: "INHALT" }); 
   text(s, "Der Graph schlägt einfaches RAG, wenn Verbindungen über Dritte laufen. Finden können starke Werkzeuge viel, prüfbar macht es erst der Beleg je Verbindung.",
     { x: MX, y: 2.6, w: 6.6, h: 1.6, fontSize: 18, color: K.paper, lineSpacingMultiple: 1.2 });
   mono(s, "WAS ICH GELERNT HABE", { x: MX, y: 4.4, w: 6, h: 0.3, color: K.mint });
-  text(s, [{ text: "[Dorian: 2 bis 3 Sätze zur eigenen Lernentwicklung, Leitfragen in den Notizen]", options: { color: K.signalBright, italic: true } }],
-    { x: MX, y: 4.8, w: 6.6, h: 1.0, fontSize: 18 });
+  text(s, "Starke KI-Werkzeuge finden heute erstaunlich viel. Den Unterschied macht, ob man prüfen kann, worauf eine Aussage beruht. Beim Vibe-Coding war meine wichtigste Aufgabe, klar zu sagen, was nicht passt, und jedes Ergebnis zu testen.",
+    { x: MX, y: 4.8, w: 6.9, h: 1.3, fontSize: 15, color: K.paper, lineSpacingMultiple: 1.15 });
   mono(s, "NÄCHSTE SCHRITTE", { x: 8.3, y: 2.2, w: 4.3, h: 0.3, color: K.mint });
   ["Bewertung durch Menschen", "Fehlende Kanten nachziehen", "Lokales Modell für vertrauliche Daten"]
     .forEach((t, i) => {
       mono(s, String(i + 1).padStart(2, "0"), { x: 8.3, y: 2.68 + i * 0.85, w: 0.5, h: 0.3, color: K.signalBright, fontSize: 11 });
       text(s, t, { x: 8.85, y: 2.62 + i * 0.85, w: 3.8, h: 0.75, fontSize: 16, color: K.paper });
     });
-  head(s, "Danke. Fragen?", { x: MX, y: 6.15, w: 8, h: 0.7, fontSize: 30, color: K.plane });
+  head(s, "Danke. Fragen?", { x: MX, y: 6.45, w: 8, h: 0.7, fontSize: 30, color: K.plane });
   s.addNotes(`ZEIT 1:00  ·  BIS 17:00
 • Antwort auf die Leitfrage in einem Satz
-• Lernentwicklung: [2 Sätze, Vorschläge im Demo-Spickzettel]
+• Lernen: Finden können alle, prüfen ist der Unterschied
+• Vibe-Coding: schnell gebaut, meine Rolle ist das Bewerten
 • Danke, Fragen (ca. 3 Minuten)`);
 }
 
