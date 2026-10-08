@@ -121,7 +121,8 @@ const content = (title) => { const s = pres.addSlide({ masterName: "INHALT" }); 
 • Chat-Modell ohne Recherche gefragt, 6 Fragen
 • Nur 1/3 durch Quellen gedeckt, fast die Hälfte unauffindbar
 • Mit Bitte um Quellen: 3 von 5 Links tot
-• Kern: Man sieht nicht, worauf eine Aussage beruht`);
+• Kern: Man sieht nicht, worauf eine Aussage beruht
+• Falls gefragt: mit Websuche wird es besser (siehe Vergleich), prüfen muss man trotzdem`);
 }
 
 // ---------- 3 Leitfrage ----------
@@ -465,7 +466,7 @@ const content = (title) => { const s = pres.addSlide({ masterName: "INHALT" }); 
   kicker(s, "15", "Fazit", true);
   head(s, "Was ich mitnehme", { x: MX, y: 0.9, w: 11, h: 0.9, fontSize: 40, color: K.plane });
   mono(s, "ANTWORT AUF DIE LEITFRAGE", { x: MX, y: 2.2, w: 6, h: 0.3, color: K.mint });
-  text(s, "Der Graph lohnt sich, wenn Verbindungen über Dritte laufen. Bei Einzelfakten reicht RAG.",
+  text(s, "Der Graph schlägt einfaches RAG, wenn Verbindungen über Dritte laufen. Finden können starke Werkzeuge viel, prüfbar macht es erst der Beleg je Verbindung.",
     { x: MX, y: 2.6, w: 6.6, h: 1.6, fontSize: 18, color: K.paper, lineSpacingMultiple: 1.2 });
   mono(s, "WAS ICH GELERNT HABE", { x: MX, y: 4.4, w: 6, h: 0.3, color: K.mint });
   text(s, [{ text: "[Dorian: 2 bis 3 Sätze zur eigenen Lernentwicklung, Leitfragen in den Notizen]", options: { color: K.signalBright, italic: true } }],
@@ -479,7 +480,7 @@ const content = (title) => { const s = pres.addSlide({ masterName: "INHALT" }); 
   head(s, "Danke. Fragen?", { x: MX, y: 6.15, w: 8, h: 0.7, fontSize: 30, color: K.plane });
   s.addNotes(`ZEIT 1:00  ·  BIS 17:00
 • Antwort auf die Leitfrage in einem Satz
-• Lernentwicklung: [2 Sätze]
+• Lernentwicklung: [2 Sätze, Vorschläge im Demo-Spickzettel]
 • Danke, Fragen (ca. 3 Minuten)`);
 }
 

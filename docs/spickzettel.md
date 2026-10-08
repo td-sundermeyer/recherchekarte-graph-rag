@@ -1,5 +1,7 @@
 # Spickzettel Recherchekarte (Freitag 09.10.2026)
 
+> **Überholt seit 08.10.** Aktuell: `docs/folien/Spickzettel.pdf` (Quelle `docs/folien/spickzettel.html`) und die Sprechernotizen in `docs/folien/Recherchekarte_v3.pptx`. Demo läuft auf der großen Karte (live Untersuchung 10, Import von `demo/demo_tief.json`). Dieser Text bleibt als Hintergrund.
+
 Zum Ausdrucken, eine Seite. Live: https://recherche.td-sundermeyer.de (Basic Auth, Passwortmanager). Demo-Untersuchung: ID 28 (Batterie, erweitert), Rückfall `demo/demo_batterie_karte.json`. Alternative: ID 35, `demo/demo_batterie_final.json`. **Wow-Bild:** tiefe Recherche `demo/demo_tief.json` (212 Kanten, 94,8 % in einem Netz, 13,7 Cent). Hintergrund und Quellen aller Zahlen: `docs/praesentation.md`.
 
 **Kernbotschaft:** Aus vielen Quellen eine belegte, zusammenhängende Karte, die indirekte Verbindungen zeigt.

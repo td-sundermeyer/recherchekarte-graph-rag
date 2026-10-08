@@ -77,3 +77,10 @@ Extraktion V5, Antwort A-V5, Lagebild B-V2, Suche S-V3, Zusammenführung R-V3, G
 
 ## Später (nicht in Version 1)
 - Abkürzungen als Aliase zusammenführen.
+
+## 08.10. Präsentationsvorbereitung (Stand abends)
+- **Folien:** `docs/folien/Recherchekarte_v3.pptx`, 17 Hauptfolien plus 4 Reserve (R1 Sicherheit, R2 bis R4 Screenshots). Sprechernotizen als Stichpunkte mit Zeitplan (17 Minuten, dann ca. 3 Minuten Fragen). Bau: `cd scripts/slides`, `npm run build`. Offen nur Dorians Lernentwicklung (Fazit-Folie, Vorschläge im Spickzettel).
+- **Vergleich mit Kurswerkzeugen** (08.10., Belege in `docs/folien/vergleich/`): NotebookLM (16 von 23 Quellen ladbar, findet CATL und Samsung SDI, Mindmap als Baum), Perplexity (verlinkter Artikel trägt „VW an ACC beteiligt“ nicht), ChatGPT GPT-6 high (stärkste Antwort, Primärquellen). Folge: Ergebnisfolie präzisiert auf „einfaches RAG“; Mehrwert ist Beleg je Verbindung und Netzdarstellung.
+- **Spickzettel:** `docs/folien/Spickzettel.pdf` (2 Seiten: Ablauf, Demo, Notfall, Fragen, Zahlen).
+- **Live:** große Karte importiert (Untersuchung 10, 212 Kanten). Dorian hat am 08.10. eine gründliche Recherche gestartet (nicht abbrechbar, Deckel 0,60 USD).
+- **Tool-Anforderung:** Claude, ChatGPT, OpenAI-API, NotebookLM, Perplexity, Claude Code (Bereiche KI-Assistenten, Automatisierung, Recherche), dazu Make und n8n aus Projekt 1 und 2.
