@@ -96,8 +96,10 @@ const content = (title) => { const s = pres.addSlide({ masterName: "INHALT" }); 
   text(s, "Aus vielen Quellen eine belegte Karte, die versteckte Verbindungen zwischen Unternehmen zeigt.",
     { x: MX, y: 3.45, w: 5.2, h: 1.5, fontSize: 21, color: K.paper, lineSpacingMultiple: 1.2 });
   mono(s, "TIMO DORIAN SUNDERMEYER  ·  09.10.2026", { x: MX, y: 6.55, w: 6, h: 0.3, fontSize: 10, color: K.mint });
-  s.addNotes(`Begrüßung. Ein Satz: Ich habe eine Recherche-App gebaut, die aus Webquellen eine Beziehungskarte zwischen Firmen baut. Jede Verbindung hängt an einem wörtlichen Zitat.
-Das Netz rechts sind echte Daten aus der App: das Kernnetz der Batterie-Lieferkette, orange die meistvernetzten Firmen.`);
+  s.addNotes(`ZEIT 0:30  ·  BIS 0:30
+• Name, Projekt: Recherchekarte
+• Ein Satz: aus Webquellen eine Beziehungskarte, jede Verbindung mit Zitat
+• Bild = echte Daten: Batterie-Lieferkette`);
 }
 
 // ---------- 2 Problem ----------
@@ -115,9 +117,12 @@ Das Netz rechts sind echte Daten aus der App: das Kernnetz der Batterie-Lieferke
   });
   mono(s, "MESSUNG: 6 FRAGEN AN EIN CHAT-MODELL OHNE RECHERCHE, AUSSAGEN GEGEN BELEGTE QUELLEN GEPRÜFT",
     { x: MX, y: 6.15, w: 11.5, h: 0.3, fontSize: 9, color: K.faint });
-  s.addNotes(`Messung aus docs/baseline.md: 6 Fragen an gpt-5.4-mini ohne Recherche. 10 von 30 Aussagen gedeckt, 14 unprüfbar, 3 widersprachen. Mit der Bitte um Quellen: 3 von 5 zufällig geprüften Links tot.
-Ehrlich dazu: kleine Stichprobe, eine Größenordnung, keine Statistik.
-Das Problem ist nicht, dass die Antwort falsch klingt, sondern dass man nicht sieht, welche Aussage worauf beruht. Und jede Folgefrage beginnt bei null.`);
+  s.addNotes(`ZEIT 1:00  ·  BIS 1:30
+• Chat-Modell ohne Recherche gefragt, 6 Fragen
+• Nur 1/3 durch Quellen gedeckt, fast die Hälfte unauffindbar
+• Mit Bitte um Quellen: 3 von 5 Links tot
+• Kern: Man sieht nicht, worauf eine Aussage beruht
+• Ehrlich: kleine Stichprobe, Größenordnung`);
 }
 
 // ---------- 3 Leitfrage ----------
@@ -134,8 +139,11 @@ Das Problem ist nicht, dass die Antwort falsch klingt, sondern dass man nicht si
       mono(s, l, { x, y: 5.45, w: 3.6, h: 0.3, color: i === 2 ? K.signal : K.muted });
       head(s, n, { x, y: 5.8, w: 3.6, h: 0.5, fontSize: 22, color: i === 2 ? K.green : K.ink });
     });
-  s.addNotes(`Leitfrage vorlesen. Sie ist die Klammer der Präsentation, die Antwort kommt auf der Ergebnisfolie.
-Roter Faden: Projekt 1 (Make) und 2 (n8n, PROVENANCE) folgten schon dem Prinzip keine Aussage ohne Beleg. Hier übertrage ich es auf Recherche, diesmal als eigener Code.`);
+  s.addNotes(`ZEIT 0:30  ·  BIS 2:00
+• Leitfrage vorlesen
+• Antwort kommt bei „Ergebnis“
+• Roter Faden: Make, n8n, jetzt eigener Code
+• Immer: keine Aussage ohne Beleg`);
 }
 
 // ---------- 3b Die App ----------
@@ -144,8 +152,10 @@ Roter Faden: Projekt 1 (Make) und 2 (n8n, PROVENANCE) folgten schon dem Prinzip 
   kicker(s, "03", "Die App");
   s.addShape(pres.shapes.RECTANGLE, { x: 0, y: 1.95, w: W, h: H - 1.95, fill: { color: K.mint }, line: { type: "none" } });
   s.addImage(Object.assign(fit(SHOT("25_praesentationsmodus.png"), 1.0, 2.2, W - 2.0, 4.85), { shadow: shadow(), altText: "Die Recherchekarte mit dem Batterie-Netz" }));
-  s.addNotes(`Ein Blick auf das Ergebnis, bevor ich erkläre, wie es entsteht: Links die Untersuchungen, in der Mitte die Karte, oben die Kennzahlen, rechts Belege und Fragen.
-Frage war: Welche Batteriezellenhersteller beliefern VW, BMW, Mercedes-Benz und Tesla? Jede Linie ist eine Beziehung mit Quelle.`);
+  s.addNotes(`ZEIT 0:30  ·  BIS 2:30
+• So sieht das Ergebnis aus
+• Links Untersuchungen, Mitte Karte, rechts Belege
+• Frage: Wer beliefert VW, BMW, Mercedes, Tesla?`);
 }
 
 // ---------- 4 Pipeline ----------
@@ -159,10 +169,12 @@ Frage war: Welche Batteriezellenhersteller beliefern VW, BMW, Mercedes-Benz und 
     head(s, v, { x: 9.3, y, w: 3.3, h: 0.85, fontSize: 54, color: c });
     text(s, t, { x: 9.3, y: y + 0.85, w: 3.3, h: 0.6, fontSize: 15, color: K.muted });
   });
-  s.addNotes(`Das ist die Anzeige, die das Publikum gleich live sieht: acht Stationen von der Suche bis zur Karte.
-Station 5, das Zitat-Gate, ist reiner Code ohne KI, mit Tests. Die KI darf nichts erfinden, was nicht wörtlich in der Quelle steht.
-Namen vereinen arbeitet mit Regeln, einem kleinen Modell und einem Schutz im Code. Inhalt prüfen ist Gate 2, eine zweite KI.
-Kein Agent, sondern Pipeline: günstiger, wiederholbar, prüfbar. Kosten: 2 bis 7 Cent je Recherche.`);
+  s.addNotes(`ZEIT 1:15  ·  BIS 3:45
+• 8 feste Schritte, kein Agent
+• Schritt 5 Zitat-Gate: reiner Code, mit Tests
+• Schritt 6 Namen vereinen: Regeln, KI, Schutz im Code
+• Schritt 7: zweite KI prüft den Inhalt
+• 2 bis 7 Cent je Recherche`);
 }
 
 // ---------- 5 Zitat ----------
@@ -184,9 +196,11 @@ Kein Agent, sondern Pipeline: günstiger, wiederholbar, prüfbar. Kosten: 2 bis 
   mono(s, "GATE 1", { x: MX, y: 6.0, w: 1.5, h: 0.3, color: K.signalBright, fontSize: 10 });
   text(s, "Der Code prüft ohne KI: Steht das Zitat wörtlich in der Quelle, und kommen beide Firmen darin vor? Sonst gilt die Kante nicht als belegt.",
     { x: 2.2, y: 5.95, w: 10.4, h: 0.8, fontSize: 16, color: K.paper });
-  s.addNotes(`Das ist eine echte Kante aus der Demo: CATL liefert an BMW, mit Quelle und Abschnitt. Die Namen sind in der App genauso markiert.
-Gate 1 schließt Zitationshalluzination aus: Ein erfundenes Zitat kommt nicht durch.
-In der App springt „Quelle öffnen“ direkt zu dieser Stelle auf der Originalseite und markiert sie.`);
+  s.addNotes(`ZEIT 1:00  ·  BIS 4:45
+• Echte Kante: CATL liefert an BMW
+• Gate 1: Zitat steht wörtlich da, beide Firmen drin
+• Fachbegriff: Zitationshalluzination ausgeschlossen
+• In der App: „Quelle öffnen“ markiert die Stelle`);
 }
 
 // ---------- 6 Zwei Prüfungen ----------
@@ -203,9 +217,11 @@ In der App springt „Quelle öffnen“ direkt zu dieser Stelle auf der Original
   text(s, "guten Kanten fälschlich verworfen", { x: MX, y: 5.15, w: 6, h: 0.5, fontSize: 18 });
   mono(s, "GATE 2  ·  GPT-5.4-NANO  ·  GEMESSEN GEGEN EINEN KI-RICHTER\n2 BIS 3 CENT JE UNTERSUCHUNG",
     { x: MX, y: 6.05, w: 6.2, h: 0.6, fontSize: 9, color: K.faint });
-  s.addNotes(`Die erste Qualitätsprobe zeigte: „wörtlich belegt“ war nur bei 64 % auch inhaltlich getragen. Typische Fehler: Konjunktiv als Tatsache, „entwickelt“ gelesen als „produziert“, vertauschte Richtung.
-Deshalb Gate 2. Links im Bild: CATL liefert an BMW, Inhalt trägt. Rechts: Mercedes-Benz an ProLogium, nur teilweise, mit Grund.
-Fachbegriff Automation Bias: Eine saubere Karte wirkt wahrer, als sie ist. Am Ende entscheidet der Mensch (Bestätigen, Verwerfen).`);
+  s.addNotes(`ZEIT 1:00  ·  BIS 5:45
+• „Belegt“ war nur zu 64 % inhaltlich getragen
+• Fehler: Konjunktiv, falsches Verb, falsche Richtung
+• Gate 2: 14 von 15 schlechten erkannt, 0 gute verworfen
+• Automation Bias: am Ende entscheidet der Mensch`);
 }
 
 // ---------- 7 Netz ----------
@@ -217,10 +233,11 @@ Fachbegriff Automation Bias: Eine saubere Karte wirkt wahrer, als sie ist. Am En
   text(s, "Verbindungen für 14 Cent", { x: 9.1, y: 3.1, w: 3.6, h: 0.5, fontSize: 16, color: K.muted });
   head(s, "95 %", { x: 9.1, y: 4.0, w: 3.6, h: 1.05, fontSize: 66, color: K.green });
   text(s, "der Firmen in einem Netz", { x: 9.1, y: 5.1, w: 3.6, h: 0.5, fontSize: 16, color: K.muted });
-  s.addNotes(`Bild: der Zeitraffer in der App. Jede Runde recherchiert gezielt bei den zentralen Firmen weiter, neue Kanten leuchten auf.
-Beim ersten Live-Test zerfiel die Karte in Inseln, weil dieselbe Firma unter mehreren Namen auftauchte (VW, Volkswagen, Volkswagen-Konzern). Ohne Zusammenführung keine Pfade.
-Lösung: Regeln, dann ein kleines Modell, dann ein Schutz im Code, weil der Prompt allein in 2 von 10 Läufen falsch zusammenführte.
-Zahlen: 212 Kanten, 94,8 % im größten Netz, 13,7 Cent. Ehrlich: Die Zusammenführung allein bewegte die Vernetzung wenig, den Sprung bringen die Erweiterungsrunden.`);
+  s.addNotes(`ZEIT 1:00  ·  BIS 6:45
+• Erst Inseln: gleiche Firma, viele Namen
+• Lösung: Regeln, kleines Modell, Schutz im Code
+• Tiefe Recherche: 3 Runden, 212 Kanten, 14 Cent
+• Ehrlich: den Sprung bringen die Runden`);
 }
 
 // ---------- 8 Demo ----------
@@ -235,12 +252,13 @@ Zahlen: 212 Kanten, 94,8 % im größten Netz, 13,7 Cent. Ehrlich: Die Zusammenf�
       { x: MX, y: 3.4 + i * 0.62, w: 7.5, h: 0.5, margin: 0, valign: "middle", isTextBox: true });
   });
   mono(s, "RECHERCHE.TD-SUNDERMEYER.DE", { x: MX, y: 6.6, w: 6, h: 0.3, fontSize: 10, color: K.mint });
-  s.addNotes(`Drehbuch: docs/spickzettel.md. Vorher: Präsentationsmodus an (Taste P), Demo geöffnet, Strg+F5.
-1. Neue Recherche mit der Batterie-Frage starten. Während sie läuft, an der Pipeline-Anzeige entlang erzählen. Nicht warten, dann die fertige Demo öffnen.
-2. Kante CATL → BMW: Zitat, Quelle öffnen (Stelle wird auf der Originalseite markiert).
-3. Fragen, Modus Vergleich: „Wie hängen BMW und Volkswagen zusammen?“ RAG: keine direkte Beziehung. Graph: Pfade über CATL und Samsung SDI.
-4. Lagebild öffnen, bei Kernaussage 1 „Belege zeigen“. Optional: Zeitraffer.
-Wenn etwas hakt: Reservefolien am Ende oder lokal starten (Spickzettel).`);
+  s.addNotes(`ZEIT 4:00  ·  BIS 10:45
+• Vorher: Taste P, Demo offen, Strg+F5
+• 1. Recherche starten, an der Pipeline erzählen, nicht warten
+• 2. Kante CATL → BMW, Quelle öffnen
+• 3. Vergleich: „Wie hängen BMW und Volkswagen zusammen?“
+• 4. Lagebild, „Belege zeigen“
+• Hakt etwas: Reservefolien am Ende`);
 }
 
 // ---------- 9 Lagebild ----------
@@ -254,9 +272,10 @@ Wenn etwas hakt: Reservefolien am Ende oder lokal starten (Spickzettel).`);
     head(s, h, { x: 10.2, y, w: 2.5, h: 0.9, fontSize: 20, color: c });
   });
   mono(s, "CA. 1 CENT JE LAGEBILD", { x: 9.6, y: 6.2, w: 3, h: 0.3, fontSize: 9, color: K.faint });
-  s.addNotes(`Der Schritt von der Karte zur Entscheidungsvorlage, wie man sie in einer Beratung braucht: Überschrift, Kernaussagen, Schlüsselakteure, Lücken.
-Prinzip wie beim Gate: Das Modell formuliert, der Code prüft. Eine Aussage zählt nur mit Verweis auf eine geprüfte Kante, deren Firmen im Satz vorkommen. Sonst wird sie verworfen.
-Im Bild: „Belege zeigen“ bei Kernaussage 1 hebt genau diese Kanten hervor.`);
+  s.addNotes(`ZEIT 0:30  ·  BIS 11:15
+• In der Demo gezeigt: nur ein Satz, weiter
+• Modell formuliert, Code prüft
+• Aussage ohne passende Kante wird verworfen`);
 }
 
 // ---------- 10 Ergebnis ----------
@@ -295,11 +314,12 @@ Im Bild: „Belege zeigen“ bei Kernaussage 1 hebt genau diese Kanten hervor.`)
   mono(s, "GRAPH  ·  RAG: KORREKT, TEILWEISE, FALSCH (6 FRAGEN, KI-BEWERTUNG)", { x: 8.3, y: 5.4, w: 4.4, h: 0.5, fontSize: 8, color: K.faint });
   text(s, "Lohnt sich bei Verbindungen über Dritte. Bei Einzelfakten gleich gut, nur teurer (0,81 statt 0,51 Cent je Frage).",
     { x: MX, y: 6.15, w: 11.9, h: 0.5, fontSize: 16, italic: true, color: K.ink });
-  s.addNotes(`Das ist die Antwort auf die Leitfrage.
-Stärke: Wo RAG „keine direkte Beziehung“ sagt, zeigt der Graph belegte Umwege. In der zweiten Auswertung hat RAG bei BMW und Tesla die Verbindung sogar verneint und einen Beleg zitiert, der den Satz nicht enthält.
-Schwäche: Bei Einzelfakten gleich gut, aber teurer und mit viermal so viel Kontext. Was die Extraktion nicht als Kante erkennt, findet kein Pfad (Tesla und EVE Energy).
-Zahlen: V2 (6 Fragen) Graph 4/2/0, RAG 3/2/1. V3: Graph 3/2/1, RAG 2/3/1. Gut gestützter Hinweis, kein Beweis.
-[Dorian: ggf. eine Zeile aus deinem Vergleich mit NotebookLM, Perplexity, ChatGPT.]`);
+  s.addNotes(`ZEIT 1:30  ·  BIS 12:45
+• Antwort auf die Leitfrage
+• RAG: „keine direkte Beziehung“
+• Graph: zwei belegte Umwege über CATL und Samsung SDI
+• Einzelfakten: gleich gut, Graph 1,6-mal teurer
+• Grenze: nur so gut wie die Kanten. Hinweis, kein Beweis`);
 }
 
 // ---------- 11 Prompting ----------
@@ -323,10 +343,11 @@ Zahlen: V2 (6 Fragen) Graph 4/2/0, RAG 3/2/1. V3: Graph 3/2/1, RAG 2/3/1. Gut ge
   text(s, [{ text: "Lehre: ", options: { bold: true } },
            { text: "Mehr Regeln machen kleine Modelle nicht besser. Messen statt raten." }],
     { x: MX, y: 5.85, w: 11.9, h: 0.8, fontSize: 16, color: K.ink });
-  s.addNotes(`Familien: Extraktion, Suche, Antwort, Zusammenführung, Prüfung, dazu das Lagebild. Hier nur die Extraktion als Beispiel.
-V4 war gut gemeint, mehr Regeln gegen Spekulation, und wurde messbar schlechter. Lehre: messen statt raten.
-V5 diese Woche: Gattungsbegriffe und Personen als Knoten („Nobilia nutzt Gabelstapler“). Zwei kurze Sätze ergänzt, gleiche Abschnitte neu extrahiert, von Gate 2 bewerten lassen: Batterie 22 auf 7, Küche 14 auf 4 nicht tragende Kanten, gleiche Kosten. Das größere Modell war nicht besser bei drei- bis vierfachen Kosten.
-Weitere Beispiele: Suche S-V1 auf S-V2 (Kamerasensoren 6 auf 50 Kanten), Antwort A-V4 bis A-V5 (Pfade als Kette, Kurzantwort zuerst). Alles in docs/prompts.md.`);
+  s.addNotes(`ZEIT 0:45  ·  BIS 13:30
+• Beispiel Extraktion
+• V4: mehr Regeln, messbar schlechter, verworfen
+• V5: zwei Sätze, Fehlkanten 22 auf 7
+• Lehre: messen statt raten`);
 }
 
 // ---------- 12 Werkzeuge und Begriffe ----------
@@ -354,9 +375,11 @@ Weitere Beispiele: Suche S-V1 auf S-V2 (Kamerasensoren 6 auf 50 Kanten), Antwort
     text(s, d, { x: 9.95, y: y + 0.17, w: 2.7, h: 0.4, fontSize: 15, color: K.muted });
   });
   hline(s, 7.0, 2.45 + 5 * 0.66, 5.63);
-  s.addNotes(`Mindestens fünf Kurstools aus drei Bereichen. [Dorian: Kursbereiche einsetzen.] Dazu im Projekt: OpenAI API (nano, mini, Embeddings).
-Weitere Begriffe bei Bedarf: Embedding und Vektor (Vorfilter, Vektorsuche), Kontextfenster (Abschnitte, gedeckelter Kontext), Inferenz (jeder Modellaufruf kostet).
-Begriffsdisziplin: „graphgestützte RAG“, nicht Microsoft GraphRAG. Kein eigenes Modell trainiert. Claude Code mit Unteragenten nur beim Bauen, die App selbst ist kein Agent.`);
+  s.addNotes(`ZEIT 0:45  ·  BIS 14:15
+• [Kursbereiche nennen]
+• Claude Code: Unteragenten bauen, ich prüfe jede Aussage
+• Graphgestützte RAG, nicht Microsoft GraphRAG
+• Die App selbst ist kein Agent`);
 }
 
 // ---------- 13 Grenzen ----------
@@ -374,11 +397,11 @@ Begriffsdisziplin: „graphgestützte RAG“, nicht Microsoft GraphRAG. Kein eig
     head(s, h, { x: x + 0.65, y: y + 0.22, w: 4.9, h: 0.5, fontSize: 22 });
     text(s, t, { x: x + 0.65, y: y + 0.85, w: 4.9, h: 0.6, fontSize: 18, color: K.muted });
   });
-  s.addNotes(`Selection Bias: Die Suche bestimmt, welche Quellen gelesen werden. Vom Modell ergänzte Namen werden im Code gestrichen, ein Rest bleibt.
-Automation Bias: „Belegt“ heißt nur, das Zitat existiert. Deshalb Gate 2 und die Entscheidung durch den Menschen.
-Lücken: Tesla und EVE Energy, der Vertrag steht im Text, aber nicht als Kante. Tesla und GM: im Text über CATL verbunden, auf der Karte nicht.
-Datenschutz: Server in der EU (Hetzner), Modellaufrufe an die OpenAI-API in den USA. Deshalb nur öffentliche Quellen.
-Außerdem: Die Bewertung RAG gegen Graph macht eine KI (Richter widersprach bei Nachprüfung in etwa 18 % der Fälle). Gate 2 urteilt nicht ganz stabil.`);
+  s.addNotes(`ZEIT 1:00  ·  BIS 15:15
+• Selection Bias: die Suche bestimmt die Karte
+• Automation Bias: saubere Karte wirkt wahrer
+• Lücke: Vertrag Tesla und EVE Energy fehlt als Kante
+• Datenschutz: EU-Server, US-API, nur öffentliche Quellen`);
 }
 
 // ---------- 14 Anwendung ----------
@@ -401,11 +424,10 @@ Außerdem: Die Bewertung RAG gegen Graph macht eine KI (Richter widersprach bei 
     head(s, v, { x, y: 4.95, w: cw - 0.4, h: 0.8, fontSize: 40, color: K.deep });
     text(s, l, { x, y: 5.8, w: cw - 0.6, h: 0.5, fontSize: 16, color: K.ink });
   });
-  s.addNotes(`Lieferantenrisiko: Wer beliefert wen, welche Verbindung hängt an einem einzigen Dritten? Wettbewerb: Konkurrenz, Kooperationen, Technologien. Due Diligence: Beteiligungen und Konzernstruktur, mit Quelle zu jeder Verbindung.
-Der Wert liegt in der Zeit bis zur ersten prüfbaren Übersicht, nicht darin, dass die Karte vollständig wäre. Ein Mensch bestätigt oder verwirft Kanten.
-[Dorian: Realitätsnähe bewerten, ggf. eigenes Beispiel aus Beratungssicht.]
-Fünf Ebenen: Modell (gpt-5.4-nano, -mini), Plattform (OpenAI Responses API), Werkzeug (Recherchekarte), Infrastruktur (Hetzner, Coolify, SearXNG, SQLite). Datenschutzampel grün, weil nur öffentliche Quellen. [Dorian: KI-Kompass einsetzen.]
-Kosten: knapp 2 USD für über 1.500 Modellaufrufe, Claude Code nicht eingerechnet.`);
+  s.addNotes(`ZEIT 0:30  ·  BIS 15:45
+• Einkauf, Strategie, Due Diligence
+• Wert: schneller zur prüfbaren Übersicht
+• Ein Mensch bestätigt die Kanten`);
 }
 
 // ---------- 15 Fazit ----------
@@ -426,12 +448,10 @@ Kosten: knapp 2 USD für über 1.500 Modellaufrufe, Claude Code nicht eingerechn
       text(s, t, { x: 8.85, y: 2.62 + i * 0.85, w: 3.8, h: 0.75, fontSize: 16, color: K.paper });
     });
   head(s, "Danke. Fragen?", { x: MX, y: 6.15, w: 8, h: 0.7, fontSize: 30, color: K.plane });
-  s.addNotes(`Leitfragen für die Lernentwicklung:
-- Was konnte ich vor Projekt 1 (Make) nicht, was kann ich jetzt?
-- Unterschied Make, n8n, eigener Code: wo war Claude Code schneller, wo musste ich eingreifen?
-- Welcher Fehler hat mich am meisten überrascht?
-- Was prüfe ich beim nächsten Mal zuerst, bevor ich einem Modell vertraue?
-Wahrscheinliche Fragen: siehe docs/spickzettel.md.`);
+  s.addNotes(`ZEIT 1:00  ·  BIS 16:45
+• Antwort auf die Leitfrage in einem Satz
+• Lernentwicklung: [2 Sätze]
+• Danke, Fragen (ca. 3 Minuten)`);
 }
 
 // ---------- Reserve ----------
