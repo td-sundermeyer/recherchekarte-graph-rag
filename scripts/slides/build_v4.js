@@ -93,9 +93,9 @@ function badge(s, n, x, y, color = K.signal, d = 0.42) {
   s.addText(String(n), { x, y, w: d, h: d, fontFace: HEAD, bold: true, fontSize: 15, color: K.plane, align: "center",
     valign: "middle", margin: 0, isTextBox: true });
 }
-function arrow(s, x1, y1, x2, y2, color = K.ink, width = 1.75) {
+function arrow(s, x1, y1, x2, y2, color = K.ink, width = 1.75, name) {
   s.addShape(pres.shapes.LINE, { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1),
-    flipH: x2 < x1, flipV: y2 < y1, line: { color, width, endArrowType: "triangle" } });
+    flipH: x2 < x1, flipV: y2 < y1, objectName: name, line: { color, width, endArrowType: "triangle" } });
 }
 function card(s, x, y, w, h, fill = K.plane) {
   s.addShape(pres.shapes.RECTANGLE, { x, y, w, h, fill: { color: fill }, line: { color: K.rule, width: 0.75 }, shadow: shadow() });
@@ -111,10 +111,10 @@ function card(s, x, y, w, h, fill = K.plane) {
     { x: MX, y: 3.45, w: 5.2, h: 1.5, fontSize: 21, color: K.paper, lineSpacingMultiple: 1.2 });
   mono(s, "TIMO DORIAN SUNDERMEYER  ·  09.10.2026", { x: MX, y: 6.55, w: 6, h: 0.3, fontSize: 10, color: K.mint });
   notes(s, "0:20", "0:20", [
-    "Hallo, ich bin Dorian. Mein Projekt heißt Recherchekarte.",
-    "In einem Satz: Die App recherchiert im Web und baut daraus eine Karte, wer mit wem verbunden ist.",
-    "Das Besondere: Jede Verbindung hat ein wörtliches Zitat als Beleg.",
-    "Das Netz im Hintergrund sind echte Daten: die Batterie-Lieferkette der Autoindustrie."]);
+    "Ich bin Dorian · Projekt: Recherchekarte",
+    "App recherchiert im Web → baut Karte: wer mit wem verbunden",
+    "Besonders: jede Verbindung mit wörtlichem Zitat",
+    "Bild = echte Daten: Batterie-Lieferkette"]);
 }
 
 // ---------- 2 Problem ----------
@@ -127,8 +127,8 @@ function card(s, x, y, w, h, fill = K.plane) {
   cols.forEach(([v, l], i) => {
     const x = MX + i * 4.05;
     if (i) vline(s, x - 0.35, 2.3, 2.3);
-    head(s, v, { x, y: 2.2, w: 3.6, h: 1.3, fontSize: 72, color: K.signal });
-    text(s, l, { x, y: 3.6, w: 3.3, h: 0.9, fontSize: 17, color: K.ink });
+    head(s, v, { x, y: 2.2, w: 3.6, h: 1.3, fontSize: 72, color: K.signal, objectName: "s2_v" + i });
+    text(s, l, { x, y: 3.6, w: 3.3, h: 0.9, fontSize: 17, color: K.ink, objectName: "s2_l" + i });
   });
   hline(s, MX, 5.0, W - 2 * MX);
   mono(s, "SO GEMESSEN", { x: MX, y: 5.2, w: 3, h: 0.3, color: K.green, fontSize: 10 });
@@ -140,13 +140,13 @@ function card(s, x, y, w, h, fill = K.plane) {
     text(s, t, { x: x + 0.5, y: 5.57, w: 3.2, h: 0.8, fontSize: 14, color: K.muted });
   });
   notes(s, "1:00", "1:20", [
-    "Ich habe zuerst gemessen, wie gut ein Sprachmodell ohne Recherche antwortet.",
-    "Sechs Fragen zur Batterie-Lieferkette, die Antworten habe ich in 30 einzelne Aussagen zerlegt.",
-    "Jede Aussage habe ich gegen meine belegten Quellen geprüft: Nur ein Drittel ließ sich belegen.",
-    "Fast die Hälfte war gar nicht zu finden. Das heißt nicht falsch, aber: nicht prüfbar.",
-    "Als ich um Links gebeten habe, führten 3 von 5 geprüften ins Leere.",
-    "Das ist das Problem: Die Antwort klingt sicher, aber man sieht nicht, worauf sie beruht.",
-    "Falls gefragt: Mit Websuche wird es besser, dazu später der Vergleich."]);
+    "Selbst gemessen → 6 Fragen an ein Sprachmodell, ohne Recherche",
+    "Antworten → 30 Aussagen, gegen meine Quellen geprüft",
+    "KLICK → nur 1/3 belegbar",
+    "KLICK → fast die Hälfte nicht zu finden (heißt: nicht prüfbar, nicht falsch)",
+    "KLICK → um Links gebeten: 3 von 5 tot",
+    "Kern: klingt sicher, aber worauf beruht es?",
+    "Falls gefragt: mit Websuche besser → kommt im Vergleich"]);
 }
 
 // ---------- 3 Leitfrage ----------
@@ -160,11 +160,10 @@ function card(s, x, y, w, h, fill = K.plane) {
   text(s, "Lohnt es sich, Firmen und ihre Verbindungen als Netz zu speichern, statt nur passende Textstellen zu suchen?",
     { x: MX, y: 5.2, w: 11.2, h: 1.1, fontSize: 24, color: K.green, lineSpacingMultiple: 1.15 });
   notes(s, "0:30", "1:50", [
-    "Daraus ergibt sich meine Leitfrage. (vorlesen)",
-    "Einfach gesagt: Lohnt es sich, Firmen und ihre Verbindungen als Netz zu speichern?",
-    "Oder reicht es, wie bei normaler RAG, passende Textstellen zu suchen?",
-    "RAG heißt: Die KI bekommt passende Textstellen und antwortet nur darauf.",
-    "Die Antwort zeige ich nach der Demo."]);
+    "Leitfrage vorlesen",
+    "Einfach gesagt: Netz speichern oder nur Texte suchen?",
+    "RAG = KI bekommt passende Textstellen, antwortet nur darauf",
+    "Antwort → nach der Demo"]);
 }
 
 // ---------- 4 Die App ----------
@@ -185,10 +184,10 @@ function card(s, x, y, w, h, fill = K.plane) {
     text(s, t, { x: 10.05, y: y + 0.45, w: 2.7, h: 0.9, fontSize: 13, color: K.muted });
   });
   notes(s, "0:30", "2:20", [
-    "So sieht das Ergebnis aus.",
-    "Eins: Ich stelle eine Frage, zum Beispiel, wer die großen Autohersteller mit Batteriezellen beliefert.",
-    "Zwei: Die App baut daraus diese Karte. Punkte sind Firmen, Linien sind Beziehungen wie „liefert an“.",
-    "Drei: Rechts sehe ich zu jeder Linie die Belege und kann weitere Fragen stellen."]);
+    "So sieht es aus",
+    "1 Frage stellen → wer beliefert die Autohersteller?",
+    "2 Karte → Punkte = Firmen, Linien = Beziehungen",
+    "3 Rechts → Belege, Fragen, Lagebild"]);
 }
 
 // ---------- 5 Pipeline ----------
@@ -206,11 +205,11 @@ function card(s, x, y, w, h, fill = K.plane) {
     text(s, t, { x: 8.75, y: y + 0.92, w: 3.88, h: 0.65, fontSize: 13, color: K.muted });
   });
   notes(s, "1:00", "3:20", [
-    "Hinter der Karte steht ein fester Ablauf aus acht Schritten. Diese Anzeige sieht man gleich auch live.",
-    "Die KI erledigt das Lesen: Sie formuliert Suchanfragen, liest die Texte und notiert Beziehungen samt Zitat.",
-    "Der Code erledigt das Prüfen: Er schaut nach, ob das Zitat wirklich Wort für Wort in der Quelle steht.",
-    "Wichtig: Das ist kein Agent. Kein Modell entscheidet selbst, was es als Nächstes tut.",
-    "Dadurch ist es wiederholbar, nachvollziehbar und günstig: 2 bis 7 Cent pro Recherche."]);
+    "8 feste Schritte → diese Anzeige gleich live",
+    "KI liest → Suchanfragen, Texte, Beziehungen mit Zitat",
+    "Code prüft → steht das Zitat Wort für Wort in der Quelle?",
+    "Kein Agent → kein Modell entscheidet selbst, was als Nächstes kommt",
+    "→ wiederholbar, nachvollziehbar, 2 bis 7 Cent"]);
 }
 
 // ---------- 6 Zitat ----------
@@ -235,11 +234,11 @@ function card(s, x, y, w, h, fill = K.plane) {
   text(s, "Der Code sucht das Zitat Wort für Wort in der Originalquelle. Findet er es nicht, gilt die Verbindung nicht als belegt.",
     { x: 2.45, y: 6.0, w: 10.2, h: 0.8, fontSize: 16, color: K.paper });
   notes(s, "0:50", "4:10", [
-    "Hier ein echtes Beispiel aus der Karte: die Behauptung „CATL liefert an BMW“.",
-    "Darunter steht der Beleg: ein wörtliches Zitat aus einem Artikel, mit Quelle und Abschnitt.",
-    "Das Zitat-Gate ist reiner Code, keine KI: Es sucht dieses Zitat in der Originalquelle.",
-    "Findet es das Zitat nicht, gilt die Verbindung nicht als belegt.",
-    "Damit sind erfundene Zitate ausgeschlossen. Der Fachbegriff dafür ist Zitationshalluzination."]);
+    "Echtes Beispiel → CATL liefert an BMW",
+    "Beleg → wörtliches Zitat, Quelle, Abschnitt",
+    "Zitat-Gate = reiner Code, keine KI",
+    "Zitat nicht gefunden → gilt nicht als belegt",
+    "→ erfundene Zitate ausgeschlossen (Zitationshalluzination)"]);
 }
 
 // ---------- 7 Prüfung ----------
@@ -254,9 +253,9 @@ function card(s, x, y, w, h, fill = K.plane) {
   mono(s, "DARAUS GEMACHT", { x: cx, y: 3.75, w: 3, h: 0.3, color: K.faint, fontSize: 10 });
   head(s, "Mercedes-Benz ist beteiligt an ProLogium", { x: cx, y: 4.05, w: cw, h: 0.45, fontSize: 20 });
   mono(s, "ZWEITE KI PRÜFT", { x: cx, y: 4.8, w: 3, h: 0.3, color: K.faint, fontSize: 10 });
-  const chip = s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: cx, y: 5.15, w: 2.6, h: 0.45, rectRadius: 0.22, fill: { color: "FDF3D6" }, line: { color: K.signal, width: 1 } });
-  text(s, "trägt nur teilweise", { x: cx, y: 5.15, w: 2.6, h: 0.45, fontFace: HEAD, bold: true, fontSize: 14, color: K.signal, align: "center", valign: "middle" });
-  text(s, "„investiert“ heißt nicht „beteiligt“", { x: cx + 2.8, y: 5.2, w: 4.0, h: 0.4, fontSize: 15, color: K.muted });
+  const chip = s.addShape(pres.shapes.ROUNDED_RECTANGLE, { objectName: "s7_chip", x: cx, y: 5.15, w: 2.6, h: 0.45, rectRadius: 0.22, fill: { color: "FDF3D6" }, line: { color: K.signal, width: 1 } });
+  text(s, "trägt nur teilweise", { objectName: "s7_chiptxt", x: cx, y: 5.15, w: 2.6, h: 0.45, fontFace: HEAD, bold: true, fontSize: 14, color: K.signal, align: "center", valign: "middle" });
+  text(s, "„investiert“ heißt nicht „beteiligt“", { objectName: "s7_reason", x: cx + 2.8, y: 5.2, w: 4.0, h: 0.4, fontSize: 15, color: K.muted });
   head(s, "14 von 15", { x: 8.75, y: 2.0, w: 3.9, h: 0.95, fontSize: 54, color: K.signal });
   text(s, "falschen Verbindungen erkannt", { x: 8.75, y: 2.95, w: 3.9, h: 0.5, fontSize: 16 });
   head(s, "0 von 14", { x: 8.75, y: 3.65, w: 3.9, h: 0.95, fontSize: 54, color: K.green });
@@ -264,12 +263,12 @@ function card(s, x, y, w, h, fill = K.plane) {
   hline(s, 8.75, 5.4, 3.88);
   text(s, "Das letzte Wort hat der Mensch: bestätigen oder verwerfen.", { x: 8.75, y: 5.55, w: 3.88, h: 0.8, fontSize: 15, italic: true, color: K.muted });
   notes(s, "1:00", "5:10", [
-    "Aber: Ein echtes Zitat heißt noch nicht, dass die Behauptung stimmt.",
-    "Beispiel: Im Zitat steht, Mercedes „investiert in“ ProLogium. Die KI hat daraus „ist beteiligt an“ gemacht.",
-    "Deshalb prüft eine zweite KI jede Verbindung: Trägt das Zitat wirklich diese Aussage?",
-    "Hier sagt sie: nur teilweise. In der App wird so etwas gelb markiert.",
-    "Gemessen: Von 15 falschen Verbindungen hat sie 14 erkannt und keine richtige aussortiert.",
-    "Am Ende entscheidet trotzdem der Mensch. Fachbegriff: Automation Bias, also zu viel Vertrauen in eine saubere Karte."]);
+    "Aber: echtes Zitat heißt nicht, die Behauptung stimmt",
+    "Beispiel → Zitat sagt: Mercedes „investiert in“ ProLogium",
+    "KI machte daraus → „ist beteiligt an“",
+    "KLICK → zweite KI prüft: trägt nur teilweise (in der App gelb)",
+    "Gemessen → 14 von 15 falsche erkannt, keine richtige aussortiert",
+    "Letztes Wort: Mensch → gegen Automation Bias"]);
 }
 
 // ---------- 8 Netz ----------
@@ -278,14 +277,14 @@ function card(s, x, y, w, h, fill = K.plane) {
   kicker(s, "07", "Karte");
   // Vorher/Nachher: drei Namen verschmelzen zu einem Punkt
   mono(s, "VORHER: DREI PUNKTE", { x: MX, y: 2.0, w: 3, h: 0.3, color: K.faint, fontSize: 9 });
-  [["VW", 2.55], ["Volkswagen", 3.35], ["Volkswagen AG", 4.15]].forEach(([n, y]) => {
+  [["VW", 2.55], ["Volkswagen", 3.35], ["Volkswagen AG", 4.15]].forEach(([n, y], k) => {
     s.addShape(pres.shapes.OVAL, { x: MX, y, w: 0.3, h: 0.3, fill: { color: K.faint }, line: { type: "none" } });
     text(s, n, { x: MX + 0.42, y: y - 0.02, w: 1.9, h: 0.35, fontSize: 14, color: K.muted });
-    arrow(s, 2.95, y + 0.15, 3.55, 3.5, K.faint, 1.25);
+    arrow(s, 2.95, y + 0.15, 3.55, 3.5, K.faint, 1.25, "s8_arrow" + k);
   });
-  s.addShape(pres.shapes.OVAL, { x: 3.6, y: 3.15, w: 0.7, h: 0.7, fill: { color: K.green }, line: { type: "none" } });
-  head(s, "Volkswagen", { x: 2.95, y: 3.95, w: 2.0, h: 0.4, fontSize: 15, align: "center" });
-  mono(s, "NACHHER: EIN PUNKT", { x: 2.85, y: 4.45, w: 2.2, h: 0.3, color: K.green, fontSize: 9, align: "center" });
+  s.addShape(pres.shapes.OVAL, { objectName: "s8_dot", x: 3.6, y: 3.15, w: 0.7, h: 0.7, fill: { color: K.green }, line: { type: "none" } });
+  head(s, "Volkswagen", { objectName: "s8_vw", x: 2.95, y: 3.95, w: 2.0, h: 0.4, fontSize: 15, align: "center" });
+  mono(s, "NACHHER: EIN PUNKT", { objectName: "s8_after", x: 2.85, y: 4.45, w: 2.2, h: 0.3, color: K.green, fontSize: 9, align: "center" });
   [["212", "Verbindungen"], ["95 %", "der Firmen in einem Netz"], ["14 ct", "für drei Rechercherunden"]].forEach(([v, l], i) => {
     const y = 5.0 + i * 0.0, x = MX + i * 1.6;
     head(s, v, { x, y: 5.05, w: 1.5, h: 0.6, fontSize: 28, color: i === 1 ? K.green : K.ink });
@@ -293,11 +292,11 @@ function card(s, x, y, w, h, fill = K.plane) {
   });
   s.addImage(Object.assign(fit(IMG("netz_app.png"), 5.6, 1.95, 7.03, 4.75, "right"), { shadow: shadow(), altText: "Zeitraffer der Karte in der App" }));
   notes(s, "0:50", "6:00", [
-    "Ein Problem am Anfang: Dieselbe Firma kam unter vielen Namen vor, VW, Volkswagen, Volkswagen AG.",
-    "Dann zerfiel die Karte in kleine Inseln, und Verbindungen über Dritte blieben unsichtbar.",
-    "Die App führt solche Namen zusammen: mit Regeln, einem kleinen Modell und einer Schutzregel im Code.",
-    "Dazu recherchiert sie in mehreren Runden gezielt bei den wichtigsten Firmen weiter. Das Bild zeigt das im Zeitraffer.",
-    "Ergebnis: 212 Verbindungen, 95 Prozent der Firmen hängen in einem Netz, für 14 Cent."]);
+    "Problem anfangs → eine Firma, viele Namen",
+    "→ Karte zerfiel in Inseln, Umwege unsichtbar",
+    "KLICK → Namen zusammenführen: Regeln, kleines Modell, Schutz im Code",
+    "Dazu → mehrere Runden bei den wichtigsten Firmen (Bild: Zeitraffer)",
+    "Ergebnis → 212 Verbindungen, 95 % in einem Netz, 14 Cent"]);
 }
 
 // ---------- 9 Demo ----------
@@ -312,13 +311,13 @@ function card(s, x, y, w, h, fill = K.plane) {
   });
   mono(s, "RECHERCHE.TD-SUNDERMEYER.DE", { x: MX, y: 6.6, w: 6, h: 0.3, fontSize: 10, color: K.mint });
   notes(s, "4:00", "10:00", [
-    "Vorher: große Karte offen, Taste P, Strg+F5. Ablauf auch im Spickzettel.",
-    "0:40 Neue Recherche starten, normale Tiefe: „Jetzt sucht sie Quellen, liest sie und prüft jedes Zitat.“ Nicht warten.",
-    "0:30 Große Karte öffnen: „212 Verbindungen, 94 Prozent der Firmen in einem Netz.“",
-    "0:40 Linie CATL → BMW anklicken, Quelle öffnen: „Die Stelle ist auf der Originalseite markiert.“",
-    "1:20 Fragen, Modus Vergleich: „Wie hängen BMW und Volkswagen zusammen?“, dann Abspielen.",
-    "0:50 Lagebild, bei Kernaussage 1 „Belege zeigen“.",
-    "Aussprache: C-A-T-L, Samsung S-D-I. CATL liefert AN BMW."]);
+    "Vorher: große Karte offen, Taste P, Strg+F5",
+    "0:40 Recherche starten, normale Tiefe → an den Stationen erzählen, nicht warten",
+    "0:30 Große Karte → 212 Verbindungen, 94 % in einem Netz",
+    "0:40 Linie CATL → BMW, Quelle öffnen → Stelle markiert",
+    "1:20 Fragen, Vergleich: Wie hängen BMW und VW zusammen? → Abspielen",
+    "0:50 Lagebild → Belege zeigen",
+    "Aussprache: C-A-T-L, Samsung S-D-I · CATL liefert AN BMW"]);
 }
 
 // ---------- 10 Ergebnis ----------
@@ -330,15 +329,15 @@ function card(s, x, y, w, h, fill = K.plane) {
   const edge = (a, b) => {
     let [x1, y1] = N[a], [x2, y2] = N[b];
     const L = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / L, uy = (y2 - y1) / L, cut = r + 0.06;
-    arrow(s, x1 + ux * cut, y1 + uy * cut, x2 - ux * cut, y2 - uy * cut);
+    arrow(s, x1 + ux * cut, y1 + uy * cut, x2 - ux * cut, y2 - uy * cut, K.ink, 1.75, "s10_" + a + "_" + b);
   };
   [["CATL", "BMW"], ["CATL", "VW"], ["SDI", "BMW"], ["SDI", "VW"]].forEach(([a, b]) => edge(a, b));
   s.addShape(pres.shapes.LINE, { x: N.BMW[0] + 0.32, y: 4.0, w: N.VW[0] - N.BMW[0] - 0.64, h: 0, line: { color: K.faint, width: 1.25, dashType: "dash" } });
   mono(s, "KEINE DIREKTE VERBINDUNG", { x: 2.6, y: 4.1, w: 2.8, h: 0.3, align: "center", fontSize: 9, color: K.faint });
   const node = (k, label, color, lx, ly) => {
     const [x, y] = N[k];
-    s.addShape(pres.shapes.OVAL, { x: x - r, y: y - r, w: 2 * r, h: 2 * r, fill: { color }, line: { color: K.paper, width: 2 } });
-    head(s, label, { x: lx, y: ly, w: 2.2, h: 0.4, fontSize: 17 });
+    s.addShape(pres.shapes.OVAL, { objectName: "s10_node_" + k, x: x - r, y: y - r, w: 2 * r, h: 2 * r, fill: { color }, line: { color: K.paper, width: 2 } });
+    head(s, label, { objectName: "s10_lab_" + k, x: lx, y: ly, w: 2.2, h: 0.4, fontSize: 17 });
   };
   node("BMW", "BMW", K.green, MX, 3.8);
   node("VW", "Volkswagen", K.green, 6.4, 3.8);
@@ -346,19 +345,20 @@ function card(s, x, y, w, h, fill = K.plane) {
   node("SDI", "Samsung SDI", K.signal, 4.3, 5.25);
   mono(s, "EINFACHES RAG (8 TEXTSTELLEN)", { x: 8.3, y: 2.25, w: 4.4, h: 0.3, color: K.muted, fontSize: 10 });
   text(s, "„Keine direkte Beziehung.“", { x: 8.3, y: 2.55, w: 4.4, h: 0.5, fontSize: 20, italic: true, color: K.muted });
-  mono(s, "GRAPH", { x: 8.3, y: 3.3, w: 2, h: 0.3, color: K.green, fontSize: 10 });
-  text(s, "Zwei belegte Umwege: CATL und Samsung SDI beliefern beide.", { x: 8.3, y: 3.6, w: 4.4, h: 0.8, fontSize: 20 });
+  mono(s, "GRAPH", { objectName: "s10_g1", x: 8.3, y: 3.3, w: 2, h: 0.3, color: K.green, fontSize: 10 });
+  text(s, "Zwei belegte Umwege: CATL und Samsung SDI beliefern beide.", { objectName: "s10_g2", x: 8.3, y: 3.6, w: 4.4, h: 0.8, fontSize: 20 });
   hline(s, 8.3, 4.75, 4.35);
   text(s, "Bei einfachen Faktenfragen sind beide gleich gut, der Graph kostet dann nur mehr (0,81 statt 0,51 Cent).",
     { x: 8.3, y: 4.9, w: 4.4, h: 1.0, fontSize: 14, color: K.muted });
   mono(s, "6 TESTFRAGEN, BEWERTET VON EINER KI: EIN HINWEIS, KEIN BEWEIS", { x: MX, y: 6.35, w: 11.9, h: 0.3, fontSize: 9, color: K.faint });
   notes(s, "1:00", "11:00", [
-    "Zurück zur Leitfrage.",
-    "Bei der Frage „Wie hängen BMW und Volkswagen zusammen?“ sagt einfaches RAG: keine direkte Beziehung.",
-    "Das stimmt sogar, aber es übersieht den Umweg.",
-    "Der Graph findet ihn: CATL und Samsung SDI beliefern beide. Das ist die versteckte Verbindung.",
-    "Bei einfachen Faktenfragen sind beide gleich gut, dann kostet der Graph nur mehr.",
-    "Ehrlich: 6 Testfragen, bewertet von einer KI. Ein klarer Hinweis, aber kein Beweis."]);
+    "Zurück zur Leitfrage",
+    "Frage: Wie hängen BMW und VW zusammen?",
+    "Einfaches RAG → „keine direkte Beziehung“ (stimmt, übersieht aber den Umweg)",
+    "KLICK → Umweg über CATL",
+    "KLICK → Umweg über Samsung SDI",
+    "Einzelfakten → beide gleich gut, Graph nur teurer",
+    "Ehrlich: 6 Testfragen, KI-Bewertung → Hinweis, kein Beweis"]);
 }
 
 // ---------- 11 Vergleich ----------
@@ -385,12 +385,12 @@ function card(s, x, y, w, h, fill = K.plane) {
   mono(s, "08.10.2026  ·  CHATGPT: GPT-6 HIGH  ·  MODELLE VON NOTEBOOKLM UND PERPLEXITY NICHT ANGEGEBEN  ·  2 FRAGEN, KEINE STATISTIK",
     { x: MX, y: 6.25, w: 11.9, h: 0.3, fontSize: 8, color: K.faint });
   notes(s, "1:00", "12:00", [
-    "Dann wollte ich wissen: Wie schlagen sich die Werkzeuge aus dem Kurs?",
-    "Ich habe NotebookLM, Perplexity und ChatGPT dieselben Fragen gestellt.",
-    "Ehrlich: Alle finden den gemeinsamen Lieferanten CATL. ChatGPT war sogar sehr stark, mit Primärquellen.",
-    "Der Unterschied liegt im Beleg: Perplexity verlinkt für „VW ist an ACC beteiligt“ einen Artikel, der das gar nicht sagt.",
-    "NotebookLM konnte 7 von 23 Seiten nicht laden.",
-    "Bei meiner Karte hängt an jeder Verbindung ein wörtliches Zitat, und das wird geprüft."]);
+    "Wie schlagen sich die Kurstools?",
+    "Gleiche Fragen → NotebookLM, Perplexity, ChatGPT",
+    "Ehrlich → alle finden CATL, ChatGPT sehr stark",
+    "Perplexity → Link zu „VW an ACC beteiligt“, Artikel sagt das nicht",
+    "NotebookLM → 7 von 23 Seiten nicht ladbar",
+    "Unterschied → bei mir geprüftes Zitat je Verbindung"]);
 }
 
 // ---------- 12 Baum gegen Netz ----------
@@ -402,10 +402,10 @@ function card(s, x, y, w, h, fill = K.plane) {
   s.addImage(Object.assign(fit(IMG("mindmap.png"), MX, 2.45, 5.85, 4.25, "left"), { shadow: shadow(), altText: "Mindmap von NotebookLM" }));
   s.addImage(Object.assign(fit(IMG("karte_netz.png"), 6.95, 2.45, 5.7, 4.25, "left"), { shadow: shadow(), altText: "Netz der Recherchekarte" }));
   notes(s, "0:40", "12:40", [
-    "Noch ein Unterschied: die Darstellung.",
-    "NotebookLM macht eine Mindmap, das ist ein Baum. CATL steht dort viermal, je einmal unter jedem Hersteller.",
-    "In meiner Karte ist CATL ein einziger Punkt, an dem alle Hersteller hängen.",
-    "Erst so sieht man den gemeinsamen Lieferanten auf einen Blick. Die Mindmap ist zum Lernen gut, für Analyse braucht man das Netz."]);
+    "Unterschied Darstellung",
+    "NotebookLM Mindmap = Baum → CATL viermal",
+    "Meine Karte = Netz → CATL einmal, alle hängen dran",
+    "→ gemeinsamer Lieferant auf einen Blick"]);
 }
 
 // ---------- 13 Prompting ----------
@@ -430,11 +430,11 @@ function card(s, x, y, w, h, fill = K.plane) {
     text(s, lab, { x, y: 5.8, w, h: 0.5, fontSize: 13, color: K.muted });
   });
   notes(s, "0:50", "13:30", [
-    "Zum Prompting: Ich habe jede Änderung gemessen, statt nach Gefühl zu entscheiden.",
-    "Erstes Beispiel: Die KI machte aus Aufzählungen Beziehungen. Eine klare Regel hat das auf null gebracht.",
-    "Zweites Beispiel: Mehr Regeln gegen Vermutungen haben das Ergebnis schlechter gemacht. Diese Version habe ich verworfen.",
-    "Drittes Beispiel: Die KI hielt Begriffe wie „Gabelstapler“ für Firmen. Mit der Regel „nur echte Namen“ sanken die falschen Verbindungen von 22 auf 7.",
-    "Lehre: Mehr Text im Prompt ist nicht automatisch besser. Messen statt raten."]);
+    "Jede Prompt-Änderung gemessen, nicht nach Gefühl",
+    "V2 → Aufzählungen wurden Beziehungen → klare Regel → 7 auf 0",
+    "V4 → mehr Regeln → schlechter → verworfen",
+    "V5 → „Gabelstapler“ als Firma → nur echte Namen → 22 auf 7",
+    "Lehre: mehr Prompt heißt nicht besser → messen statt raten"]);
 }
 
 // ---------- 14 Werkzeuge ----------
@@ -465,10 +465,10 @@ function card(s, x, y, w, h, fill = K.plane) {
   });
   hline(s, 7.0, 2.45 + 6 * 0.6, 5.63);
   notes(s, "0:30", "14:00", [
-    "Aus dem Kurs habe ich sechs Werkzeuge aus drei Bereichen genutzt: KI-Assistenten, Automatisierung und Recherche.",
-    "Gebaut habe ich mit Claude Code: Die KI schreibt den Code, ich plane, entscheide und prüfe.",
-    "In der App selbst arbeitet die OpenAI-API.",
-    "Die Fachbegriffe stecken direkt im Projekt, rechts jeweils in einem Satz."]);
+    "6 Kurstools, 3 Bereiche: Assistenten, Automatisierung, Recherche",
+    "Claude Code → KI schreibt Code, ich plane und prüfe",
+    "In der App → OpenAI-API",
+    "Fachbegriffe rechts → stecken direkt im Projekt"]);
 }
 
 // ---------- 15 Grenzen ----------
@@ -490,11 +490,11 @@ function card(s, x, y, w, h, fill = K.plane) {
   });
   hline(s, MX, 6.35, W - 2 * MX);
   notes(s, "0:50", "14:50", [
-    "Die Karte hat Grenzen, und die sage ich offen.",
-    "Sie zeigt nur, was die Suche findet. Andere Suchbegriffe, andere Karte. Das ist Selection Bias.",
-    "Eine saubere Karte wirkt wahrer, als sie ist. Dagegen helfen die KI-Prüfung und die Entscheidung durch den Menschen.",
-    "Manches übersieht die KI: Ein Vertrag zwischen Tesla und EVE Energy stand im Text, fehlt aber auf der Karte.",
-    "Und Datenschutz: Textabschnitte gehen an eine US-API. Deshalb nur öffentliche Quellen."]);
+    "Grenzen offen sagen",
+    "Selection Bias → Suche bestimmt die Karte",
+    "Automation Bias → saubere Karte wirkt zu wahr → Prüfung, Mensch",
+    "Lücke → Tesla und EVE stand im Text, fehlt auf der Karte",
+    "Datenschutz → US-API → nur öffentliche Quellen"]);
 }
 
 // ---------- 16 Sicherheit ----------
@@ -515,11 +515,10 @@ function card(s, x, y, w, h, fill = K.plane) {
   col(7.0, "BETRIEB", [["Login", "Zugang nur mit Passwort."],
     ["Kostenbremsen", "0,25 $ je Recherche, 5 $ insgesamt."], ["Geprüfter Code", "Zwei Code-Reviews, über 220 Tests."]]);
   notes(s, "0:40", "15:30", [
-    "Zur Sicherheit zwei Ebenen.",
-    "Inhaltlich: Das Zitat-Gate prüft, ob das Zitat existiert. Die KI-Prüfung, ob es die Aussage trägt. Und am Ende entscheidet der Mensch.",
-    "Im Betrieb: Die App ist passwortgeschützt, und Kostenbremsen verhindern teure Ausreißer.",
-    "Beim Laden von Webseiten sind interne Adressen gesperrt, damit niemand den Server missbrauchen kann.",
-    "Der Code wurde zweimal geprüft und hat über 220 automatische Tests."]);
+    "Zwei Ebenen",
+    "Inhalt → Gate: Zitat existiert · KI-Prüfung: trägt es · Mensch entscheidet",
+    "Betrieb → Passwort, Kostenbremsen, interne Adressen gesperrt",
+    "Code → 2 Reviews, über 220 Tests"]);
 }
 
 // ---------- 17 Anwendung ----------
@@ -542,10 +541,10 @@ function card(s, x, y, w, h, fill = K.plane) {
     text(s, l, { x, y: 5.8, w: cw - 0.6, h: 0.5, fontSize: 16, color: K.ink });
   });
   notes(s, "0:30", "16:00", [
-    "Wo hilft das im Unternehmen?",
-    "Im Einkauf: Wer hängt an wem, welcher Lieferant ist ein Risiko?",
-    "In Strategie und bei Übernahmen: Wer arbeitet mit wem, wem gehört was?",
-    "Der Wert: schneller zu einer Übersicht, die man prüfen kann. Und das für ein paar Cent."]);
+    "Im Unternehmen",
+    "Einkauf → wer hängt an wem, welches Risiko?",
+    "Strategie, Übernahmen → wer mit wem, wem gehört was?",
+    "Wert → schnell prüfbare Übersicht, für ein paar Cent"]);
 }
 
 // ---------- 18 Fazit ----------
@@ -565,10 +564,10 @@ function card(s, x, y, w, h, fill = K.plane) {
     text(s, t, { x: 8.5, y: 4.85 + i * 0.55, w: 4.2, h: 0.45, fontSize: 16, color: K.paper });
   });
   notes(s, "0:50", "16:50", [
-    "Meine Antwort auf die Leitfrage: Der Graph schlägt einfaches RAG, wenn Verbindungen über Dritte laufen.",
-    "Finden können starke Werkzeuge heute viel. Prüfbar wird es erst mit einem Beleg je Verbindung.",
-    "Gelernt habe ich: Beim Vibe-Coding war meine Aufgabe, klar zu sagen, was nicht passt, und alles zu testen.",
-    "Als Nächstes: Bewertung durch Menschen, fehlende Verbindungen nachziehen, ein lokales Modell für vertrauliche Daten."]);
+    "Antwort → Graph schlägt einfaches RAG bei Verbindungen über Dritte",
+    "Finden können alle → prüfbar erst mit Beleg",
+    "Gelernt → beim Vibe-Coding: sagen, was nicht passt, alles testen",
+    "Als Nächstes → Menschen bewerten, Lücken schließen, lokales Modell"]);
 }
 
 // ---------- 19 Schluss ----------
@@ -580,8 +579,8 @@ function card(s, x, y, w, h, fill = K.plane) {
   mono(s, "RECHERCHE.TD-SUNDERMEYER.DE", { x: MX, y: 5.4, w: 6, h: 0.3, fontSize: 11, color: K.mint });
   mono(s, "TIMO DORIAN SUNDERMEYER", { x: MX, y: 5.8, w: 6, h: 0.3, fontSize: 11, color: K.faint });
   notes(s, "0:10", "17:00", [
-    "Danke. Ich freue mich auf eure Fragen.",
-    "Reserve: 20 Pipeline, 21 Antwort mit Pfaden, 22 Lagebild. Sicherheit ist Folie 16."]);
+    "Danke → Fragen",
+    "Reserve: 20 Pipeline · 21 Antwort · 22 Lagebild · Sicherheit ist 16"]);
 }
 
 // ---------- Reserve ----------
