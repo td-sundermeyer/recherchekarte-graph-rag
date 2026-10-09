@@ -413,9 +413,9 @@ function card(s, x, y, w, h, fill = K.plane) {
   const s = content("Messen statt raten: drei Prompt-Änderungen");
   kicker(s, "11", "Prompting");
   const cols = [
-    ["VERSION 2", K.green, "Die KI machte aus Aufzählungen Beziehungen.", "Nur ausdrücklich genannte Beziehungen zählen.", "7 auf 0", "falsche Verbindungen"],
+    ["VERSION 2", K.green, "Die KI machte aus Aufzählungen Beziehungen.", "Nur ausdrücklich genannte Beziehungen zählen.", "7 auf 0", "Aufzählungs-Fehler behoben"],
     ["VERSION 4", K.signal, "Zu viele Vermutungen als Fakten.", "Mehr Regeln dagegen im Prompt.", "schlechter", "30 % statt 64 % korrekt, verworfen"],
-    ["VERSION 5", K.green, "Die KI hielt Begriffe wie „Gabelstapler“ für Firmen.", "Nur echte Namen werden Punkte.", "22 auf 7", "falsche Verbindungen"]];
+    ["VERSION 5", K.green, "Die KI hielt Begriffe wie „Gabelstapler“ für Firmen.", "Nur echte Namen werden Punkte.", "−68 %", "falsche Verbindungen. Den Rest fängt die KI-Prüfung ab."]];
   const cw = (W - 2 * MX) / 3;
   cols.forEach(([v, c, prob, chg, res, lab], i) => {
     const x = MX + i * cw, w = cw - 0.45;
@@ -431,9 +431,10 @@ function card(s, x, y, w, h, fill = K.plane) {
   });
   notes(s, "0:50", "13:30", [
     "Jede Prompt-Änderung gemessen, nicht nach Gefühl",
-    "V2 → Aufzählungen wurden Beziehungen → klare Regel → 7 auf 0",
+    "V2 → Aufzählungen wurden Beziehungen → klare Regel → Fehler behoben (7 auf 0)",
     "V4 → mehr Regeln → schlechter → verworfen",
-    "V5 → „Gabelstapler“ als Firma → nur echte Namen → 22 auf 7",
+    "V5 → „Gabelstapler“ als Firma → nur echte Namen → 68 % weniger falsche Verbindungen",
+    "Rest → fängt die KI-Prüfung ab, deshalb mehrere Schichten",
     "Lehre: mehr Prompt heißt nicht besser → messen statt raten"]);
 }
 
