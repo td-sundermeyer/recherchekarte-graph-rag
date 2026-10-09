@@ -86,3 +86,6 @@ Extraktion V5, Antwort A-V5, Lagebild B-V2, Suche S-V3, Zusammenführung R-V3, G
 - **Tool-Anforderung:** Claude, ChatGPT, OpenAI-API, NotebookLM, Perplexity, Claude Code (Bereiche KI-Assistenten, Automatisierung, Recherche), dazu Make und n8n aus Projekt 1 und 2.
 - **Folien v4 (08.10. spätabends, nach Dorians Durchsicht):** `docs/folien/Recherchekarte_v4.pptx` (Bau: `cd scripts/slides`, `node build_v4.js`). 19 Hauptfolien plus 3 Reserve, eine Botschaft je Folie im Titel, Notizen als Sprechfluss mit Erklärungen, Sicherheit als Hauptfolie, eigene Schlussfolie, Vorher/Nachher-Grafik zur Namenszusammenführung, Projekte 1 und 2 entfernt, „Kante“ durch „Verbindung“ ersetzt. Pfeilrichtung in Diagrammen korrigiert (war in v3 bei aufwärts laufenden Linien falsch). Spickzettel und PDFs auf v4. v3 bleibt als Vergleich.
 - **Folien v5 (08.10. Nacht):** wie v4, Notizen als Stichworte mit Pfeilen und KLICK-Markern, Animationen (Folie 2, 7, 8, 10) und Überblenden über `scripts/slides/animate.ps1` (PowerPoint-COM, nach `OUT_NAME=Recherchekarte_v5.pptx node build_v4.js`).
+
+## 09.10.2026: Präsentation gehalten
+- Abschlusspräsentation mit `docs/folien/Recherchekarte_v5.pptx` (plus neue Folie 13 aus `Folie13_neu.pptx`) gehalten, ca. 18 Minuten. Laut Dorian gut gelaufen. Projekt damit abgeschlossen; Ideen für später siehe Abschnitt „Später“.
