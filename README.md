@@ -2,15 +2,17 @@
 
 **Evidence-backed relationship maps from open web sources, with graph-based RAG.**
 
+[![tests](https://github.com/td-sundermeyer/recherchekarte-graph-rag/actions/workflows/tests.yml/badge.svg)](https://github.com/td-sundermeyer/recherchekarte-graph-rag/actions/workflows/tests.yml)
+
 ![Recherchekarte answering "How are BMW and Volkswagen connected?" with two paths on the map and the quotes behind every edge](docs/screenshots/11_antwort_pfade.png)
 
 Ask who supplies whom or who holds stakes in whom. Instead of a paragraph, you get a map you can check: **every edge points to a verbatim quote from a public source, and plain Python verifies the quote is really there.**
 
 **[Try the live demo](https://td-sundermeyer.github.io/recherchekarte-graph-rag/#36)**: click through finished research maps with all quotes, paths and the summary. No login, no costs. ([how the demo works](scripts/demo/))
 
-| Built in | Tests | Cost per research | Graded |
+| Built in | Automated tests | Cost per research | Graded |
 |:---:|:---:|:---:|:---:|
-| **6 days** | **233** | **≈ 4.4 cents** | **358 / 360** |
+| **6 days** | **225 passing** | **≈ 4.4 cents** | **358 / 360** |
 
 <sub>🇩🇪 Recherchekarte beantwortet Fragen zu Beziehungen zwischen Unternehmen mit einer prüfbaren Karte statt mit Fließtext. Ausführliche deutsche Doku: [README.de.md](README.de.md)</sub>
 
