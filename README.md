@@ -6,6 +6,8 @@
 
 Ask who supplies whom or who holds stakes in whom. Instead of a paragraph, you get a map you can check: **every edge points to a verbatim quote from a public source, and plain Python verifies the quote is really there.**
 
+**[Try the live demo](https://td-sundermeyer.github.io/recherchekarte-graph-rag/#36)**: click through finished research maps with all quotes, paths and the summary. No login, no costs. ([how the demo works](scripts/demo/))
+
 | Built in | Tests | Cost per research | Graded |
 |:---:|:---:|:---:|:---:|
 | **6 days** | **233** | **≈ 4.4 cents** | **358 / 360** |
