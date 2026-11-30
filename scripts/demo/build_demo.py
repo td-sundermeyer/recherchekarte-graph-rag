@@ -83,6 +83,18 @@ banner = ('<div id="demo-banner" role="note"><b>Demo</b><br>Fertige Recherchen z
           '#demo-banner a{color:#4f46e5}'
           '@media (max-width:900px){#demo-banner{left:auto;right:12px;bottom:12px}}</style>\n')
 html = re.sub(r"(<body[^>]*>)", r"\1\n" + banner, html, count=1)
+# Link previews (LinkedIn, Slack, messengers) for the published demo.
+PAGE = "https://td-sundermeyer.github.io/recherchekarte-graph-rag/"
+OG_TITLE = "Recherchekarte: live demo"
+OG_DESC = ("Relationship maps from web sources. Every edge backed by a verbatim quote, checked in code. "
+           "Click through finished research with a guided tour.")
+OG = (f'<meta property="og:type" content="website"><meta property="og:title" content="{OG_TITLE}">'
+      f'<meta property="og:description" content="{OG_DESC}"><meta property="og:url" content="{PAGE}">'
+      f'<meta property="og:image" content="{PAGE}social-preview.png"><meta property="og:image:width" content="1280">'
+      f'<meta property="og:image:height" content="640"><meta name="twitter:card" content="summary_large_image">'
+      f'<meta name="description" content="{OG_DESC}">')
+html = html.replace("</head>", OG + "\n</head>", 1)
+shutil.copy(os.path.join(REPO, "docs", "screenshots", "social-preview.png"), OUT)
 open(os.path.join(OUT, "index.html"), "w", encoding="utf-8").write(html)
 shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "demo-shim.js"), OUT)
 shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "demo-tour.js"), OUT)
