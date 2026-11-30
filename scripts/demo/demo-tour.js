@@ -5,6 +5,7 @@
   "use strict";
   const de = (navigator.language || "de").toLowerCase().startsWith("de");
   const T = de ? {
+    phone: "Am Handy liegen die Belege hinter dem Knopf „Panel“. Am Rechner siehst du Karte und Belege nebeneinander.",
     show: "Zeig es mir", next: "Weiter", back: "Zurück", close: "Tour beenden", done: "Fertig", step: "Schritt",
     start: "Tour starten",
     steps: [
@@ -16,6 +17,7 @@
       { title: "Jetzt du", body: "Wähle links eine andere Recherche, such eine Firma oder nutze „Verbindung finden“ für zwei beliebige Firmen.", end: true },
     ],
   } : {
+    phone: "On a phone the evidence sits behind the \"Panel\" button. On a computer you see map and evidence side by side.",
     show: "Show me", next: "Next", back: "Back", close: "End tour", done: "Done", step: "Step",
     start: "Start tour",
     steps: [
@@ -100,7 +102,7 @@
     x.onclick = stop;
     h.append(x);
     const t = document.createElement("b"); t.textContent = s.title;
-    const p = document.createElement("p"); p.textContent = s.body;
+    const p = document.createElement("p"); p.textContent = s.body + (i === 0 && window.innerWidth < 900 ? " " + T.phone : "");
     const row = document.createElement("div"); row.className = "dt-row";
     if (i > 0) row.append(btn(T.back, "", () => { i--; render(); }));
     if (s.act) row.append(btn(T.show, "dt-show", () => actions[s.act]()));
