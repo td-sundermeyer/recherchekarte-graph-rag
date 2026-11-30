@@ -72,7 +72,7 @@ open(os.path.join(OUT, "app.js"), "w", encoding="utf-8").write(js)
 html = open(os.path.join(static, "index.html"), encoding="utf-8").read()
 for a, b in [('href="/static/app.css"', 'href="app.css"'),
              ('src="/static/vendor/cytoscape.min.js"', 'src="vendor/cytoscape.min.js"'),
-             ('<script src="/static/app.js"></script>', '<script src="demo-shim.js"></script>\n<script src="app.js"></script>')]:
+             ('<script src="/static/app.js"></script>', '<script src="demo-shim.js"></script>\n<script src="app.js"></script>\n<script src="demo-tour.js"></script>')]:
     assert a in html, a
     html = html.replace(a, b)
 banner = ('<div id="demo-banner" role="note"><b>Demo</b><br>Fertige Recherchen zum Durchklicken, mit allen Belegen, '
@@ -85,5 +85,6 @@ banner = ('<div id="demo-banner" role="note"><b>Demo</b><br>Fertige Recherchen z
 html = re.sub(r"(<body[^>]*>)", r"\1\n" + banner, html, count=1)
 open(os.path.join(OUT, "index.html"), "w", encoding="utf-8").write(html)
 shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "demo-shim.js"), OUT)
+shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "demo-tour.js"), OUT)
 open(os.path.join(OUT, ".nojekyll"), "w").close()
 print("Demo gebaut:", OUT)
