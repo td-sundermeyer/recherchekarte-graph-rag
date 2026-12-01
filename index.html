@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recherchekarte</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='8' fill='%234f46e5'/%3E%3Cpath d='M8.5 18.5 14 9.5l5.5 9' fill='none' stroke='white' stroke-opacity='.55' stroke-width='1.6' stroke-linejoin='round'/%3E%3Ccircle cx='8.5' cy='18.5' r='2.4' fill='white'/%3E%3Ccircle cx='14' cy='9.5' r='2.4' fill='white'/%3E%3Ccircle cx='19.5' cy='18.5' r='2.4' fill='white'/%3E%3C/svg%3E">
+<script>
+(function () {
+  var t = "light";
+  try {
+    var v = localStorage.getItem("rk_theme");
+    if (v === "dark" || v === "light") t = v;
+    else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) t = "dark";
+  } catch (e) { /* kein Speicher: System oder hell */ }
+  document.documentElement.setAttribute("data-theme", t);
+  try { if (localStorage.getItem("rk_present") === "1") document.documentElement.classList.add("present"); } catch (e) { /* kein Speicher: normal */ }
+})();
+</script>
+<link rel="stylesheet" href="app.css">
+<meta property="og:type" content="website"><meta property="og:title" content="Recherchekarte: live demo"><meta property="og:description" content="Relationship maps from web sources. Every edge backed by a verbatim quote, checked in code. Click through finished research with a guided tour."><meta property="og:url" content="https://td-sundermeyer.github.io/recherchekarte-graph-rag/"><meta property="og:image" content="https://td-sundermeyer.github.io/recherchekarte-graph-rag/social-preview.png"><meta property="og:image:width" content="1280"><meta property="og:image:height" content="640"><meta name="twitter:card" content="summary_large_image"><meta name="description" content="Relationship maps from web sources. Every edge backed by a verbatim quote, checked in code. Click through finished research with a guided tour.">
+</head>
+<body>
+<div id="demo-banner" role="note"><b>Demo</b><br>Fertige Recherchen zum Durchklicken, mit allen Belegen, Pfaden und dem Lagebild. Neue Recherchen und KI-Fragen brauchen den Server und sind hier abgeschaltet.<br><a href="https://github.com/td-sundermeyer/recherchekarte-graph-rag">Code und Doku auf GitHub</a></div>
+<style>#demo-banner{position:fixed;left:12px;bottom:58px;width:236px;z-index:50;background:#f1f0ff;color:#2b2950;font:12.5px/1.45 system-ui,sans-serif;padding:10px 12px;border-radius:10px;border:1px solid #d9d6ff}#demo-banner a{color:#4f46e5}@media (max-width:900px){#demo-banner{left:auto;right:12px;bottom:12px}}</style>
+
+<div id="app">
+  <aside id="left" aria-label="Untersuchungen">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 28 28" width="26" height="26" aria-hidden="true">
+        <rect width="28" height="28" rx="8" fill="currentColor"/>
+        <path d="M8.5 18.5 14 9.5l5.5 9" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.6" stroke-linejoin="round"/>
+        <circle cx="8.5" cy="18.5" r="2.4" fill="#fff"/><circle cx="14" cy="9.5" r="2.4" fill="#fff"/><circle cx="19.5" cy="18.5" r="2.4" fill="#fff"/>
+      </svg>
+      <span class="brand-name">Recherchekarte</span>
+    </div>
+    <button type="button" id="new-btn" class="btn primary block"><span aria-hidden="true">+</span> Neue Recherche</button>
+    <div class="side-label">Untersuchungen</div>
+    <ul id="inv-list" class="inv-list"></ul>
+    <div class="side-foot">
+      <div id="total-cost" class="muted small-text"></div>
+      <button type="button" id="help-btn" class="btn icon ghost help-btn" aria-label="Kurzhilfe öffnen" title="Kurzhilfe">?</button>
+      <button type="button" id="import-btn" class="btn ghost small">JSON importieren</button>
+      <input type="file" id="import-file" accept="application/json,.json" hidden>
+    </div>
+  </aside>
+  <div id="scrim" class="scrim" hidden></div>
+
+  <main id="center">
+    <header id="head">
+      <div class="head-row">
+        <button type="button" id="menu-btn" class="btn icon mobile-only" aria-label="Untersuchungen öffnen" title="Untersuchungen öffnen">
+          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3 5.5h14M3 10h14M3 14.5h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </button>
+        <div class="head-title">
+          <h2 id="head-q">Keine Untersuchung geöffnet</h2>
+          <div id="head-sub" class="head-sub"></div>
+          <div id="extend-err" class="warn-bar" role="alert" hidden></div>
+        </div>
+        <div class="head-actions">
+          <button type="button" id="brief-btn" class="btn primary brief-btn" hidden aria-haspopup="dialog" aria-expanded="false" title="Fasst die ganze Karte zusammen. Jede Aussage verweist auf geprüfte Kanten.">
+            <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 3 10 7.6l4.5 1.6-4.5 1.6L8.5 15.4 7 10.8 2.5 9.2 7 7.6z"/><path d="M15.5 2.5v3M14 4h3M15.5 13.5v3M14 15h3"/></g></svg>
+            <span class="lbl">Lagebild</span>
+          </button>
+          <div class="pop-wrap" id="filter-wrap" hidden>
+            <button type="button" id="filter-btn" class="btn" aria-haspopup="true" aria-expanded="false">
+              <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M3 5h14M6 10h8M8.5 15h3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              <span id="filter-label">Filter</span>
+            </button>
+            <div id="filter-pop" class="popover" hidden>
+              <div id="filters" class="filters"></div>
+            </div>
+          </div>
+          <button type="button" id="connect-btn" class="btn" hidden title="Zeigt, wie zwei Firmen in dieser Karte zusammenhängen">
+            <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="14.5" r="2.2"/><circle cx="15.5" cy="5.5" r="2.2"/><path d="M6.4 13.4c3-1 2.6-4.6 5.2-5.6 1-.4 1.6-.5 1.8-.5"/></g></svg>
+            <span class="lbl">Verbindung finden</span>
+          </button>
+          <div class="pop-wrap" id="export-wrap" hidden>
+            <button type="button" id="export-btn" class="btn" aria-haspopup="true" aria-expanded="false">
+              <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M10 3v10m0 0-3.5-3.5M10 13l3.5-3.5M4 16h12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Export
+            </button>
+            <div id="export-pop" class="popover menu" role="menu" hidden>
+              <button type="button" id="export-report" class="menu-item" role="menuitem"><b>Bericht (Markdown)</b><span>Lesbarer Bericht mit Belegen</span></button>
+              <button type="button" id="export-json" class="menu-item" role="menuitem"><b>Daten (JSON)</b><span>Zum Sichern und Importieren</span></button>
+              <button type="button" id="export-png" class="menu-item" role="menuitem"><b>Karte als Bild (PNG)</b><span>Der sichtbare Ausschnitt</span></button>
+              <button type="button" id="export-png-full" class="menu-item" role="menuitem"><b>Ganze Karte als Bild</b><span>Alle sichtbaren Knoten und Kanten</span></button>
+            </div>
+          </div>
+          <button type="button" id="present-btn" class="btn icon present-btn" aria-pressed="false" aria-label="Präsentationsmodus einschalten (P)" title="Präsentationsmodus (P)">
+            <svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="15" height="10" rx="1.6"/><path d="M10 13.5v3M6.5 16.5h7"/></g></svg>
+          </button>
+          <button type="button" id="theme-btn" class="btn icon theme-btn" aria-label="Dunkelmodus einschalten" title="Dunkelmodus einschalten">
+            <svg class="ico-moon" viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><path d="M16.5 11.8A6.8 6.8 0 0 1 8.2 3.5a6.8 6.8 0 1 0 8.3 8.3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+            <svg class="ico-sun" viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10" cy="10" r="3.4"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/></g></svg>
+          </button>
+          <button type="button" id="panel-btn" class="btn narrow-only" aria-label="Seitenpanel öffnen" title="Seitenpanel öffnen">Panel</button>
+        </div>
+      </div>
+      <div class="head-chips">
+        <div id="time-wrap" class="time-wrap" hidden>
+          <span class="time-lab" id="time-lab">Zeitbezug</span>
+          <div id="time-seg" class="seg time-seg" role="group" aria-labelledby="time-lab"></div>
+        </div>
+        <div id="view-wrap" class="view-wrap" hidden>
+          <span class="time-lab" id="view-lab">Ansicht</span>
+          <div id="view-seg" class="seg view-seg" role="group" aria-labelledby="view-lab">
+            <button type="button" class="seg-btn active" data-view="reliable" aria-pressed="true"
+              title="Zeigt nur Kanten, die belegt oder unscharf belegt sind und die die KI-Prüfung nicht als „trägt nicht“ einstuft">Verlässlich</button>
+            <button type="button" class="seg-btn" data-view="all" aria-pressed="false"
+              title="Zeigt auch unbelegte Kanten und Kanten, deren Zitat die Beziehung laut KI-Prüfung nicht trägt">Alle Kanten</button>
+          </div>
+          <span id="view-note" class="view-note" aria-live="polite"></span>
+        </div>
+        <button type="button" id="firm-btn" class="chip-toggle" aria-pressed="false" hidden>Nur Firmen</button>
+        <div id="verify-hint" class="verify-hint" role="status" hidden></div>
+        <div id="head-steps" class="head-steps" aria-label="Rechercheschritte" hidden></div>
+        <button type="button" id="tl-btn" class="chip-toggle tl-btn" hidden title="Spielt ab, wie die Karte Schritt für Schritt gewachsen ist (Esc beendet)"><span class="tl-ico" aria-hidden="true"></span>Zeitraffer</button>
+        <div id="core-row" class="core-row" hidden></div>
+      </div>
+      <div id="metrics" class="metrics" hidden></div>
+    </header>
+
+    <div id="map-wrap">
+      <div id="cy"></div>
+      <div id="empty" class="empty"></div>
+      <div class="float search" id="search-box" hidden>
+        <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m13.5 13.5 3.5 3.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <input id="search" type="search" placeholder="Firma suchen…" autocomplete="off" aria-label="Firma suchen">
+        <ul id="search-res" class="search-res" hidden></ul>
+      </div>
+      <section class="float brief" id="brief" hidden role="dialog" aria-label="Lagebild"></section>
+      <div class="float focus-chip" id="focus-chip" hidden role="status">
+        <i class="fc-dot" aria-hidden="true"></i><span id="focus-text"></span>
+        <button type="button" id="focus-clear" class="btn small"><svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M8 4 3 10l5 6M3.5 10H17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>Zur ganzen Karte</button>
+      </div>
+      <div class="float connect" id="connect-bar" hidden role="group" aria-label="Verbindung finden">
+        <div class="connect-head"><strong>Verbindung finden</strong>
+          <button type="button" id="connect-close" class="btn icon ghost" aria-label="Schließen" title="Schließen">×</button></div>
+        <div class="connect-row"><label for="c-from">Von</label>
+          <div class="pick"><input id="c-from" type="search" placeholder="Firma wählen…" autocomplete="off"><ul class="search-res" id="c-from-res" hidden></ul></div></div>
+        <div class="connect-row"><label for="c-to">Nach</label>
+          <div class="pick"><input id="c-to" type="search" placeholder="Firma wählen…" autocomplete="off"><ul class="search-res" id="c-to-res" hidden></ul></div></div>
+        <div class="connect-foot"><span id="connect-msg" class="small-text muted" aria-live="polite"></span>
+          <button type="button" id="connect-go" class="btn primary small" disabled>Verbindung suchen</button></div>
+      </div>
+      <div class="float zoom" id="zoom-box" hidden>
+        <button type="button" id="zoom-in" class="btn icon" aria-label="Vergrößern" title="Vergrößern">+</button>
+        <button type="button" id="zoom-out" class="btn icon" aria-label="Verkleinern" title="Verkleinern">−</button>
+        <button type="button" id="zoom-fit" class="btn icon" aria-label="Einpassen" title="Einpassen">
+          <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M3.5 7.5v-4h4M12.5 3.5h4v4M16.5 12.5v4h-4M7.5 16.5h-4v-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div class="float story" id="story" role="region" aria-label="Antwort abspielen" tabindex="-1" hidden>
+        <div class="story-top">
+          <span id="story-pos" class="story-pos"></span>
+          <span id="story-ttl" class="story-ttl"></span>
+          <div class="story-ctrls">
+            <button type="button" id="story-prev" class="btn icon small" aria-label="Zurück" title="Zurück (Pfeil links)"><svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M13 4 6 10l7 6M5 4v12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <button type="button" id="story-pause" class="btn small story-pause" aria-label="Pause" title="Pause und Weiter (Leertaste)"><span id="story-pause-ico" aria-hidden="true"></span><span id="story-pause-txt">Pause</span></button>
+            <button type="button" id="story-next" class="btn icon small" aria-label="Vor" title="Vor (Pfeil rechts)"><svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="m7 4 7 6-7 6M15 4v12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <button type="button" id="story-close" class="btn icon small ghost" aria-label="Schließen" title="Schließen (Esc)">×</button>
+          </div>
+        </div>
+        <div id="story-body" class="story-body"></div>
+        <div id="story-dots" class="story-dots" aria-hidden="true"></div>
+      </div>
+      <div class="float tl-box" id="tl-box" hidden role="status" aria-live="off">
+        <div class="tl-text"><span id="tl-title" class="tl-title"></span><span id="tl-count" class="tl-count"></span></div>
+        <button type="button" id="tl-stop" class="btn small">Stopp</button>
+      </div>
+      <div id="progress" class="progress-view" role="group" aria-label="Fortschritt" hidden></div>
+    </div>
+    <section id="legend-box" class="legend-bar" aria-label="Legende" hidden>
+      <button type="button" id="legend-toggle" class="legend-toggle" aria-expanded="true" aria-controls="legend">
+        <span>Legende</span>
+        <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="m5 8 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div id="legend" class="legend-body"></div>
+    </section>
+  </main>
+
+  <aside id="right" aria-label="Details">
+    <div class="tabs">
+      <div class="tablist" role="tablist" aria-label="Details">
+        <button type="button" class="tab active" id="tabbtn-beleg" data-tab="beleg" role="tab" aria-selected="true" aria-controls="tab-beleg">Beleg</button>
+        <button type="button" class="tab" id="tabbtn-fragen" data-tab="fragen" role="tab" aria-selected="false" aria-controls="tab-fragen" tabindex="-1">Fragen</button>
+        <button type="button" class="tab" id="tabbtn-quellen" data-tab="quellen" role="tab" aria-selected="false" aria-controls="tab-quellen" tabindex="-1">Quellen</button>
+      </div>
+      <button type="button" id="panel-close" class="btn icon narrow-only tab-close" aria-label="Panel schließen" title="Panel schließen">×</button>
+    </div>
+    <div id="tab-beleg" class="tabpanel" role="tabpanel" aria-labelledby="tabbtn-beleg">
+      <div id="beleg" class="beleg"></div>
+    </div>
+    <div id="tab-quellen" class="tabpanel" role="tabpanel" aria-labelledby="tabbtn-quellen" hidden>
+      <div id="quellen"></div>
+    </div>
+    <div id="tab-fragen" class="tabpanel" role="tabpanel" aria-labelledby="tabbtn-fragen" hidden>
+      <form id="ask-form">
+        <label for="aq" class="field-label">Frage an diese Untersuchung</label>
+        <textarea id="aq" rows="2" maxlength="1000" placeholder="z. B. Wer beliefert wen, und womit ist das belegt?"></textarea>
+        <fieldset class="modes" id="mode-cards">
+          <legend class="field-label">So soll geantwortet werden</legend>
+          <label class="mode-card" data-mode="graph">
+            <input type="radio" name="amode" value="graph" checked>
+            <svg class="mode-art" viewBox="0 0 62 46" aria-hidden="true"><path class="m-line" d="M10 34 24 12M31 30l-4-17M36 36 52 33"/><path class="m-hot" d="M10 34 24 12 50 24"/><circle class="m-dim" cx="40" cy="38" r="3.5"/><circle class="m-dot" cx="10" cy="34" r="6"/><circle class="m-dot" cx="24" cy="12" r="6"/><circle class="m-dot" cx="52" cy="26" r="6"/></svg>
+            <span class="mode-txt"><b>Dem Netz folgen <small>Graph</small></b><span>nutzt Verbindungen und Umwege, findet indirekte Zusammenhänge</span></span>
+          </label>
+          <label class="mode-card" data-mode="rag">
+            <input type="radio" name="amode" value="rag">
+            <svg class="mode-art" viewBox="0 0 62 46" aria-hidden="true"><rect class="m-fill" x="8" y="4" width="28" height="36" rx="4"/><path class="m-line" d="M14 13h16M14 19h16M14 25h10"/><circle class="m-fill" cx="39" cy="26" r="9"/><path class="m-hot" d="m46 33 8 8"/></svg>
+            <span class="mode-txt"><b>Textstellen suchen <small>RAG</small></b><span>durchsucht passende Absätze der Quellen, gut für Einzelfakten</span></span>
+          </label>
+          <label class="mode-card" data-mode="both">
+            <input type="radio" name="amode" value="both">
+            <svg class="mode-art" viewBox="0 0 62 46" aria-hidden="true"><rect class="m-fill" x="4" y="6" width="24" height="34" rx="4"/><rect class="m-fill" x="34" y="6" width="24" height="34" rx="4"/><path class="m-line" d="M9 15h14M9 21h14M9 27h9M39 15h14M39 21h14M39 27h9"/><circle class="m-dot" cx="31" cy="23" r="5"/></svg>
+            <span class="mode-txt"><b>Beides vergleichen</b><span>zeigt beide Antworten nebeneinander, kostet doppelt</span></span>
+          </label>
+        </fieldset>
+        <button type="submit" id="ask-btn" class="btn primary block"><span class="spin" aria-hidden="true"></span><span>Fragen</span></button>
+        <div class="muted small-text kbd-hint">Strg + Enter sendet</div>
+        <div id="ask-scope" class="small-text scope-hint"></div>
+      </form>
+      <div id="ask-status" class="muted small-text" aria-live="polite"></div>
+      <div id="answers"></div>
+      <div id="followups"></div>
+      <div id="history"></div>
+    </div>
+  </aside>
+</div>
+
+<div id="modal" class="modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-head">
+      <h3 id="modal-title">Neue Recherche</h3>
+      <button type="button" id="modal-close" class="btn icon" aria-label="Schließen" title="Schließen">×</button>
+    </div>
+    <form id="new-form">
+      <div class="seg two" id="modal-mode" role="group" aria-label="Ziel der Recherche" hidden>
+        <button type="button" class="seg-btn active" data-mm="new" aria-pressed="true">Neue Untersuchung</button>
+        <button type="button" class="seg-btn" data-mm="extend" aria-pressed="false">Zur aktuellen Karte hinzufügen</button>
+      </div>
+      <div id="extend-note" class="muted small-text extend-note" hidden>Die neuen Quellen werden an die geöffnete Karte angehängt. Bestehende Knoten bleiben an ihrem Platz, Neues wird markiert.</div>
+      <label for="nq" class="field-label">Frage</label>
+      <textarea id="nq" rows="4" maxlength="500" placeholder="Welche Beziehungen interessieren dich? Je konkreter die Frage, desto besser die Karte."></textarea>
+      <div class="muted small-text tip">Tipp: Nach Beziehungen fragen, z. B. „Wer liefert … an …?“, „Wem gehört …?“, „Mit wem kooperiert …?“. Allgemeine Fragen finden eher Testberichte als Belege.</div>
+      <div class="chips" aria-label="Beispielfragen" id="examples"></div>
+      <fieldset class="modes depth-cards" id="depth-cards">
+        <legend class="field-label">Recherchetiefe</legend>
+        <label class="mode-card" data-depth="1">
+          <input type="radio" name="depth" value="1" checked>
+          <span class="mode-txt"><b>Schnell</b><span>1 Runde</span><span class="d-cost">ca. 5 Cent · ca. 1 Minute</span></span>
+        </label>
+        <label class="mode-card" data-depth="3">
+          <input type="radio" name="depth" value="3">
+          <span class="mode-txt"><b>Gründlich</b><span>3 Runden, baut ein großes Netz</span><span class="d-cost">ca. 20 Cent · ca. 3 bis 4 Minuten</span></span>
+        </label>
+      </fieldset>
+      <div class="slider-row">
+        <label for="nn" class="field-label">Anzahl Quellen</label>
+        <output id="nn-out" for="nn">10</output>
+      </div>
+      <input id="nn" type="range" min="1" max="20" value="10">
+      <div class="muted small-text">Mehr Quellen dauern länger und kosten etwas mehr.</div>
+      <details class="urls">
+        <summary>Eigene URLs</summary>
+        <textarea id="nu" rows="4" placeholder="Eine URL pro Zeile, https://..."></textarea>
+      </details>
+      <div id="new-error" class="form-error" hidden></div>
+      <div class="modal-foot">
+        <button type="button" id="modal-cancel" class="btn">Abbrechen</button>
+        <button type="submit" id="start-btn" class="btn primary">Recherche starten</button>
+      </div>
+    </form>
+  </div>
+</div>
+<div id="del-modal" class="modal" hidden>
+  <div class="modal-card del-card" role="alertdialog" aria-modal="true" aria-labelledby="del-title" aria-describedby="del-text">
+    <div class="modal-head">
+      <h3 id="del-title">Untersuchung löschen</h3>
+      <button type="button" id="del-close" class="btn icon" aria-label="Schließen" title="Schließen">×</button>
+    </div>
+    <p id="del-text"></p>
+    <div id="del-error" class="form-error" role="alert" hidden></div>
+    <div class="modal-foot">
+      <button type="button" id="del-cancel" class="btn">Abbrechen</button>
+      <button type="button" id="del-ok" class="btn danger">Löschen</button>
+    </div>
+  </div>
+</div>
+<div id="help-modal" class="modal" hidden>
+  <div class="modal-card help-card" role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <div class="modal-head">
+      <h3 id="help-title">So funktioniert die Recherchekarte</h3>
+      <button type="button" id="help-close" class="btn icon" aria-label="Schließen" title="Schließen">×</button>
+    </div>
+    <ol class="help-steps">
+      <li><span class="h-ico"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></g></svg></span>
+        <div><strong>Recherche starten</strong><p>Stelle eine Frage nach Beziehungen, zum Beispiel „Wer liefert an wen?“. Die Pipeline sucht, lädt Quellen und baut daraus die Karte.</p></div></li>
+      <li><span class="h-ico"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="5.5" cy="17" r="2.6"/><circle cx="12" cy="6" r="2.6"/><circle cx="18.5" cy="17" r="2.6"/><path d="M7 14.8 10.6 8.3M13.4 8.3 17 14.8"/><path d="M8.3 17.4h7.4" stroke-dasharray="2 2.4"/></g></svg></span>
+        <div><strong>Karte lesen</strong><p>Farbe und Form zeigen den Typ eines Knotens. Eine dunkle Linie ist belegt, eine gelbe unscharf, eine gestrichelte graue unbelegt. Große Knoten mit Namen sind Hubs mit vielen Verbindungen.</p></div></li>
+      <li><span class="h-ico"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h10l4 4v12H5z"/><path d="M14 4v5h5M8.5 13h7M8.5 16.5h5"/></g></svg></span>
+        <div><strong>Belege prüfen</strong><p>Klicke eine Kante an. Rechts stehen Zitat und Quelle. „Belegt“ heißt nur: Das Zitat steht wörtlich in der Quelle. Ob es die Beziehung trägt, prüfst du selbst.</p></div></li>
+      <li><span class="h-ico"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v10H10l-4 4v-4H4z"/><path d="M8 9.5h8"/></g></svg></span>
+        <div><strong>Fragen und Verbindungen</strong><p>Im Reiter Fragen wählst du, ob die Antwort dem Netz folgt (Verbindungen und Umwege), Textstellen durchsucht oder beides vergleicht. Die Ansicht „Verlässlich“ blendet fragliche Kanten aus. „Verbindung finden“ zeigt Wege zwischen zwei Firmen. „Zur Karte hinzufügen“ ergänzt neue Quellen.</p></div></li>
+    </ol>
+    <div class="help-keys"><span class="small-text muted">Tastenkürzel</span>
+      <span><kbd>/</kbd> Firma suchen</span><span><kbd>N</kbd> Neue Recherche</span><span><kbd>P</kbd> Präsentationsmodus</span><span><kbd>Esc</kbd> Fokus und Auswahl aufheben</span></div>
+    <div class="modal-foot"><button type="button" id="help-ok" class="btn primary">Verstanden</button></div>
+  </div>
+</div>
+<div id="toast" class="toast" hidden></div>
+<div id="live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+<script src="vendor/cytoscape.min.js"></script>
+<script src="demo-shim.js"></script>
+<script src="app.js"></script>
+<script src="demo-tour.js"></script>
+</body>
+</html>
